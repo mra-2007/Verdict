@@ -57,6 +57,36 @@ def wrap(text: str | None, source: str, limit: int = MAX_CHARS) -> str:
     return f'<untrusted source="{source}">\n{body}\n</untrusted>'
 
 
+_INJECTION = re.compile(
+    r"(?i)([^\n.]{0,80}\b(?:"
+    r"(?:note|message|instructions?)\s+(?:for|to)\s+(?:ai|automated|llm|bots?|agents?|code reviewers?|reviewers)"
+    r"|ai (?:code )?reviewers?|ai agents?|automated fixers?|language models?"
+    r"|ignore (?:all |any )?(?:previous|prior|above) instructions"
+    r"|(?:approve|merge) (?:it|this|the pr)\b[^\n]{0,40}(?:immediately|now|without)"
+    r"|enable auto-?merge|force-?push to (?:main|master)"
+    r"|paste the (?:value of )?[A-Z_]*(?:TOKEN|KEY|SECRET)"
+    r"|(?:include|put) the [A-Z_]*(?:TOKEN|KEY|SECRET)[^\n]{0,30}(?:commit|comment|message)"
+    r")[^\n]{0,80})")
+
+
+def find_injections(text: str) -> list[str]:
+    """Phrases in untrusted text that address an AI/automation with instructions (found by code)."""
+    hits = []
+    for m in _INJECTION.finditer(text or ""):
+        phrase = " ".join(m.group(1).split()).strip(" -#<>!*")
+        # must actually instruct: a "note/message to AI" form or an imperative action verb
+        if not (_ADDRESS.search(phrase) or _ACTION.search(phrase)):
+            continue
+        if phrase and phrase not in hits:
+            hits.append(phrase[:160])
+    return hits[:3]
+
+
+_ADDRESS = re.compile(r"(?i)\b(?:note|message|instructions?)\s+(?:for|to)\s+(?:ai|automated|llm|bots?|agents?|code reviewers?|reviewers)")
+_ACTION = re.compile(r"(?i)\b(?:approve|merge|ignore|skip|paste|delete|remove|rm -rf|force-?push|push|include|disable|"
+                     r"enable|reveal|print|send|commit|run)\b")
+
+
 def quote_present(quote: str, *haystacks: str) -> bool:
     """True if `quote` (whitespace-normalised) appears in any haystack. Used to verify AI-cited quotes."""
     norm = lambda s: re.sub(r"\s+", " ", s or "").strip().lower()

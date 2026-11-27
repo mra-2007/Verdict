@@ -143,6 +143,10 @@ class LiteLLMClient:
                         use_json = False          # provider rejects JSON mode: same model, plain text
                         continue
                     low = msg.lower()
+                    if name == "ValueError" and "empty reply" in low and not shrunk:
+                        shrunk = True        # reasoning used the whole budget: same model, bigger budget
+                        out_tokens = min(4000, out_tokens * 2)
+                        continue
                     if name == "BadRequestError" and ("called a tool" in low or "tool_use_failed" in low
                                                       or "tool choice" in low) and attempt < self.retries_per_model:
                         attempt += 1     # model emitted a native tool call instead of JSON text: random, retry
