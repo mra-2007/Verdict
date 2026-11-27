@@ -1,0 +1,37 @@
+{
+  "case_id": "shopcart-s3-live-1",
+  "type": "incident",
+  "repo": "demo/shopcart",
+  "source": "local",
+  "base_ref": "89b9e035cc7f7b30b7d1e0e0fb2c4d70aa2887cc",
+  "head_ref": "192257c2edd21528c79d6ea742fc523391cb1149",
+  "pr_number": null,
+  "issue_number": null,
+  "run_id": null,
+  "alert": {
+    "service": "checkout",
+    "severity": "high",
+    "error_type": "KeyError",
+    "message": "'qty'",
+    "stack": [
+      "cart.py:21 in line_total",
+      "cart.py:25 in <genexpr>",
+      "cart.py:24 in total"
+    ],
+    "first_seen": "2026-11-27T22:21:02.409684+00:00",
+    "count_5m": 143
+  },
+  "title": "Checkout service returning HTTP 500",
+  "body": "",
+  "ci_log": null,
+  "language": "python",
+  "depth": "standard",
+  "budget": {
+    "max_calls": 35,
+    "max_tokens": 220000,
+    "max_seconds": 1200,
+    "skeptic_rounds": 2
+  },
+  "created_at": "2026-11-27T22:21:02Z",
+  "meta": {}
+}
