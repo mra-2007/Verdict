@@ -59,7 +59,7 @@ def cmd_run(a) -> int:
             raise SystemExit("VERDICT_SANDBOX=docker but Docker is not running. Start Docker, or set "
                              "VERDICT_SANDBOX=local ONLY for repositories you trust.")
         judge = Judge(a.repo, sandbox=DockerSandbox() if mode == "docker" else LocalSandbox())
-    trace = TraceWriter(os.path.join("traces", f"{case.case_id}.jsonl"))
+    trace = TraceWriter(os.path.join("traces", f"{case.case_id}.jsonl"), fresh=True)
     policy = VerdictPolicy(case, sandbox_enabled=judge is not None)
     verdict = run_case(case, from_env(".env"), judge=judge, policy=policy, trace=trace)
     results = apply_actions(verdict, case, policy, FileOutbox(a.outbox), trace)
@@ -107,7 +107,7 @@ def cmd_event(a) -> int:
             print(f"Commit {case.head_ref} is not in {a.repo_path}; running text-only.")
     policy = VerdictPolicy(case, sandbox_enabled=judge is not None,
                            repo_stop_check=client.stop_active if client else None)
-    trace = TraceWriter(os.path.join("traces", f"{case.case_id}.jsonl"))
+    trace = TraceWriter(os.path.join("traces", f"{case.case_id}.jsonl"), fresh=True)
     verdict = run_case(case, from_env(".env"), judge=judge, policy=policy, trace=trace)
     if a.live:
         from .github.publisher import GitHubPublisher

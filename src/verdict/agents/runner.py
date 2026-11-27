@@ -125,6 +125,24 @@ class CaseRunner:
                 self._dispatch(name, "Try to break this change: write contracts (same_as_base) for edge cases of the "
                                      "changed functions, then report proven behaviour changes.")
 
+    def _salvage(self) -> list[dict[str, Any]]:
+        """No proven fact is dropped: if an agent's own contract showed a behaviour change but no finding reports
+        it (e.g. the model ran out of quota before the agent could finish), code reports it from that evidence."""
+        cited = {str(e) for r in self.raw_findings if r.get("category") == "undeclared_behaviour_change"
+                 for e in r.get("evidence_ids") or []}
+        raws = []
+        for ev in self.toolbox.all_evidence():
+            if ev.kind != EvidenceKind.CHECK_CONTRACTS or ev.inputs.get("source") != "agent" or not ev.valid:
+                continue
+            if ev.result.get("changed") and ev.evidence_id not in cited:
+                raws.append({"category": "undeclared_behaviour_change", "evidence_ids": [ev.evidence_id],
+                             "title": "behaviour change shown by an agent's contract",
+                             "assessment": "An agent chose these inputs, but stopped before reporting the result "
+                                           "(model unavailable or out of steps); code reports what its evidence proves. "
+                                           "Check whether the PR description declares this change.",
+                             "confidence": 0.7, "source_agent": "salvage"})
+        return raws
+
     def _contract_fallback(self) -> list[dict[str, Any]]:
         """Runs ONLY when no agent ran the corresponding contracts (e.g. the model failed): generic edge-case
         calls written by code, clearly labelled. When the AI does its job, this adds nothing."""
@@ -140,7 +158,9 @@ class CaseRunner:
         note = "Fallback check written by code because no agent ran this kind of contract; code chose the inputs."
         try:
             base, head = c.base_ref, c.head_ref or "HEAD"
-            if not any(x["expect"] == "same_as_base" for x in agent_rows):
+            nemesis_done = any(r in ("nemesis:finished", "nemesis:max_steps_finished") for r in self.stop_reasons)
+            agent_tried = nemesis_done and any(x["expect"] == "same_as_base" for x in agent_rows)
+            if not agent_tried and not any(x["expect"] == "same_as_base" and x.get("changed") for x in agent_rows):
                 fns = self.judge.changed_functions(base, head)
                 if fns:
                     self._fallback_note("behaviour", [f"{m}.{n}" for m, n, _ in fns])
@@ -294,6 +314,7 @@ class CaseRunner:
             return self._finish(built, VerdictStatus.STOPPED, tracker, "Stopped by kill switch; facts so far below.")
 
         self._guarantee_subagents(outcome, tracker)
+        self.raw_findings.extend(self._salvage())
         if not self.policy.kill_switch_active(c.case_id):
             self.raw_findings.extend(self._contract_fallback())
 

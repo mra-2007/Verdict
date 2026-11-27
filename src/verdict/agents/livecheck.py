@@ -198,7 +198,7 @@ def run_scenario(scenario: str, llm, case_id: str | None = None, outbox: str = "
     from ..report import FileOutbox, apply_actions
     case_id = case_id or f"livecheck-{scenario}-{time.strftime('%H%M%S')}"
     os.makedirs("traces", exist_ok=True)
-    trace = LiveTrace(os.path.join("traces", f"{case_id}.jsonl"))
+    trace = LiveTrace(os.path.join("traces", f"{case_id}.jsonl"), fresh=True)
     if scenario == "pr":
         repo, base, head = build_pr_repo()
         case = Case(case_id=case_id, type="pr", repo=repo, base_ref=base, head_ref=head, pr_number=13,

@@ -53,9 +53,11 @@ def sanitize(value):
 class TraceWriter:
     """File-backed implementation of the TraceSink protocol."""
 
-    def __init__(self, path):
+    def __init__(self, path, fresh: bool = False):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        if fresh and self.path.exists():   # a new run of the same case id: keep the old trace, never mix runs
+            os.replace(self.path, self.path.with_suffix(".prev.jsonl"))
         self.events = []
         self._lock = RLock()
 

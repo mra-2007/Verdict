@@ -106,6 +106,22 @@ def describe(ev: Evidence) -> str:
     return f"{k.value}: {clean(str(r), 200)}"
 
 
+def describe_for(ev: Evidence, cat: C) -> str:
+    """Like describe(), but contract evidence shows only the rows that matter for this kind of finding."""
+    if ev.kind != EvidenceKind.CHECK_CONTRACTS:
+        return describe(ev)
+    rows = [x for x in ev.result.get("contracts", []) if x.get("ran")]
+    pick = {C.CLAIM_FALSE: lambda x: x["expect"] != "same_as_base" and not x.get("holds_head"),
+            C.CLAIM_VERIFIED: lambda x: x["expect"] != "same_as_base" and x.get("holds_head"),
+            C.UNDECLARED_BEHAVIOUR_CHANGE: lambda x: x["expect"] == "same_as_base" and x.get("changed"),
+            C.REAL_BUG: lambda x: x.get("changed") or (x["expect"] != "same_as_base" and not x.get("holds_head"))}.get(cat)
+    chosen = [x for x in rows if pick(x)] if pick else []
+    if not chosen:
+        return describe(ev)
+    narrowed = ev.model_copy(update={"result": {**ev.result, "contracts": chosen}})
+    return describe(narrowed).replace(" (+", " (+", 1)
+
+
 def _has_error(ev: Evidence, side: str, expected: str) -> bool:
     msg = str((ev.result.get("messages") or {}).get(side, ""))
     return bool(expected) and expected.lower() in msg.lower()
@@ -134,7 +150,7 @@ def decide(cat: C, evs: list[Evidence], raw: dict[str, Any], case: Case) -> tupl
     """Return (verdict, fact) for a finding, using only Evidence and verified quotes."""
     valid = [e for e in evs if e.valid]
     by = lambda kind: [e for e in valid if e.kind == kind]
-    facts = " ".join(describe(e) for e in evs)
+    facts = " ".join(describe_for(e, cat) for e in evs)
     expected = str(raw.get("expected_error") or "")
     if not expected:
         msgs = " ".join(str(e.result.get("messages", "")) for e in by(EvidenceKind.COMPARE_BEFORE_AFTER))

@@ -60,3 +60,28 @@ def test_no_ai_run_still_finds_all_planted_problems(tmp_path, monkeypatch):
     assert any(f["category"] == "claim_false" and "average([])" in f["fact"] for f in found)
     assert "total([1.006])" in facts and "1.01" in facts
     assert all(f["source_agent"] in ("fallback", "baseline") for f in found)
+
+
+def test_salvage_reports_agent_contract_when_agent_died(pr_repo):
+    from verdict.agents.runner import CaseRunner
+    from verdict.agents.tools import Toolbox
+    from verdict.interfaces import ListTrace
+    from verdict.models import Case
+    repo, base, head = pr_repo
+    j = Judge(repo)
+    case = Case(case_id="s1", type="pr", repo=repo, base_ref=base, head_ref=head)
+    r = CaseRunner.__new__(CaseRunner)
+    r.case, r.trace, r.raw_findings = case, ListTrace(), []
+    r.toolbox = Toolbox(case, judge=j, trace=r.trace)
+    r.toolbox.call("check_contracts", {"contracts": [{"call": "total([1.006])"}]})
+    raws = r._salvage()
+    assert len(raws) == 1 and raws[0]["category"] == "undeclared_behaviour_change"
+
+
+def test_trace_writer_fresh_keeps_old_run(tmp_path):
+    from verdict.models import TraceEvent, TraceType
+    from verdict.trace import TraceWriter
+    p = tmp_path / "c.jsonl"
+    TraceWriter(p).emit(TraceEvent(case_id="c", actor="x", type=TraceType.ERROR, data={}))
+    TraceWriter(p, fresh=True).emit(TraceEvent(case_id="c", actor="y", type=TraceType.ERROR, data={}))
+    assert len(p.read_text().splitlines()) == 1 and (tmp_path / "c.prev.jsonl").exists()
