@@ -26,3 +26,15 @@ def test_probe_names_are_normalized():
         assert normalize_probe(t, probes) == "probe:P1"
     assert normalize_probe("probe P9", probes) == "probe P9"
     assert normalize_probe("tests/test_calc.py::test_x", probes) == "tests/test_calc.py::test_x"
+
+
+def test_normalize_action_shapes():
+    from verdict.agents.loop import normalize_action
+    a = normalize_action({"tool": "finish", "args": {"summary": "s", "findings": [{"category": "x"}]}})
+    assert a["finish"]["summary"] == "s" and "tool" not in a
+    a = normalize_action({"action": "functions.get_diff", "action_input": {}})
+    assert a["tool"] == "get_diff" and a["args"] == {}
+    a = normalize_action({"findings": [], "summary": "done"})
+    assert a["finish"] == {"findings": [], "summary": "done"}
+    a = normalize_action({"tool": "read_file", "args": "{\"path\": \"calc.py\"}"})
+    assert a["args"] == {"path": "calc.py"}

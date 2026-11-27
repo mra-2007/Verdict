@@ -66,6 +66,31 @@ def parse_action(text: str) -> dict[str, Any] | None:
     return None
 
 
+def normalize_action(action: dict[str, Any]) -> dict[str, Any]:
+    """Accept the common shapes weak models produce, so a format slip does not waste a call:
+    {"tool": "finish", "args": {...}}, {"action": "get_diff", "action_input": {...}}, "functions.get_diff",
+    and findings/summary at the top level."""
+    a = dict(action)
+    if not a.get("tool") and isinstance(a.get("action"), str):
+        a["tool"] = a["action"]
+        a.setdefault("args", a.get("action_input") or a.get("arguments") or {})
+    if isinstance(a.get("tool"), str):
+        a["tool"] = a["tool"].strip().removeprefix("functions.").removeprefix("tools.")
+    if a.get("tool") == "finish" and not isinstance(a.get("finish"), dict):
+        args = a.get("args") if isinstance(a.get("args"), dict) else {}
+        a["finish"] = args or {k: a[k] for k in ("findings", "summary", "objections", "accepted") if k in a}
+        a.pop("tool", None)
+    if "finish" not in a and not a.get("tool") and isinstance(a.get("findings"), list):
+        a["finish"] = {k: a[k] for k in ("findings", "summary", "objections", "accepted") if k in a}
+    if isinstance(a.get("args"), str):          # arguments sent as a JSON string
+        try:
+            parsed = json.loads(a["args"])
+            a["args"] = parsed if isinstance(parsed, dict) else {}
+        except ValueError:
+            a["args"] = {}
+    return a
+
+
 class AgentLoop:
     def __init__(self, role: str, goal: str, context: str, deps: AgentDeps, board: HypothesisBoard,
                  max_steps: int = 12, dispatcher: Callable[[str, str], list[dict[str, Any]]] | None = None,
@@ -167,6 +192,7 @@ class AgentLoop:
                                  "Reply again using the RESPONSE FORMAT.\n" + self._board_text()})
                 continue
             format_errors = 0
+            action = normalize_action(action)
             reasoning = str(action.get("reasoning", ""))[:600]
             observation_parts: list[str] = []
 

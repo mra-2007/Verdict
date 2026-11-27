@@ -7,6 +7,7 @@ import os
 import platform
 import shutil
 import sys
+import time
 
 STOP_FILE = os.path.join(".verdict", "STOP")
 RECORDINGS = os.path.join("demo", "recordings")
@@ -35,11 +36,39 @@ def _llm_for_demo(scenario: str, mock: bool, record: bool):
         raise SystemExit(f"CONFIG PROBLEM: {exc}")
 
 
+def _start_view(case_id: str | None, enabled: bool):
+    if not enabled:
+        return None
+    from .view import serve
+    return serve(case_id, background=True)
+
+
+def _keep_view(server) -> None:
+    if server is None:
+        return
+    print("\nLive monitor still open (press Ctrl+C to exit).")
+    try:
+        while True:
+            time.sleep(1)
+    except KeyboardInterrupt:
+        server.shutdown()
+
+
+def cmd_view(a) -> int:
+    from .view import serve
+    serve(a.case, port=a.port, open_browser=not a.no_browser)
+    return 0
+
+
 def cmd_demo(a) -> int:
     from .agents.livecheck import run_scenario
     llm = _llm_for_demo(a.scenario, a.mock, a.record)
-    case_id = f"demo-{a.scenario}" if (a.mock or a.record) else None
-    return run_scenario(a.scenario, llm, case_id=case_id)
+    case_id = f"demo-{a.scenario}" if (a.mock or a.record) else (
+        f"livecheck-{a.scenario}-{time.strftime('%H%M%S')}" if a.view else None)
+    server = _start_view(case_id, a.view)
+    code = run_scenario(a.scenario, llm, case_id=case_id)
+    _keep_view(server)
+    return code
 
 
 def cmd_run(a) -> int:
@@ -61,10 +90,12 @@ def cmd_run(a) -> int:
         judge = Judge(a.repo, sandbox=DockerSandbox() if mode == "docker" else LocalSandbox())
     trace = TraceWriter(os.path.join("traces", f"{case.case_id}.jsonl"), fresh=True)
     policy = VerdictPolicy(case, sandbox_enabled=judge is not None)
+    server = _start_view(case.case_id, a.view)
     verdict = run_case(case, from_env(".env"), judge=judge, policy=policy, trace=trace)
     results = apply_actions(verdict, case, policy, FileOutbox(a.outbox), trace)
     print(json.dumps({"status": verdict.status.value, "findings": len(verdict.findings),
                       "labels": verdict.labels, "outbox": results}, indent=1))
+    _keep_view(server)
     return 0
 
 
@@ -182,12 +213,19 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("scenario", nargs="?", default="pr", choices=["pr", "build", "incident"])
     d.add_argument("--mock", action="store_true", help="replay recorded AI replies (no keys needed)")
     d.add_argument("--record", action="store_true", help="record AI replies for mock mode")
+    d.add_argument("--view", action="store_true", help="open the live monitor (with STOP button) while it runs")
     d.set_defaults(fn=cmd_demo)
     r = sub.add_parser("run", help="run one case from a JSON file")
     r.add_argument("--case", required=True)
     r.add_argument("--repo")
     r.add_argument("--outbox", default="outbox")
+    r.add_argument("--view", action="store_true", help="open the live monitor while it runs")
     r.set_defaults(fn=cmd_run)
+    vw = sub.add_parser("view", help="live monitor of an investigation (audit trail + STOP button)")
+    vw.add_argument("case", nargs="?", help="case id (default: newest in traces/)")
+    vw.add_argument("--port", type=int, default=8765)
+    vw.add_argument("--no-browser", action="store_true")
+    vw.set_defaults(fn=cmd_view)
     rp = sub.add_parser("replay", help="re-run every experiment of a case with no AI")
     rp.add_argument("case", help="case id or path to <case>.evidence.json")
     rp.add_argument("--repo")
