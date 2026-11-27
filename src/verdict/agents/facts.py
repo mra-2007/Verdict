@@ -107,6 +107,13 @@ def describe(ev: Evidence) -> str:
             bits.append(f"environment: {redact_secrets(str(r['env']))}")
         if r.get("exit_code") is not None:
             bits.append(f"exit code {r['exit_code']}")
+        sig = r.get("timezone_signature")
+        if sig:
+            off = sig.get("utc_offset_hours")
+            zone = f"TZ={sig.get('tz')}" + (f" (UTC{off:+g}h on that date)" if off is not None else "")
+            bits.append(f"expected {sig['expected']} but got {sig['received']} ({sig['day_shift']:+d} day) while the job "
+                        f"ran with {zone}" + (": consistent with a timezone-dependent test (a UTC time near midnight "
+                                               "falls on another local day)" if sig.get("consistent_with_timezone") else ""))
         return "CI log (parsed by code): " + " | ".join(bits) + "."
     return f"{k.value}: {clean(str(r), 200)}"
 
@@ -249,7 +256,11 @@ def decide(cat: C, evs: list[Evidence], raw: dict[str, Any], case: Case) -> tupl
         if len(with_env) >= 2 and len(outcomes) == 2:
             return V.PROVEN, facts
         if by(EvidenceKind.PARSE_CI_LOG):
-            return V.INCONCLUSIVE, facts
+            sig = any((e.result.get("timezone_signature") or {}).get("consistent_with_timezone")
+                      for e in by(EvidenceKind.PARSE_CI_LOG))
+            note = (" Log forensics support this, but nothing was executed (log only): rerun the test with TZ=UTC "
+                    "and with the CI time zone to prove it." if sig else " Not executed (log only).")
+            return V.INCONCLUSIVE, facts + note
     if valid:
         return V.INCONCLUSIVE, facts
     return V.CANNOT_VERIFY, facts or "No experiment proved this."

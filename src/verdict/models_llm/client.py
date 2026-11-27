@@ -25,6 +25,7 @@ KEY_FOR_PREFIX = {
     "gemini": ["GEMINI_API_KEY"], "groq": ["GROQ_API_KEY"], "openai": ["OPENAI_API_KEY"],
     "anthropic": ["ANTHROPIC_API_KEY"], "openrouter": ["OPENROUTER_API_KEY"], "mistral": ["MISTRAL_API_KEY"],
     "cerebras": ["CEREBRAS_API_KEY"], "together_ai": ["TOGETHERAI_API_KEY", "TOGETHER_API_KEY"],
+    "nvidia_nim": ["NVIDIA_NIM_API_KEY"],
 }
 SKIP_MODEL = {"AuthenticationError", "PermissionDeniedError", "PaymentRequiredError", "NotFoundError",
               "ContextWindowExceededError", "ContentPolicyViolationError", "BudgetExceededError"}

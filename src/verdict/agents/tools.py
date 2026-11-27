@@ -59,7 +59,9 @@ TOOL_DOCS: dict[str, str] = {
                         'behaviour change.'),
     "static_diff_check": "args {} -> Evidence: install scripts, outbound hosts, env/secret access, deleted tests, CI edits in the diff",
     "parse_ci_log": "args {} -> Evidence: failing tests, expected/received, env settings, exit code from the CI log",
-    "propose_patch": 'args {"diff": unified diff str, "target": test id} -> Evidence: patch applied, target + suite pass? (no test weakening allowed)',
+    "propose_patch": ('args {"edits": [{"path": "calc.py", "find": "<exact old lines>", "replace": "<new lines>"}], '
+                      '"target": test id} (or "diff": unified diff) -> Evidence: patch applied, target + full suite '
+                      'pass? Code builds the diff from your edits; no test weakening allowed'),
     "verify_revert": 'args {"commit": sha, "test": str} -> Evidence: does reverting the commit make the test pass?',
     "recall_precedent": 'args {"signature": str} - similar past cases from memory',
     "get_evidence": 'args {"evidence_id": "E3"} - full evidence record',
@@ -289,8 +291,45 @@ class Toolbox:
         return self.ev_view(self._need_judge().check_contracts(base, self._ref(a.get("ref")), items))
 
     def t_propose_patch(self, a):
-        ev = self._need_judge().verify_patch(str(a.get("diff", "")), self._ref(a.get("ref")), a.get("target"))
+        j = self._need_judge()
+        ref = self._ref(a.get("ref"))
+        diff = str(a.get("diff", "") or "")
+        if not diff and a.get("edits"):
+            diff = self._diff_from_edits(ref, a.get("edits"))
+        if not diff:
+            raise ToolError('give "edits": [{"path": "calc.py", "find": "<exact old lines>", "replace": "<new lines>"}]')
+        ev = j.verify_patch(diff, ref, a.get("target"))
         return self.ev_view(ev)
+
+    def _diff_from_edits(self, ref: str, edits: Any) -> str:
+        """Search/replace edits (easy for any model) -> unified diff built by code."""
+        import difflib
+        if isinstance(edits, dict):
+            edits = [edits]
+        by_path: dict[str, str] = {}
+        for e in edits if isinstance(edits, list) else []:
+            if not isinstance(e, dict):
+                continue
+            path = str(e.get("path", "")).lstrip("/")
+            if not path or ".." in path.split("/"):
+                raise ToolError("each edit needs a repository path without '..'")
+            if path not in by_path:
+                try:
+                    by_path[path] = gitops.git(self.judge.repo, "show", f"{ref}:{path}")
+                except gitops.GitError:
+                    raise ToolError(f"file not found at {ref[:10]}: {path}") from None
+            find, repl = str(e.get("find", "")), str(e.get("replace", ""))
+            if not find or by_path[path].count(find) != 1:
+                n = by_path[path].count(find) if find else 0
+                raise ToolError(f"'find' text must appear exactly once in {path} (found {n} times); copy it exactly")
+            by_path[path] = by_path[path].replace(find, repl, 1)
+        out = []
+        for path, new in by_path.items():
+            old = gitops.git(self.judge.repo, "show", f"{ref}:{path}")
+            out.extend(difflib.unified_diff(old.splitlines(keepends=True), new.splitlines(keepends=True),
+                                            f"a/{path}", f"b/{path}"))
+        text = "".join(out)
+        return text if text.endswith("\n") or not text else text + "\n"
 
     def t_verify_revert(self, a):
         ev = self._need_judge().verify_revert(a["commit"], self._ref(a.get("ref")), a["test"])
@@ -313,7 +352,10 @@ class Toolbox:
     def t_parse_ci_log(self, a):
         log = self.case.ci_log or ""
         fn = _load("verdict.judge.logparse", "parse_ci_log") or fallback_parse_ci_log
-        result = fn(log)
+        result = dict(fn(log))
+        sig = timezone_signature(result)
+        if sig:
+            result["timezone_signature"] = sig
         return self.ev_view(self._record_text(EvidenceKind.PARSE_CI_LOG, {"log_sha256": sha256_text(log)},
                                               result, ""))
 
@@ -322,6 +364,40 @@ class Toolbox:
         if fn is None:
             return {"precedents": []}
         return {"precedents": fn(self.case.repo, str(a.get("signature", "")))[:3]}
+
+
+_ISO_DATE = re.compile(r"\b(\d{4}-\d{2}-\d{2})\b")
+
+
+def timezone_signature(parsed: dict[str, Any]) -> dict[str, Any] | None:
+    """Log forensics (code, nothing executed): expected vs received dates one day apart while the job ran in a
+    time zone far from UTC is the classic signature of a timezone-dependent test."""
+    import datetime as dt
+    tz = str((parsed.get("env") or {}).get("TZ") or "")
+    for exp, rec in zip(parsed.get("expected") or [], parsed.get("received") or []):
+        e, r = _ISO_DATE.search(str(exp)), _ISO_DATE.search(str(rec))
+        if not (e and r):
+            continue
+        try:
+            d_e, d_r = dt.date.fromisoformat(e.group(1)), dt.date.fromisoformat(r.group(1))
+        except ValueError:
+            continue
+        shift = (d_r - d_e).days
+        if abs(shift) != 1:
+            continue
+        offset = None
+        if tz:
+            try:
+                from zoneinfo import ZoneInfo
+                local = dt.datetime(d_e.year, d_e.month, d_e.day, 12, tzinfo=ZoneInfo(tz))
+                offset = local.utcoffset().total_seconds() / 3600
+            except Exception:
+                offset = None
+        consistent = bool(tz) and tz.upper() not in ("UTC", "ETC/UTC", "GMT") and (
+            offset is None or (offset != 0 and (offset > 0) == (shift > 0)))
+        return {"expected": e.group(1), "received": r.group(1), "day_shift": shift, "tz": tz or None,
+                "utc_offset_hours": offset, "consistent_with_timezone": consistent}
+    return None
 
 
 def _env(a: dict[str, Any]) -> dict[str, str] | None:

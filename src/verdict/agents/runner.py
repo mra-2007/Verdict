@@ -83,7 +83,8 @@ class CaseRunner:
                              + ("\n[diff truncated]" if len(diff) > len(cut) else ""))
                 parts.append("The PR text, linked issue and diff are above: do not spend steps on get_pr / get_issue / "
                              "get_diff unless the diff was truncated.")
-        if getattr(self, "baseline_text", "") and role in ("lead", "polygraph", "nemesis", "skeptic"):
+        if getattr(self, "baseline_text", "") and role in ("lead", "polygraph", "nemesis", "skeptic", "build_doctor",
+                                                           "incident_responder"):
             parts.append("BASELINE CHECKS ALREADY RUN BY CODE (cite these evidence ids; do not repeat them):\n"
                          + self.baseline_text)
         if role == "lead":
@@ -232,7 +233,7 @@ class CaseRunner:
         it (e.g. the model ran out of quota before the agent could finish), code reports it from that evidence."""
         cited = {str(e) for r in self.raw_findings if r.get("category") == "undeclared_behaviour_change"
                  for e in r.get("evidence_ids") or []}
-        raws = []
+        raws = self._salvage_experiments()
         for ev in self.toolbox.all_evidence():
             if ev.kind != EvidenceKind.CHECK_CONTRACTS or not ev.valid or \
                     ev.inputs.get("source") not in ("agent", "attack council"):
@@ -247,6 +248,31 @@ class CaseRunner:
                                            + "code reports what the evidence proves. "
                                            "Check whether the PR description declares this change.",
                              "confidence": 0.7, "source_agent": "salvage"})
+        return raws
+
+    def _salvage_experiments(self) -> list[dict[str, Any]]:
+        """Bisects, verified patches/reverts and flaky reruns that proved something but were not reported."""
+        incident = self.case.type == CaseType.INCIDENT
+        rules = [
+            (EvidenceKind.BISECT, lambda r: bool(r.get("first_bad")),
+             "incident_cause" if incident else "culprit_commit", "first bad commit found by bisect"),
+            (EvidenceKind.VERIFY_REVERT, lambda r: bool(r.get("revert_fixes")), "incident_cause",
+             "reverting the culprit commit fixes the reproduction"),
+            (EvidenceKind.VERIFY_PATCH, lambda r: bool(r.get("verified")), "real_bug", "a verified fix exists"),
+            (EvidenceKind.RERUN, lambda r: bool(r.get("flaky")), "flaky_test", "the test is flaky"),
+        ]
+        cited = {(str(r.get("category")), str(e)) for r in self.raw_findings for e in r.get("evidence_ids") or []}
+        raws = []
+        for ev in self.toolbox.all_evidence():
+            if not ev.valid:
+                continue
+            for kind, proved, cat, title in rules:
+                if ev.kind == kind and proved(ev.result) and (cat, ev.evidence_id) not in cited:
+                    raws.append({"category": cat, "title": title, "evidence_ids": [ev.evidence_id],
+                                 "assessment": "An agent ran this experiment but did not report its result (model "
+                                               "unavailable or out of steps); code reports what the evidence proves.",
+                                 "confidence": 0.7, "source_agent": "salvage"})
+                    cited.add((cat, ev.evidence_id))
         return raws
 
     def _contract_fallback(self) -> list[dict[str, Any]]:
@@ -450,14 +476,17 @@ class CaseRunner:
         return self._finish(findings, status, tracker, None)
 
     def _baseline_checks(self) -> list[dict[str, Any]]:
-        """Cheap deterministic checks that always run for PRs (no AI). Facts survive even if models fail."""
-        if self.case.type != CaseType.PR:
-            return []
+        """Cheap deterministic checks that always run (no AI). Facts survive even if models fail."""
         from .facts import describe
         out = []
-        plan = [("static_diff_check", {})]
-        if self.judge is not None and self.case.base_ref and self.case.head_ref:
-            plan += [("api_diff", {}), ("run_old_tests_on_new", {}), ("mutate", {"max_mutants": 8})]
+        if self.case.type == CaseType.PR:
+            plan = [("static_diff_check", {})]
+            if self.judge is not None and self.case.base_ref and self.case.head_ref:
+                plan += [("api_diff", {}), ("run_old_tests_on_new", {}), ("mutate", {"max_mutants": 8})]
+        elif self.case.ci_log:
+            plan = [("parse_ci_log", {})]     # build failures / incidents with a log: the failing test ids up front
+        else:
+            return []
         for tool, args in plan:
             if self.policy.kill_switch_active(self.case.case_id):
                 break

@@ -267,6 +267,9 @@ class AgentLoop:
                     ". Bug-fix claim: write_test a reproduction from the issue, then compare_before_after. "
                     "Tests claim: cite the mutate evidence. Breaking-change claim: cite api_diff / run_old_tests_on_new "
                     "evidence (baseline ids are in your context). Then finish with claim_false or claim_verified.")
+        experiment = self._missing_experiment(findings, out)
+        if experiment:
+            return experiment
         backwards = self._backwards_probes(findings)
         if backwards:
             return ("Your probe tests point the wrong way, so they prove nothing: " + "; ".join(backwards[:3]) +
@@ -274,6 +277,26 @@ class AgentLoop:
                     "claims to fix). For a false bug-fix claim: assert what the PR promises (e.g. average([]) == 0); "
                     "it FAILS on head. For a behaviour change: assert the OLD result with one concrete input; it PASSES "
                     "on base and FAILS on head. One test per probe file. Write it, run compare_before_after, then finish.")
+        return ""
+
+    def _missing_experiment(self, findings: list[dict[str, Any]], out: AgentOutcome) -> str:
+        """With a checkout, a regression is not finished until the culprit is found and a fix/revert is checked."""
+        tb = self.d.toolbox
+        if getattr(tb, "judge", None) is None or self.role not in ("build_doctor", "incident_responder"):
+            return ""
+        used = set(out.tools_used)
+        cats = {str(f.get("category")) for f in findings}
+        if cats & {"flaky_test", "infra_failure", "dependency_break", "environment_dependent_failure"}:
+            return ""          # not a code regression: bisect/patch would not help
+        good = tb.case.meta.get("last_green") or tb.case.base_ref
+        if good and "bisect" not in used:
+            return ("You have a checkout and a last known good commit: run bisect with the failing (or your reproduction) "
+                    "test to find the first bad commit, then finish citing it.")
+        if self.role == "build_doctor" and "propose_patch" not in used:
+            return ("Propose a fix with propose_patch using edits (exact find/replace text) and the failing test as "
+                    "target. A verified fix is the most useful result for the developer; then finish.")
+        if self.role == "incident_responder" and "verify_revert" not in used and "bisect" in used:
+            return "Check that reverting the culprit commit fixes the reproduction with verify_revert, then finish."
         return ""
 
     def _backwards_probes(self, findings: list[dict[str, Any]]) -> list[str]:
