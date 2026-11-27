@@ -64,6 +64,14 @@ def retry_after_seconds(message: str) -> float | None:
     return None
 
 
+def _redact(text: str) -> str:
+    try:
+        from ..agents.untrusted import redact_secrets
+        return redact_secrets(text)
+    except Exception:
+        return text
+
+
 def _split(value: str | None) -> list[str]:
     return [m.strip() for m in (value or "").split(",") if m.strip()]
 
@@ -102,10 +110,12 @@ class LiteLLMClient:
         errors: list[str] = []
         for model in self.chain(tier):
             use_json = json_mode
+            out_tokens = max_tokens
+            shrunk = False
             attempt = 0
             while attempt <= self.retries_per_model:
                 try:
-                    kwargs: dict[str, Any] = dict(model=model, messages=messages, max_tokens=max_tokens,
+                    kwargs: dict[str, Any] = dict(model=model, messages=messages, max_tokens=out_tokens,
                                                   timeout=self.timeout_s, num_retries=0)
                     if self.temperature is not None:
                         kwargs["temperature"] = self.temperature
@@ -132,7 +142,15 @@ class LiteLLMClient:
                     if name == "BadRequestError" and use_json and ("response_format" in msg or "json" in msg.lower()):
                         use_json = False          # provider rejects JSON mode: same model, plain text
                         continue
-                    errors.append(f"{model}: {name}")
+                    low = msg.lower()
+                    if not shrunk and ("too large" in low or "tokens per minute" in low or "tpm" in low
+                                       or "413" in low or "max_tokens" in low):
+                        shrunk = True        # free tiers count max_tokens against the per-minute budget
+                        out_tokens = max(400, out_tokens // 2)
+                        wait = retry_after_seconds(msg)
+                        time.sleep(min(self.max_wait_s, (wait + 0.5) if wait else self.backoff_s))
+                        continue
+                    errors.append(f"{model}: {name} ({_redact(msg)[:120]})")
                     self.failures.append({"model": model, "error": name, "detail": msg})
                     if name in SKIP_MODEL or name == "BadRequestError" or name == "ValueError":
                         break

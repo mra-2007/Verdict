@@ -153,3 +153,16 @@ def test_rate_limit_waits_then_succeeds_on_same_model(fake_litellm, monkeypatch)
     behaviour["fast/model"] = flaky_limit
     r = LiteLLMClient(cheap=["fast/model"], strong=["fast/model", "slow/other"]).complete(MSG)
     assert r.model == "fast/model" and slept == [3.5]
+
+
+def test_request_too_large_shrinks_max_tokens(fake_litellm, monkeypatch):
+    calls, behaviour = fake_litellm
+    monkeypatch.setattr("verdict.models_llm.client.time.sleep", lambda s: None)
+
+    def tpm(kw):
+        if kw["max_tokens"] > 1000:
+            raise BadRequestError("Request too large for model: tokens per minute (TPM): Limit 8000, Requested 9500")
+        return resp('{"ok": 5}')
+    behaviour["groq/x"] = tpm
+    r = LiteLLMClient(cheap=["groq/x"], strong=["groq/x"]).complete(MSG, max_tokens=1500)
+    assert json.loads(r.text) == {"ok": 5} and calls[-1]["max_tokens"] == 750
