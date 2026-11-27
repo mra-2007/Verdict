@@ -9,3 +9,4 @@ test file; import the module the same way existing tests do) with write_test, th
 - fail on both -> your test is wrong: discard it silently or fix it once.
 - pass on both -> no problem found: discard.
 Maximum 6 attack tests. Report only proven findings.
+If you see surviving planted bugs (mutate evidence) you may write a test that catches one and check_vaccine it.

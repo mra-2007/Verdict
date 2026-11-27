@@ -62,6 +62,9 @@ def describe(ev: Evidence) -> str:
     if k == EvidenceKind.VERIFY_REVERT:
         return (f"Reverting {_short(i.get('commit'))}: `{_test_name(i.get('test'))}` {r.get('before')} -> "
                 f"{r.get('after')} (suite after revert: {r.get('suite_after')}).")
+    if k == EvidenceKind.VERIFY_VACCINE:
+        return (f"New test `{_test_name(i.get('test'))}` {r.get('head')} on head and caught {r.get('killed')} of "
+                f"{r.get('total')} planted bugs -> {'verified vaccine' if r.get('verified') else 'not a vaccine'}.")
     if k == EvidenceKind.STATIC_DIFF_CHECK:
         flags = r.get("flags", [])
         if not flags:
@@ -144,7 +147,8 @@ def decide(cat: C, evs: list[Evidence], raw: dict[str, Any], case: Case) -> tupl
         if by(EvidenceKind.API_DIFF) and not any(e.result.get("breaking") for e in by(EvidenceKind.API_DIFF)) and \
                 all(not e.result.get("failing") for e in by(EvidenceKind.RUN_OLD_TESTS_ON_NEW)):
             return V.PROVEN, facts
-    if cat == C.WEAK_TESTS and any(e.result.get("survived") for e in by(EvidenceKind.MUTATE)):
+    if cat == C.WEAK_TESTS and (any(e.result.get("survived") for e in by(EvidenceKind.MUTATE))
+                                or any(e.result.get("verified") for e in by(EvidenceKind.VERIFY_VACCINE))):
         return V.PROVEN, facts
     if cat == C.FLAKY_TEST:
         reruns = by(EvidenceKind.RERUN)
@@ -195,13 +199,19 @@ def build_finding(raw: dict[str, Any], fid: str, toolbox: Toolbox, case: Case) -
     if probe.startswith("probe:") and toolbox.judge is not None:
         suggested_test = toolbox.judge.probes.get(probe.split(":", 1)[1])
     patch = None
+    vaccine = None
     for e in evs:
         if e.kind == EvidenceKind.VERIFY_PATCH and e.result.get("verified"):
             patch = "verified patch: see evidence " + e.evidence_id
+        if e.kind == EvidenceKind.VERIFY_VACCINE and e.result.get("verified") and toolbox.judge is not None:
+            pid = str(e.inputs.get("test", "")).split(":", 1)[-1]
+            content = toolbox.judge.probes.get(pid)
+            if content:
+                vaccine = {"content": content, "evidence_id": e.evidence_id, "probe": pid}
     return Finding(finding_id=fid, category=cat, verdict=verdict, fact=fact,
                    assessment=clean(str(raw.get("assessment", "")), 700), confidence=conf,
                    evidence_ids=[e.evidence_id for e in evs], suggested_test=suggested_test,
-                   suggested_patch=patch, source_agent=str(raw.get("source_agent", "")),
+                   suggested_patch=patch, vaccine=vaccine, source_agent=str(raw.get("source_agent", "")),
                    title=clean(str(raw.get("title", "")), 140))
 
 

@@ -201,13 +201,26 @@ class Judge:
                 return self._record(EvidenceKind.MUTATE, {"ref": ref, "files_lines": files_lines},
                                     {"mutants": [], "baseline": baseline.status}, baseline.output,
                                     valid=False, reason="tests do not pass before mutation")
-            budget = max_mutants
-            for file, lines in files_lines.items():
-                path = os.path.join(wt, file)
-                if budget <= 0 or not os.path.exists(path):
-                    continue
-                with open(path, encoding="utf-8", errors="replace") as fh:
-                    original = fh.read()
+            results = self._run_mutants(wt, files_lines, test, max_mutants)
+        killed = sum(r["outcome"] == "killed" for r in results)
+        survived = [r for r in results if r["outcome"] == "survived"]
+        return self._record(EvidenceKind.MUTATE, {"ref": ref, "files_lines": files_lines, "test": test},
+                            {"mutants": results, "killed": killed, "survived": len(survived),
+                             "invalid": sum(r["outcome"] == "invalid" for r in results),
+                             "survivors": [r["mutant"] for r in survived]},
+                            valid=bool(results), reason=None if results else "no mutable lines found")
+
+    def _run_mutants(self, wt: str, files_lines: dict[str, list[int]], test: str | None,
+                     max_mutants: int) -> list[dict[str, Any]]:
+        results: list[dict[str, Any]] = []
+        budget = max_mutants
+        for file, lines in files_lines.items():
+            path = os.path.join(wt, file)
+            if budget <= 0 or not os.path.exists(path):
+                continue
+            with open(path, encoding="utf-8", errors="replace") as fh:
+                original = fh.read()
+            try:
                 for m in self.adapter.mutants(original, file, lines, limit=budget):
                     src_lines = original.splitlines(keepends=True)
                     ln = src_lines[m.line - 1]
@@ -222,15 +235,26 @@ class Judge:
                                     "original": m.original, "replacement": m.replacement, "outcome": outcome,
                                     "killed_by": [k for k, v in tr.tests.items() if v == "fail"][:5]})
                     budget -= 1
+            finally:
                 with open(path, "w", encoding="utf-8") as fh:
                     fh.write(original)
-        killed = sum(r["outcome"] == "killed" for r in results)
-        survived = [r for r in results if r["outcome"] == "survived"]
-        return self._record(EvidenceKind.MUTATE, {"ref": ref, "files_lines": files_lines, "test": test},
-                            {"mutants": results, "killed": killed, "survived": len(survived),
-                             "invalid": sum(r["outcome"] == "invalid" for r in results),
-                             "survivors": [r["mutant"] for r in survived]},
-                            valid=bool(results), reason=None if results else "no mutable lines found")
+        return results
+
+    def check_vaccine(self, test: str, ref: str, files_lines: dict[str, list[int]],
+                      max_mutants: int = 10) -> Evidence:
+        """A new test is a verified vaccine if it passes on `ref` AND catches at least one planted bug."""
+        with gitops.worktree(self.repo, ref) as wt:
+            own = self._run(wt, test)
+            results = self._run_mutants(wt, files_lines, test, max_mutants) if own.status == "pass" else []
+        kills = [r["mutant"] for r in results if r["outcome"] == "killed"]
+        verified = own.status == "pass" and bool(kills)
+        reason = None if verified else ("new test does not pass on head" if own.status != "pass"
+                                        else "new test catches none of the planted bugs")
+        return self._record(EvidenceKind.VERIFY_VACCINE, {"test": test, "ref": ref, "files_lines": files_lines},
+                            {"head": own.status, "killed": len(kills), "total": len(results), "kills": kills[:5],
+                             "verified": verified},
+                            own.output, own.command, own.duration_s, valid=own.status != "error",
+                            reason=reason if own.status == "error" else None)
 
     def run_old_tests_on_new(self, base: str, head: str) -> Evidence:
         with ExitStack() as stack:

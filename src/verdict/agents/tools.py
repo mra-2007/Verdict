@@ -15,13 +15,13 @@ from ..judge import gitops
 from .untrusted import clean
 
 ROLE_TOOLS: dict[str, list[str]] = {
-    "lead": ["update_hypotheses", "dispatch_subagent", "rerun", "mutate", "get_diff", "recall_precedent",
-             "get_evidence", "finish"],
+    "lead": ["update_hypotheses", "dispatch_subagent", "rerun", "mutate", "write_test", "check_vaccine", "get_diff",
+             "read_file", "recall_precedent", "get_evidence", "finish"],
     "polygraph": ["update_hypotheses", "get_pr", "get_issue", "get_diff", "read_file", "search_code",
                   "static_diff_check", "write_test", "compare_before_after", "run_old_tests_on_new", "api_diff",
-                  "mutate", "get_evidence", "finish"],
+                  "mutate", "check_vaccine", "get_evidence", "finish"],
     "nemesis": ["update_hypotheses", "get_pr", "get_diff", "read_file", "search_code", "write_test",
-                "compare_before_after", "get_evidence", "finish"],
+                "compare_before_after", "check_vaccine", "get_evidence", "finish"],
     "build_doctor": ["update_hypotheses", "get_ci_log", "parse_ci_log", "run_tests", "rerun", "bisect", "read_file",
                      "get_diff", "list_recent_commits", "propose_patch", "recall_precedent", "get_evidence", "finish"],
     "incident_responder": ["update_hypotheses", "get_alert", "write_test", "run_tests", "list_recent_commits",
@@ -47,6 +47,7 @@ TOOL_DOCS: dict[str, str] = {
     "rerun": 'args {"test": str, "ref": "head", "n": int<=30, "env": optional {}} -> Evidence: pass count (flaky?)',
     "bisect": 'args {"test": str, "good": sha, "bad": sha} -> Evidence: first commit where the test fails',
     "mutate": 'args {"files_lines": optional {"path": [line,...]}, "test": optional str, "max_mutants": int} -> Evidence: planted bugs killed/survived (default: changed lines base..head)',
+    "check_vaccine": 'args {"test": "probe:P2", "mutate_evidence_id": "E5"} -> Evidence: new test passes on head AND catches planted bugs (on the lines of that mutate evidence, default: changed lines)',
     "run_old_tests_on_new": "args {} -> Evidence: base tests run against head code",
     "api_diff": "args {} -> Evidence: public functions removed/changed base..head",
     "static_diff_check": "args {} -> Evidence: install scripts, outbound hosts, env/secret access, deleted tests, CI edits in the diff",
@@ -225,6 +226,24 @@ class Toolbox:
         ev = j.mutate(self._ref("head"), files_lines=fl, base=None if fl else self._ref("base"),
                       max_mutants=min(int(a.get("max_mutants", 10)), 15), test=a.get("test"))
         return self.ev_view(ev)
+
+    def t_check_vaccine(self, a):
+        j = self._need_judge()
+        test = a.get("test") or ""
+        if not str(test).startswith("probe:"):
+            raise ToolError("check_vaccine needs a new test written with write_test (probe:Pn)")
+        fl = a.get("files_lines")
+        src = self.evidence(str(a.get("mutate_evidence_id", ""))) if a.get("mutate_evidence_id") else None
+        if not fl and src is not None and src.kind == EvidenceKind.MUTATE:
+            fl = {}
+            for m in src.result.get("mutants", []):
+                if m.get("outcome") == "survived":
+                    fl.setdefault(m["file"], []).append(m["line"])
+        if not fl:
+            if not self.case.base_ref:
+                raise ToolError("no lines to check: pass mutate_evidence_id or files_lines")
+            fl = j.changed_source_lines(self._ref("base"), self._ref("head"))
+        return self.ev_view(j.check_vaccine(test, self._ref("head"), fl))
 
     def t_run_old_tests_on_new(self, a):
         return self.ev_view(self._need_judge().run_old_tests_on_new(self._ref("base"), self._ref("head")))

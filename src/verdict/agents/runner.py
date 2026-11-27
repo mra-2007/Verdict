@@ -284,6 +284,18 @@ class CaseRunner:
                    OutputAction(kind="add_labels", payload={"labels": labels})]
         if c.type == CaseType.INCIDENT:
             actions.insert(0, OutputAction(kind="open_issue", payload={"title": f"[verdict] incident {c.case_id}"}))
+        vaccines = [f for f in findings if f.vaccine and f.verdict == V.PROVEN]
+        if vaccines and self.judge is not None:
+            files = {}
+            for n, f in enumerate(vaccines, 1):
+                path = self.judge.adapter.probe_filename(f"vaccine_{c.case_id}_{n}".replace("-", "_"))
+                f.vaccine["path"] = path
+                files[path] = f.vaccine["content"]
+            actions.append(OutputAction(kind="open_draft_pr", payload={
+                "branch": f"agent/verdict-{c.case_id}", "base": c.head_ref, "draft": True,
+                "title": f"[verdict] {len(files)} verified test(s) for gaps found in {c.case_id}",
+                "files": files,
+                "evidence_ids": [f.vaccine["evidence_id"] for f in vaccines]}))
         hyps = [h for b in self.boards.values() for h in b.snapshot()]
         verdict = Verdict(case_id=c.case_id, status=status, summary=summary, findings=findings, labels=labels,
                           actions=actions, cost=tracker.cost, evidence_file=ev_path,

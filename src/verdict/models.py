@@ -63,6 +63,7 @@ class EvidenceKind(str, Enum):
     DETECT_COMMANDS = "detect_commands"
     STATIC_DIFF_CHECK = "static_diff_check"
     PARSE_CI_LOG = "parse_ci_log"
+    VERIFY_VACCINE = "verify_vaccine"
 
 
 class FindingCategory(str, Enum):
@@ -221,6 +222,7 @@ class Finding(BaseModel):
     objections: list[str] = Field(default_factory=list)
     suggested_test: str | None = None # path or content of a vaccine test
     suggested_patch: str | None = None
+    vaccine: dict[str, Any] | None = None   # {"path", "content", "evidence_id"}: verified new test
     source_agent: str = ""
     title: str = ""                   # short human label (claim text, test name, ...)
 

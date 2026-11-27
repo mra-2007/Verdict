@@ -261,3 +261,37 @@ def test_agent_paths_follow_the_model(mini_repo):
         AgentLoop("build_doctor", "g", "ctx", _deps(case, Judge(repo), ScriptedLLM(replies), trace), HypothesisBoard()).run()
         paths.append([e.data["tool"] for e in trace.of_type(TraceType.TOOL_CALL)])
     assert paths == [["rerun"], ["bisect", "rerun"]]
+
+
+def test_weak_tests_produce_verified_vaccine_pr(mini_repo, tmp_path):
+    repo, s = mini_repo
+    vaccine = "from calc import total\n\ndef test_coupon_at_threshold():\n    assert total([40], coupon_code='TEN') == 36.0\n"
+
+    def model(messages, tier):
+        r, n = role_of(messages), step(messages)
+        if r == "triage_pr":
+            return {"depth": "quick", "risk": 30}
+        if r == "lead":
+            plan = [("mutate", {}), ("write_test", {"content": vaccine}), ("check_vaccine", None)]
+            if n == 0:
+                return {"reasoning": "test strength", "update_hypotheses": {"add": [{"text": "threshold untested"}]},
+                        "hypothesis_id": "H1", "tool": "mutate", "args": {}}
+            if n < 3:
+                t, a = plan[n]
+                if t == "check_vaccine":
+                    a = {"test": "probe:P1", "mutate_evidence_id": ev_ids(messages)[0]}
+                return {"reasoning": t, "hypothesis_id": "H1", "tool": t, "args": a}
+            e = ev_ids(messages)
+            return {"reasoning": "done", "finish": {"summary": "s", "findings": [
+                {"category": "weak_tests", "title": "coupon threshold", "evidence_ids": e, "probe": "probe:P1",
+                 "assessment": "no test at the threshold", "confidence": 0.8}]}}
+        if r == "skeptic":
+            return {"finish": {"objections": []}}
+        return {"summary": "x"}
+
+    case = Case(case_id="pr-v", type="pr", base_ref=s["c1"], head_ref=s["f1"], title="Lower threshold", body="tweak")
+    v = run_case(case, ScriptedLLM(fn=model), judge=Judge(repo), traces_dir=str(tmp_path))
+    weak = next(f for f in v.findings if f.category == C.WEAK_TESTS)
+    assert weak.verdict == V.PROVEN and weak.vaccine and "verified vaccine" in weak.fact
+    pr = next(a for a in v.actions if a.kind == "open_draft_pr")
+    assert pr.payload["branch"] == "agent/verdict-pr-v" and list(pr.payload["files"].values()) == [vaccine]

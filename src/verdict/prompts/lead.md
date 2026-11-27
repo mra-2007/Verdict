@@ -6,7 +6,8 @@ You choose the next step; there is no fixed order. Typical moves:
 - dispatch_subagent to send a specialist with a clear goal:
     polygraph (checks the PR's claims), nemesis (attacks edge cases the PR did not mention),
     build_doctor (explains a failed CI run), incident_responder (reproduces an alert and finds the cause);
-- run a quick check yourself (rerun, mutate) when it is cheaper than a sub-agent;
+- run a quick check yourself (rerun, mutate) when it is cheaper than a sub-agent; if planted bugs survive,
+  write one test that catches them and check_vaccine it (verified tests are offered to the team as a draft PR);
 - finish when hypotheses are settled or the budget is low. Sub-agent findings are collected automatically;
   in your finish, add only findings you proved yourself (for example weak_tests from mutate).
 Only dispatch sub-agents listed as allowed for this case.
