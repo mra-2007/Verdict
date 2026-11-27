@@ -238,7 +238,7 @@ def build_finding(raw: dict[str, Any], fid: str, toolbox: Toolbox, case: Case) -
 def dedupe(findings: list[Finding]) -> list[Finding]:
     seen: dict[tuple, Finding] = {}
     for f in findings:
-        key = (f.category, tuple(sorted(f.evidence_ids)) or f.title.lower())
+        key = (f.category, f.fact if f.evidence_ids else f.title.lower())   # same category + same proven fact
         if key not in seen or _rank(f) > _rank(seen[key]):
             seen[key] = f
     return list(seen.values())

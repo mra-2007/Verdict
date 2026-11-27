@@ -189,8 +189,8 @@ class CaseRunner:
             built = self._build(self.raw_findings)
             return self._finish(built, VerdictStatus.STOPPED, tracker, "Stopped by kill switch; facts so far below.")
 
-        if not self.raw_findings and any(r.endswith("llm_unavailable") for r in self.stop_reasons):
-            self.raw_findings = self._facts_only()
+        if not self.raw_findings and not baseline and any(r.endswith("llm_unavailable") for r in self.stop_reasons):
+            self.raw_findings = self._facts_only()     # PRs already have the baseline checks: no duplicate runs
         if c.type != CaseType.PR:
             self.raw_findings.extend(self._baseline_findings([]))
 
