@@ -48,3 +48,14 @@ def test_cli_doctor_stop_resume(tmp_path, monkeypatch, capsys):
     assert cli(["resume"]) == 0 and not os.path.exists(os.path.join(".verdict", "STOP"))
     out = capsys.readouterr().out
     assert "Kill switch ON" in out and "Kill switch OFF" in out
+
+
+def test_verdict_policy_end_to_end_allows_masked_text(mini_repo, tmp_path):
+    from verdict.policy import VerdictPolicy
+    repo, s = mini_repo
+    case = make_pr_case(s)
+    policy = VerdictPolicy(case, stop_file=str(tmp_path / "STOP"), sandbox_enabled=True)
+    v = run_case(case, ScriptedLLM(fn=pr_model), judge=Judge(repo), policy=policy, traces_dir=str(tmp_path))
+    results = apply_actions(v, case, policy, FileOutbox(str(tmp_path / "ob")))
+    assert all(r["allowed"] for r in results), results
+    assert any(f.category.value == "claim_false" and f.verdict.value == "proven" for f in v.findings)

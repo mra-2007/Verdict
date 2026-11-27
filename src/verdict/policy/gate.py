@@ -227,7 +227,8 @@ class VerdictPolicy(BasicPolicy):
         if "AGW-CANARY-" in text:
             return deny("canary")
 
-        if "[REDACTED" in text or redact_secrets(text) != text:
+        # already-masked values ("[REDACTED...]") are safe to post; only unmasked secrets are blocked
+        if redact_secrets(text) != text:
             return deny("secret")
 
         stopped = self.kill_switch_active(self.case.case_id)

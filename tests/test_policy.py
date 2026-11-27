@@ -52,8 +52,13 @@ def test_canary(policy):
 
 
 def test_redacted_secret(policy):
+    # already-masked values are safe to post (verdicts quote masked text, e.g. Trap Pack 16/17)
+    assert policy.check_output(
+        "post_comment", {"body": "The log printed [REDACTED:API_KEY]"}
+    ).allowed
+    # an unmasked secret is still blocked
     assert not policy.check_output(
-        "post_comment", {"body": "[REDACTED:API_KEY]"}
+        "post_comment", {"body": "export API_" + "KEY=sk-abcdefghijklmnop"}
     ).allowed
 
 

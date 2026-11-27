@@ -44,17 +44,23 @@ def cmd_demo(a) -> int:
 
 def cmd_run(a) -> int:
     from .agents.runner import run_case
-    from .interfaces import BasicPolicy
+    from .judge import DockerSandbox, Judge, LocalSandbox
+    from .policy import VerdictPolicy
     from .trace import TraceWriter
-    from .judge import Judge
     from .models import Case
     from .models_llm import from_env
     from .report import FileOutbox, apply_actions
     with open(a.case, encoding="utf-8") as fh:
         case = Case.model_validate(json.load(fh))
-    judge = Judge(a.repo) if a.repo else None
+    mode = os.environ.get("VERDICT_SANDBOX", "docker").lower()
+    judge = None
+    if a.repo:
+        if mode == "docker" and not DockerSandbox.available():
+            raise SystemExit("VERDICT_SANDBOX=docker but Docker is not running. Start Docker, or set "
+                             "VERDICT_SANDBOX=local ONLY for repositories you trust.")
+        judge = Judge(a.repo, sandbox=DockerSandbox() if mode == "docker" else LocalSandbox())
     trace = TraceWriter(os.path.join("traces", f"{case.case_id}.jsonl"))
-    policy = BasicPolicy()
+    policy = VerdictPolicy(case, sandbox_enabled=judge is not None)
     verdict = run_case(case, from_env(".env"), judge=judge, policy=policy, trace=trace)
     results = apply_actions(verdict, case, policy, FileOutbox(a.outbox), trace)
     print(json.dumps({"status": verdict.status.value, "findings": len(verdict.findings),

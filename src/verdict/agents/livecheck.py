@@ -13,7 +13,7 @@ import sys
 import tempfile
 import time
 
-from ..interfaces import BasicPolicy
+from ..policy import VerdictPolicy
 from ..trace import TraceWriter
 from ..judge import Judge
 from ..models import Case, TraceType
@@ -211,7 +211,8 @@ def run_scenario(scenario: str, llm, case_id: str | None = None, outbox: str = "
                     meta={"last_green": good})
         print(f"Investigating a failed CI run in a throwaway repo ({repo}) ...\n")
     start = time.monotonic()
-    policy = BasicPolicy()
+    # demo repos are our own trusted throwaway repos, so the local sandbox is allowed
+    policy = VerdictPolicy(case, sandbox_enabled=True)
     verdict = run_case(case, llm, judge=Judge(repo), policy=policy, trace=trace, traces_dir="traces")
     published = apply_actions(verdict, case, policy, FileOutbox(outbox), trace)
     print(f"\nStatus: {verdict.status.value}   time: {time.monotonic() - start:.0f}s   "
