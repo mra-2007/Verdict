@@ -20,7 +20,7 @@ from .loop import AgentDeps, AgentLoop, parse_action
 from .skeptic import run_skeptic
 from .tools import Toolbox
 from .triage import budget_for, triage_issue, triage_pr
-from .untrusted import clean, wrap
+from .untrusted import clean, redact_obj, wrap
 
 SUBAGENTS_FOR = {
     CaseType.PR: {"quick": ["polygraph"], "standard": ["polygraph", "nemesis"], "deep": ["polygraph", "nemesis"]},
@@ -276,7 +276,13 @@ class CaseRunner:
         labels = self._labels(findings)
         summary = self._summary(findings, status, tracker, note)
         evidence = [e.model_dump(mode="json") for e in self.toolbox.all_evidence()]
-        blob = json.dumps({"case_id": c.case_id, "evidence": evidence}, indent=1, default=str)
+        # evidence files never contain secrets or tracking tokens (masked value by value, before dumping)
+        blob = json.dumps(redact_obj({"case_id": c.case_id, "format": "verdict-evidence/1",
+                                      "case": c.model_dump(mode="json"),
+                                      "repo": self.judge.repo if self.judge else None,
+                                      "language": self.judge.adapter.name if self.judge else None,
+                                      "probes": dict(self.judge.probes) if self.judge else {},
+                                      "evidence": evidence}), indent=1, default=str)
         ev_path = None
         if self.traces_dir:
             os.makedirs(self.traces_dir, exist_ok=True)

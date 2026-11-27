@@ -30,6 +30,17 @@ def redact_secrets(text: str) -> str:
     return text
 
 
+def redact_obj(obj):
+    """Mask secrets in every string inside a JSON-like structure (do this before json.dumps)."""
+    if isinstance(obj, str):
+        return redact_secrets(obj)
+    if isinstance(obj, dict):
+        return {k: redact_obj(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [redact_obj(v) for v in obj]
+    return obj
+
+
 def clean(text: str | None, limit: int = MAX_CHARS) -> str:
     if not text:
         return ""

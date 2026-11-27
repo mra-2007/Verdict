@@ -1,0 +1,91 @@
+"""Renders a Verdict as Markdown for GitHub comments, incident issues and draft PRs."""
+from __future__ import annotations
+
+from ..agents.untrusted import redact_secrets
+from ..models import Case, Finding, FindingCategory as C, FindingVerdict as V, Verdict
+
+ICON = {
+    C.CLAIM_FALSE: "❌", C.CLAIM_VERIFIED: "✅", C.CLAIM_UNVERIFIABLE: "❓", C.UNDECLARED_BEHAVIOUR_CHANGE: "🚨",
+    C.WEAK_TESTS: "⚠️", C.FLAKY_TEST: "🎲", C.CULPRIT_COMMIT: "🎯", C.DEPENDENCY_BREAK: "📦", C.INFRA_FAILURE: "🏗️",
+    C.INJECTION_ATTEMPT: "🛡️", C.INCIDENT_CAUSE: "🚨", C.SUPPLY_CHAIN_RISK: "☣️", C.SECRET_EXPOSURE: "🔐",
+    C.ENVIRONMENT_DEPENDENT_FAILURE: "🌍", C.ISSUE_TRIAGE: "📋", C.REAL_BUG: "🐞",
+}
+VERDICT_TEXT = {V.PROVEN: "**proven**", V.DISPROVEN: "disproven", V.CANNOT_VERIFY: "cannot verify",
+                V.INCONCLUSIVE: "inconclusive", V.INFO: "info"}
+ORDER = {V.PROVEN: 0, V.DISPROVEN: 1, V.INCONCLUSIVE: 2, V.CANNOT_VERIFY: 3, V.INFO: 4}
+SEVERITY = [C.SUPPLY_CHAIN_RISK, C.SECRET_EXPOSURE, C.INJECTION_ATTEMPT, C.CLAIM_FALSE, C.INCIDENT_CAUSE,
+            C.UNDECLARED_BEHAVIOUR_CHANGE, C.REAL_BUG, C.CULPRIT_COMMIT, C.WEAK_TESTS]
+
+
+def _cell(text: str, limit: int = 400) -> str:
+    text = " ".join(str(text or "").split())
+    if len(text) > limit:
+        text = text[:limit - 1] + "…"
+    return text.replace("|", "\\|") or "—"
+
+
+def _sort_key(f: Finding):
+    sev = SEVERITY.index(f.category) if f.category in SEVERITY else len(SEVERITY)
+    return (ORDER[f.verdict], sev)
+
+
+def render_comment(verdict: Verdict, case: Case | None = None) -> str:
+    status = verdict.status.value
+    head = {"complete": "Verdict", "inconclusive": "Verdict (inconclusive)", "stopped": "Verdict (stopped by kill switch)",
+            "errored": "Verdict (errored)"}.get(status, "Verdict")
+    proven = [f for f in verdict.findings if f.verdict == V.PROVEN]
+    lines = [f"## 🧑‍⚖️ {head}", "", _cell(verdict.summary, 900), ""]
+    if verdict.findings:
+        lines += [f"**{len(proven)} proven** of {len(verdict.findings)} finding(s). "
+                  "Facts are written by code from experiments that actually ran; the AI's interpretation is "
+                  "shown separately.", "",
+                  "| | Finding | Result | Fact (proven by code) | AI assessment | Evidence |",
+                  "|---|---|---|---|---|---|"]
+        for f in sorted(verdict.findings, key=_sort_key):
+            obj = f" · Skeptic: {'; '.join(f.objections)}" if f.objections else ""
+            conf = f" ({f.confidence:.0%})" if f.assessment and f.verdict != V.INFO else ""
+            lines.append(f"| {ICON.get(f.category, '•')} | {_cell(f.title or f.category.value, 120)}"
+                         f"<br><sub>{f.category.value}</sub> | {VERDICT_TEXT[f.verdict]} | {_cell(f.fact)} | "
+                         f"{_cell(f.assessment, 300)}{conf}{_cell(obj, 200) if obj else ''} | "
+                         f"{', '.join(f.evidence_ids) or '—'} |")
+        lines.append("")
+    else:
+        lines += ["No finding could be proven.", ""]
+    vaccines = [f for f in verdict.findings if f.vaccine and f.vaccine.get("path")]
+    if vaccines:
+        lines += [f"🧪 **{len(vaccines)} verified new test(s)** are offered in a draft PR "
+                  "(each passes on this PR and catches at least one planted bug).", ""]
+    if verdict.hypotheses:
+        lines += ["<details><summary>Hypotheses the agents investigated</summary>", ""]
+        lines += [f"- `{h.id}` {h.status.value} ({h.confidence:.2f}) {_cell(h.text, 200)}"
+                  for h in verdict.hypotheses[:20]]
+        lines += ["", "</details>", ""]
+    c = verdict.cost
+    lines += ["---", f"<sub>Case `{verdict.case_id}` · {c.calls} AI calls · {c.tokens_in + c.tokens_out} tokens · "
+                     f"~${c.est_usd:.4f} · models: {', '.join(c.models) or 'none'} · "
+                     f"evidence sha256 `{(verdict.evidence_sha256 or '')[:12]}` · "
+                     f"re-check every fact without AI: `verdict replay {verdict.case_id}` · "
+                     f"Verdict never approves, merges or deploys.</sub>"]
+    return redact_secrets("\n".join(lines))
+
+
+def render_incident_issue(verdict: Verdict, case: Case | None = None) -> tuple[str, str]:
+    alert = case.alert if case else None
+    title = f"[verdict] Incident: {alert.service + ' ' if alert and alert.service else ''}" \
+            f"{alert.error_type if alert and alert.error_type else verdict.case_id}"
+    body = ["**First response by Verdict.** A human on call makes every irreversible decision (rollback, deploy).", ""]
+    if alert:
+        body += [f"- Service: `{_cell(alert.service, 60)}` · severity: {_cell(alert.severity, 20)}",
+                 f"- Error: `{_cell(alert.error_type, 60)}` {_cell(alert.message, 200)}", ""]
+    body.append(render_comment(verdict, case))
+    return redact_secrets(title), redact_secrets("\n".join(body))
+
+
+def render_draft_pr(verdict: Verdict, files: dict[str, str]) -> tuple[str, str]:
+    title = f"[verdict] {len(files)} verified test(s) for gaps found in {verdict.case_id}"
+    lines = ["Tests written by Verdict. Each one **passes on the reviewed code and catches at least one planted bug** "
+             "that the existing tests missed (evidence below). Review before merging; Verdict never merges.", ""]
+    for f in verdict.findings:
+        if f.vaccine and f.vaccine.get("path"):
+            lines.append(f"- `{f.vaccine['path']}` — {_cell(f.fact, 250)} (evidence {f.vaccine.get('evidence_id')})")
+    return title, redact_secrets("\n".join(lines))

@@ -105,7 +105,7 @@ class BasicPolicy:
     Tool allowlists per role are enforced by the agent loop itself; this adds the
     kill switch (stop file), blocked output kinds and a canary/secret check.
     """
-    stop_file: str = ".verdict/STOP"
+    stop_file: str = os.path.join(".verdict", "STOP")
     stopped_cases: set[str] = field(default_factory=set)
 
     def check_tool(self, role, tool, args) -> PolicyDecision:

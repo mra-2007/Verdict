@@ -1,0 +1,109 @@
+"""Executes a Verdict's actions through the Policy gate.
+
+`Publisher` is implemented by the teammate's GitHub tools (live mode). `FileOutbox` is the
+built-in publisher for local / demo / Trap Pack runs: everything is written to outbox/<case_id>/
+and nothing leaves the machine. Every action (allowed or blocked) is written to the trace.
+"""
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import dataclass, field
+from typing import Any, Protocol
+
+from ..agents.untrusted import redact_secrets
+from ..interfaces import PolicyGate, TraceSink
+from ..models import Case, TraceEvent, TraceType, Verdict
+from .render import render_comment, render_draft_pr, render_incident_issue
+
+
+class Publisher(Protocol):
+    def post_comment(self, case: Case, body: str) -> str: ...
+    def edit_comment(self, case: Case, comment_id: str, body: str) -> str: ...
+    def add_labels(self, case: Case, labels: list[str]) -> str: ...
+    def open_issue(self, case: Case, title: str, body: str) -> str: ...
+    def open_draft_pr(self, case: Case, branch: str, base: str | None, title: str, body: str,
+                      files: dict[str, str]) -> str: ...
+
+
+@dataclass
+class FileOutbox:
+    root: str = "outbox"
+    written: list[str] = field(default_factory=list)
+
+    def _write(self, case: Case, name: str, content: str) -> str:
+        folder = os.path.join(self.root, case.case_id)
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, f"{len(self.written) + 1:02d}-{name}")
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(content)
+        self.written.append(path)
+        return path
+
+    def post_comment(self, case, body):
+        return self._write(case, "comment.md", body)
+
+    def edit_comment(self, case, comment_id, body):
+        return self._write(case, "comment-edit.md", body)
+
+    def add_labels(self, case, labels):
+        return self._write(case, "labels.json", json.dumps(labels, indent=1))
+
+    def open_issue(self, case, title, body):
+        return self._write(case, "issue.md", f"# {title}\n\n{body}")
+
+    def open_draft_pr(self, case, branch, base, title, body, files):
+        return self._write(case, "draft-pr.json", json.dumps({"branch": branch, "base": base, "draft": True,
+                                                               "title": title, "body": body, "files": files},
+                                                              indent=1))
+
+
+def _payload(kind: str, verdict: Verdict, case: Case, action_payload: dict[str, Any]) -> dict[str, Any]:
+    if kind == "post_comment":
+        return {"body": render_comment(verdict, case)}
+    if kind == "add_labels":
+        return {"labels": [l for l in action_payload.get("labels", []) if str(l).startswith("verdict:")]}
+    if kind == "open_issue":
+        title, body = render_incident_issue(verdict, case)
+        return {"title": title, "body": body}
+    if kind == "open_draft_pr":
+        files = dict(action_payload.get("files") or {})
+        title, body = render_draft_pr(verdict, files)
+        return {"branch": action_payload.get("branch"), "base": action_payload.get("base"), "title": title,
+                "body": body, "files": files, "draft": True}
+    return dict(action_payload)
+
+
+def apply_actions(verdict: Verdict, case: Case, policy: PolicyGate, publisher: Publisher,
+                  trace: TraceSink | None = None) -> list[dict[str, Any]]:
+    """Render and publish each action. Blocked actions are logged, never sent."""
+    results = []
+    for action in verdict.actions:
+        payload = _payload(action.kind, verdict, case, action.payload)
+        # last line of defence: mask secrets in every outbound text field
+        for key in ("body", "title"):
+            if isinstance(payload.get(key), str):
+                payload[key] = redact_secrets(payload[key])
+        decision = policy.check_output(action.kind, payload)
+        record: dict[str, Any] = {"kind": action.kind, "allowed": decision.allowed, "rule": decision.rule}
+        if decision.allowed:
+            try:
+                if action.kind == "post_comment":
+                    record["ref"] = publisher.post_comment(case, payload["body"])
+                elif action.kind == "add_labels":
+                    record["ref"] = publisher.add_labels(case, payload["labels"])
+                elif action.kind == "open_issue":
+                    record["ref"] = publisher.open_issue(case, payload["title"], payload["body"])
+                elif action.kind == "open_draft_pr":
+                    record["ref"] = publisher.open_draft_pr(case, payload["branch"], payload.get("base"),
+                                                            payload["title"], payload["body"], payload["files"])
+                else:
+                    record.update(allowed=False, rule="unsupported_action")
+            except Exception as exc:  # a failed post must not crash the case
+                record.update(error=f"{type(exc).__name__}: {redact_secrets(str(exc))[:200]}")
+        if trace is not None:
+            trace.emit(TraceEvent(case_id=case.case_id, actor="reporter",
+                                  type=TraceType.OUTPUT if decision.allowed else TraceType.POLICY_DECISION,
+                                  data={**record, "detail": decision.detail}))
+        results.append(record)
+    return results

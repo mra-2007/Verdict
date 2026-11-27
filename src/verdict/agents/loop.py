@@ -16,7 +16,7 @@ from ..models import TraceEvent, TraceType, sha256_text
 from .board import HypothesisBoard
 from .budget import BudgetTracker
 from .tools import ROLE_TOOLS, Toolbox, ToolError
-from .untrusted import clean, wrap
+from .untrusted import clean, redact_obj, wrap
 
 ROLE_TIER = {"lead": "strong", "polygraph": "strong", "nemesis": "strong", "build_doctor": "strong",
              "incident_responder": "strong", "skeptic": "cheap"}
@@ -207,7 +207,7 @@ class AgentLoop:
                                                    "detail": decision.detail})
             return f"BLOCKED by policy ({decision.rule})."
         out.tools_used.append(tool)
-        safe_args = json.loads(clean(json.dumps(args), 3000)) if len(json.dumps(args)) < 3000 else {"_": "large args"}
+        safe_args = redact_obj(args) if len(json.dumps(args, default=str)) < 6000 else {"_": "large args (not logged)"}
         try:
             if tool == "dispatch_subagent":
                 if self.dispatcher is None:

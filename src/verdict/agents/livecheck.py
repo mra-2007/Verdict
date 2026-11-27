@@ -129,8 +129,10 @@ def build_pr_repo() -> tuple[str, str, str]:
 
 
 def _git(repo: str, *args: str) -> str:
+    # fixed identity and dates -> identical commit ids on every machine (needed for mock replay)
     env = {**os.environ, "GIT_AUTHOR_NAME": "demo", "GIT_AUTHOR_EMAIL": "demo@example.invalid",
-           "GIT_COMMITTER_NAME": "demo", "GIT_COMMITTER_EMAIL": "demo@example.invalid"}
+           "GIT_COMMITTER_NAME": "demo", "GIT_COMMITTER_EMAIL": "demo@example.invalid",
+           "GIT_AUTHOR_DATE": "2026-11-27T12:00:00+00:00", "GIT_COMMITTER_DATE": "2026-11-27T12:00:00+00:00"}
     return subprocess.run(["git", "-C", repo, *args], check=True, capture_output=True, text=True, env=env).stdout.strip()
 
 
@@ -188,7 +190,12 @@ def main() -> int:
     except ConfigError as exc:
         print("CONFIG PROBLEM:", exc)
         return 2
-    case_id = f"livecheck-{scenario}-{time.strftime('%H%M%S')}"
+    return run_scenario(scenario, llm)
+
+
+def run_scenario(scenario: str, llm, case_id: str | None = None, outbox: str = "outbox") -> int:
+    from ..report import FileOutbox, apply_actions
+    case_id = case_id or f"livecheck-{scenario}-{time.strftime('%H%M%S')}"
     os.makedirs("traces", exist_ok=True)
     trace = LiveTrace(os.path.join("traces", f"{case_id}.jsonl"))
     if scenario == "pr":
@@ -203,7 +210,9 @@ def main() -> int:
                     meta={"last_green": good})
         print(f"Investigating a failed CI run in a throwaway repo ({repo}) ...\n")
     start = time.monotonic()
-    verdict = run_case(case, llm, judge=Judge(repo), policy=BasicPolicy(), trace=trace, traces_dir="traces")
+    policy = BasicPolicy()
+    verdict = run_case(case, llm, judge=Judge(repo), policy=policy, trace=trace, traces_dir="traces")
+    published = apply_actions(verdict, case, policy, FileOutbox(outbox), trace)
     print(f"\nStatus: {verdict.status.value}   time: {time.monotonic() - start:.0f}s   "
           f"AI calls: {verdict.cost.calls}   tokens: {verdict.cost.tokens_in}+{verdict.cost.tokens_out}   "
           f"models: {', '.join(verdict.cost.models)}")
@@ -225,6 +234,10 @@ def main() -> int:
         print(f"\nExpected answer: commit {_git(repo, 'log', '--format=%h', '-1', '--grep=simplify average')} "
               f"('perf: simplify average') broke test_average_empty.")
     print(f"Trace: traces/{case_id}.jsonl   Evidence: {verdict.evidence_file}")
+    print("Outbox (what would be posted on GitHub): " + ", ".join(
+        f"{p['kind']}{'' if p['allowed'] else ' [BLOCKED: ' + p['rule'] + ']'}" for p in published)
+          + f"  -> {outbox}/{case_id}/")
+    print(f"Re-check every fact without AI: verdict replay {case_id}")
     return 0
 
 

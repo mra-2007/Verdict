@@ -301,7 +301,7 @@ class Judge:
     def verify_patch(self, patch: str, ref: str, target: str | None = None) -> Evidence:
         violations = check_patch(patch)
         if violations:
-            return self._record(EvidenceKind.VERIFY_PATCH, {"ref": ref, "target": target},
+            return self._record(EvidenceKind.VERIFY_PATCH, {"ref": ref, "target": target, "patch": patch[:20000]},
                                 {"applied": False, "anti_cheat": violations, "verified": False},
                                 valid=False, reason="patch weakens tests or edits protected files")
         if not patch.endswith("\n"):
@@ -317,13 +317,13 @@ class Judge:
                 except gitops.GitError as exc:
                     errors.append(str(exc)[:200])
             if not applied:
-                return self._record(EvidenceKind.VERIFY_PATCH, {"ref": ref, "target": target},
+                return self._record(EvidenceKind.VERIFY_PATCH, {"ref": ref, "target": target, "patch": patch[:20000]},
                                     {"applied": False, "verified": False}, "\n".join(errors[:2]),
                                     valid=False, reason="patch does not apply (use a unified diff with a/ and b/ paths)")
             tgt = self._run(wt, target) if target else None
             suite = self._run(wt, None)
         verified = (tgt is None or tgt.status == "pass") and suite.status == "pass"
-        return self._record(EvidenceKind.VERIFY_PATCH, {"ref": ref, "target": target},
+        return self._record(EvidenceKind.VERIFY_PATCH, {"ref": ref, "target": target, "patch": patch[:20000]},
                             {"applied": True, "target": tgt.status if tgt else None, "suite": suite.status,
                              "suite_failing": [k for k, v in suite.tests.items() if v != "pass"][:20],
                              "verified": verified, "anti_cheat": []},
