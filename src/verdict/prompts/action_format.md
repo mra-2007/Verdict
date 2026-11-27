@@ -20,7 +20,8 @@ Evidence each category needs (cite these evidence ids, or the finding is marked 
 - culprit_commit / incident_cause: bisect (and verify_revert for incidents)
 - real_bug: propose_patch with verified=true, or compare_before_after pass->fail
 - flaky_test: rerun; environment_dependent_failure: reruns/run_tests with different env
-- undeclared_behaviour_change: compare_before_after pass->fail (your own test)
+- undeclared_behaviour_change: check_contracts row CHANGED (same_as_base), or compare_before_after pass->fail
+- claim_false: a check_contracts row BROKEN on head (contract written as the PR's promise) also proves it
 - claim_false / claim_verified: compare_before_after, api_diff, run_old_tests_on_new, static_diff_check or mutate
 - weak_tests: mutate with survivors (plus check_vaccine if you wrote a new test)
 - supply_chain_risk: static_diff_check; injection_attempt / secret_exposure: an exact short quote

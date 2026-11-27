@@ -15,18 +15,18 @@ from ..judge import gitops
 from .untrusted import clean
 
 ROLE_TOOLS: dict[str, list[str]] = {
-    "lead": ["update_hypotheses", "dispatch_subagent", "write_test", "compare_before_after", "rerun", "mutate",
+    "lead": ["update_hypotheses", "dispatch_subagent", "check_contracts", "write_test", "compare_before_after", "rerun", "mutate",
              "check_vaccine", "api_diff", "run_old_tests_on_new", "static_diff_check", "get_diff", "read_file",
              "recall_precedent", "get_evidence", "finish"],
     "polygraph": ["update_hypotheses", "get_pr", "get_issue", "get_diff", "read_file", "search_code",
-                  "static_diff_check", "write_test", "compare_before_after", "run_old_tests_on_new", "api_diff",
+                  "static_diff_check", "check_contracts", "write_test", "compare_before_after", "run_old_tests_on_new", "api_diff",
                   "mutate", "check_vaccine", "get_evidence", "finish"],
-    "nemesis": ["update_hypotheses", "get_pr", "get_diff", "read_file", "search_code", "write_test",
+    "nemesis": ["update_hypotheses", "get_pr", "get_diff", "read_file", "search_code", "check_contracts", "write_test",
                 "compare_before_after", "check_vaccine", "get_evidence", "finish"],
-    "build_doctor": ["update_hypotheses", "get_ci_log", "parse_ci_log", "write_test", "run_tests", "rerun", "bisect",
+    "build_doctor": ["update_hypotheses", "get_ci_log", "parse_ci_log", "check_contracts", "write_test", "run_tests", "rerun", "bisect",
                      "read_file",
                      "get_diff", "list_recent_commits", "propose_patch", "recall_precedent", "get_evidence", "finish"],
-    "incident_responder": ["update_hypotheses", "get_alert", "write_test", "run_tests", "list_recent_commits",
+    "incident_responder": ["update_hypotheses", "get_alert", "check_contracts", "write_test", "run_tests", "list_recent_commits",
                            "bisect", "verify_revert", "read_file", "search_code", "recall_precedent",
                            "get_evidence", "finish"],
     "skeptic": ["read_file", "get_ci_log", "recall_precedent", "get_evidence", "finish"],
@@ -52,6 +52,11 @@ TOOL_DOCS: dict[str, str] = {
     "check_vaccine": 'args {"test": "probe:P2", "mutate_evidence_id": "E5"} -> Evidence: new test passes on head AND catches planted bugs (on the lines of that mutate evidence, default: changed lines)',
     "run_old_tests_on_new": "args {} -> Evidence: base tests run against head code",
     "api_diff": "args {} -> Evidence: public functions removed/changed base..head",
+    "check_contracts": ('args {"contracts": [{"call": "average([])", "expect": "no_error"}, {"call": "total([1.006])", '
+                        '"expect": "same_as_base"}]} -> Evidence: code runs each one-line call of a repository function '
+                        'on base AND head and says if it holds. expect: no_error | raises:ErrorName | equals:<value> | '
+                        'same_as_base. Literal arguments only, up to 12 per call. Fastest way to prove a claim or a '
+                        'behaviour change.'),
     "static_diff_check": "args {} -> Evidence: install scripts, outbound hosts, env/secret access, deleted tests, CI edits in the diff",
     "parse_ci_log": "args {} -> Evidence: failing tests, expected/received, env settings, exit code from the CI log",
     "propose_patch": 'args {"diff": unified diff str, "target": test id} -> Evidence: patch applied, target + suite pass? (no test weakening allowed)',
@@ -271,6 +276,17 @@ class Toolbox:
 
     def t_api_diff(self, a):
         return self.ev_view(self._need_judge().api_diff(self._ref("base"), self._ref("head")))
+
+    def t_check_contracts(self, a):
+        items = a.get("contracts")
+        if isinstance(items, dict):
+            items = [items]
+        if not isinstance(items, list) or not items:
+            raise ToolError('give "contracts": [{"call": "func(1, [2])", "expect": "no_error"}]')
+        base = self.case.base_ref or self.case.meta.get("last_green")
+        if not base:
+            raise ToolError("this case has no base or last green commit to compare with")
+        return self.ev_view(self._need_judge().check_contracts(base, self._ref(a.get("ref")), items))
 
     def t_propose_patch(self, a):
         ev = self._need_judge().verify_patch(str(a.get("diff", "")), self._ref(a.get("ref")), a.get("target"))

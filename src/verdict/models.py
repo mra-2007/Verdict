@@ -64,6 +64,7 @@ class EvidenceKind(str, Enum):
     STATIC_DIFF_CHECK = "static_diff_check"
     PARSE_CI_LOG = "parse_ci_log"
     VERIFY_VACCINE = "verify_vaccine"
+    CHECK_CONTRACTS = "check_contracts"
 
 
 class FindingCategory(str, Enum):

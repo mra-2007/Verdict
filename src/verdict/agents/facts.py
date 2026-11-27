@@ -66,6 +66,25 @@ def describe(ev: Evidence) -> str:
     if k == EvidenceKind.VERIFY_VACCINE:
         return (f"New test `{_test_name(i.get('test'))}` {r.get('head')} on head and caught {r.get('killed')} of "
                 f"{r.get('total')} planted bugs -> {'verified vaccine' if r.get('verified') else 'not a vaccine'}.")
+    if k == EvidenceKind.CHECK_CONTRACTS:
+        rows = [x for x in r.get("contracts", []) if x.get("ran")]
+        if not rows:
+            return "No contract could be run."
+        def verdict(x):
+            if x["expect"] == "same_as_base":
+                return "CHANGED" if x.get("changed") else "same"
+            return "holds" if x.get("holds_head") else "BROKEN on head"
+        def want(x):
+            e = x["expect"]
+            return {"no_error": "must not raise", "same_as_base": "same as before"}.get(
+                e, e.replace("raises:", "must raise ").replace("equals:", "must equal "))
+        hot = [x for x in rows if verdict(x) in ("CHANGED", "BROKEN on head")]
+        shown = (hot + [x for x in rows if x not in hot])[:4]
+        src = i.get("source") or "agent"
+        text = "; ".join(f"`{clean(x['call'], 70)}` ({want(x)}): base {clean(x['base'], 50)}, head "
+                         f"{clean(x['head'], 50)} -> {verdict(x)}" for x in shown)
+        more = f" (+{len(rows) - len(shown)} more, {len(hot)} changed/broken in total)" if len(rows) > len(shown) else ""
+        return f"Contracts run by code on base and head ({'written by ' + src if src == 'agent' else src}): {text}{more}."
     if k == EvidenceKind.STATIC_DIFF_CHECK:
         flags = r.get("flags", [])
         if not flags:
@@ -141,6 +160,19 @@ def decide(cat: C, evs: list[Evidence], raw: dict[str, Any], case: Case) -> tupl
             return V.PROVEN, facts
         return V.CANNOT_VERIFY, facts or "No evidence of a secret was found by code."
 
+    rows = [x for e in by(EvidenceKind.CHECK_CONTRACTS) for x in e.result.get("contracts", []) if x.get("ran")]
+    if rows:
+        broken = [x for x in rows if x["expect"] != "same_as_base" and not x.get("holds_head")]
+        fixed = [x for x in rows if x["expect"] != "same_as_base" and x.get("holds_head") and not x.get("holds_base")]
+        changed = [x for x in rows if x["expect"] == "same_as_base" and x.get("changed") and x.get("base_error") is None]
+        if cat == C.CLAIM_FALSE and broken:
+            return V.PROVEN, facts
+        if cat == C.CLAIM_VERIFIED and fixed and not broken:
+            return V.PROVEN, facts
+        if cat == C.UNDECLARED_BEHAVIOUR_CHANGE and changed:
+            return V.PROVEN, facts
+        if cat == C.REAL_BUG and (broken or changed):
+            return V.PROVEN, facts
     for e in by(EvidenceKind.COMPARE_BEFORE_AFTER):
         t = e.result.get("transition")
         if cat in (C.UNDECLARED_BEHAVIOUR_CHANGE, C.REAL_BUG) and t == "pass->fail" and e.result.get("stable"):

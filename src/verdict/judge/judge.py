@@ -360,6 +360,85 @@ class Judge:
                              "added": added, "breaking": bool(removed or changed)})
 
 
+    # ------------------------------------------------------------ contracts
+    def changed_functions(self, base: str, head: str) -> list[tuple[str, str, int]]:
+        """Module-level functions whose code differs between base and head (present in both)."""
+        from .adapters.python import top_functions
+        if self.adapter.name != "python":
+            return []
+        with ExitStack() as stack:
+            fb = top_functions(stack.enter_context(gitops.worktree(self.repo, base)))
+            fh = top_functions(stack.enter_context(gitops.worktree(self.repo, head)))
+        return [(k.rsplit(".", 1)[0], k.rsplit(".", 1)[1], fh[k][1])
+                for k in sorted(set(fb) & set(fh)) if fb[k][0] != fh[k][0]]
+
+    def check_contracts(self, base: str, head: str, raw: list[Any], source: str = "agent",
+                        limit: int = 12) -> Evidence:
+        """Run AI-written one-line contracts (or fallback calls) on base and head; code decides if they hold."""
+        from . import contracts as K
+        from .adapters.python import top_functions
+        parsed: list[K.Contract] = []
+        rejected: list[str] = []
+        for item in list(raw or [])[:limit]:
+            try:
+                parsed.append(item if isinstance(item, K.Contract) else K.parse(item))
+            except K.ContractError as exc:
+                rejected.append(str(exc)[:160])
+        inputs = {"base": base, "head": head, "source": source, "rejected": rejected,
+                  "contracts": [{"call": c.call, "expect": c.expect} for c in parsed]}
+        if self.adapter.name != "python":
+            return self._record(EvidenceKind.CHECK_CONTRACTS, inputs, {"contracts": []}, valid=False,
+                                reason="contracts are supported for Python repositories")
+        if not parsed:
+            return self._record(EvidenceKind.CHECK_CONTRACTS, inputs, {"contracts": []}, valid=False,
+                                reason="no valid contract: " + "; ".join(rejected[:3]))
+        outputs: dict[str, Any] = {}
+        with ExitStack() as stack:
+            wts = {"base": stack.enter_context(gitops.worktree(self.repo, base)),
+                   "head": stack.enter_context(gitops.worktree(self.repo, head))}
+            funcs = top_functions(wts["head"]) | top_functions(wts["base"])
+            changed = {f[:-3].replace("/", ".") for f in self.changed_source_lines(base, head) if f.endswith(".py")}
+            allowed: list[K.Contract] = []
+            for c in parsed:
+                if not c.module:   # bare name: find the module that defines it, changed files first
+                    found = sorted((k.rsplit(".", 1)[0] for k in funcs if k.rsplit(".", 1)[1] == c.func),
+                                   key=lambda m: (m not in changed, m))
+                    c.module = found[0] if found else ""
+                if f"{c.module}.{c.func}" not in funcs:   # only the repository's own functions, never os/subprocess
+                    rejected.append(f"{c.call[:60]}: only module-level functions defined in this repository can be called")
+                    continue
+                allowed.append(c)
+            parsed = allowed
+            inputs["rejected"] = rejected
+            if not parsed:
+                return self._record(EvidenceKind.CHECK_CONTRACTS, inputs, {"contracts": []}, valid=False,
+                                    reason="no valid contract: " + "; ".join(rejected[:3]))
+            script = K.script_for(parsed)
+            results: dict[str, list[dict] | None] = {}
+            for side, wt in wts.items():
+                install_error = self._prepare(wt)
+                if install_error:
+                    return self._record(EvidenceKind.CHECK_CONTRACTS, inputs, {"contracts": []}, install_error,
+                                        valid=False, reason="dependency install failed")
+                with open(os.path.join(wt, ".verdict_contracts.py"), "w", encoding="utf-8") as fh:
+                    fh.write(script)
+                env = getattr(self.adapter, "sandbox_env", lambda: {})() if self.in_container else None
+                res = self.sandbox.run([self.adapter.python, ".verdict_contracts.py"], cwd=wt, env=env,
+                                       network=False, timeout_s=90)
+                outputs[side] = res.output[-600:]
+                results[side] = K.read_output(res.output, len(parsed))
+                if res.timed_out or res.stopped:
+                    results[side] = None
+        if results["base"] is None or results["head"] is None:
+            return self._record(EvidenceKind.CHECK_CONTRACTS, inputs, {"contracts": []},
+                                "\n".join(f"[{k}] {v}" for k, v in outputs.items()), valid=False,
+                                reason="contracts did not finish (crash, timeout or stop)")
+        inputs["contracts"] = [{"call": c.call, "expect": c.expect, "module": c.module} for c in parsed]
+        result = K.evaluate(parsed, results["base"], results["head"])
+        return self._record(EvidenceKind.CHECK_CONTRACTS, inputs, result, valid=result["ran"] > 0,
+                            reason=None if result["ran"] else "no contract could import its function")
+
+
 def _files(root: str, pred) -> list[str]:
     out = []
     for r, dirs, files in os.walk(root):

@@ -156,6 +156,32 @@ class PythonAdapter:
         return api
 
 
+def top_functions(repo_path: str) -> dict[str, tuple[str, int]]:
+    """Module-level functions of non-test files: {"pkg.mod.func": (ast dump, number of required args)}."""
+    out: dict[str, tuple[str, int]] = {}
+    for root, dirs, files in os.walk(repo_path):
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not d.startswith(".")]
+        for fn in files:
+            rel = os.path.relpath(os.path.join(root, fn), repo_path).replace(os.sep, "/")
+            base = os.path.basename(rel)
+            if not fn.endswith(".py") or rel.startswith("tests/") or base.startswith("test_") or base == "conftest.py":
+                continue
+            try:
+                with open(os.path.join(root, fn), encoding="utf-8", errors="replace") as fh:
+                    tree = ast.parse(fh.read())
+            except SyntaxError:
+                continue
+            mod = rel[:-3].replace("/", ".")
+            if mod.endswith(".__init__"):
+                mod = mod[: -len(".__init__")]
+            for node in tree.body:
+                if isinstance(node, ast.FunctionDef) and not node.name.startswith("_"):
+                    a = node.args
+                    required = len(a.posonlyargs) + len(a.args) - len(a.defaults)
+                    out[f"{mod}.{node.name}"] = (ast.dump(node), required)
+    return out
+
+
 def _signature(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
     a = fn.args
     parts = [p.arg for p in a.posonlyargs] + [p.arg for p in a.args]

@@ -6,10 +6,12 @@ through the Policy gate. This module never posts anything itself.
 from __future__ import annotations
 
 import json
+import re
 import os
 from typing import Any
 
 from .. import prompts
+from ..judge.gitops import worktree as gitops_worktree
 from ..interfaces import BasicPolicy, LLMClient, ListTrace, PolicyGate, TraceSink
 from ..models import (Case, CaseType, Depth, EvidenceKind, Finding, FindingCategory as C, FindingVerdict as V,
                       OutputAction, TraceEvent, TraceType, Verdict, VerdictStatus, sha256_text)
@@ -106,6 +108,81 @@ class CaseRunner:
                  "note": ("the sub-agent could not run because the AI model was unavailable; do the most important "
                           "checks yourself or finish" if outcome.stop_reason == "llm_unavailable" and not preview
                           else "")}] + preview
+
+    # ------------------------------------------------------------------ coverage guarantees
+    def _guarantee_subagents(self, lead_outcome, tracker) -> None:
+        """A full PR review always gets Nemesis. The Lead still chooses order and extra work; code only makes
+        sure the required attacker was not skipped (logged as a runner dispatch, not hidden)."""
+        c = self.case
+        if c.type != CaseType.PR or lead_outcome.stop_reason in ("llm_unavailable", "kill_switch"):
+            return
+        required = SUBAGENTS_FOR[CaseType.PR].get(c.depth.value, [])
+        for name in ("nemesis",):
+            if name in required and not self.dispatch_count.get(name) and not tracker.exceeded():
+                self.trace.emit(TraceEvent(case_id=c.case_id, actor="runner", type=TraceType.DISPATCH,
+                                           data={"subagent": name, "guaranteed": True,
+                                                 "reason": f"required for {c.depth.value} PR reviews; the Lead did not send it"}))
+                self._dispatch(name, "Try to break this change: write contracts (same_as_base) for edge cases of the "
+                                     "changed functions, then report proven behaviour changes.")
+
+    def _contract_fallback(self) -> list[dict[str, Any]]:
+        """Runs ONLY when no agent ran the corresponding contracts (e.g. the model failed): generic edge-case
+        calls written by code, clearly labelled. When the AI does its job, this adds nothing."""
+        from ..judge import contracts as K
+        from .facts import described_errors
+        c = self.case
+        if c.type != CaseType.PR or self.judge is None or not c.base_ref or getattr(self.judge.adapter, "name", "") != "python":
+            return []
+        agent_rows = [x for e in self.toolbox.all_evidence() if e.kind == EvidenceKind.CHECK_CONTRACTS
+                      and e.inputs.get("source") == "agent" for x in e.result.get("contracts", []) if x.get("ran")]
+        raws: list[dict[str, Any]] = []
+        label = "fallback (code, no AI)"
+        note = "Fallback check written by code because no agent ran this kind of contract; code chose the inputs."
+        try:
+            base, head = c.base_ref, c.head_ref or "HEAD"
+            if not any(x["expect"] == "same_as_base" for x in agent_rows):
+                fns = self.judge.changed_functions(base, head)
+                if fns:
+                    self._fallback_note("behaviour", [f"{m}.{n}" for m, n, _ in fns])
+                    ev = self.judge.check_contracts(base, head, K.fallback_contracts(fns), source=label, limit=36)
+                    if ev.valid and ev.result.get("changed"):
+                        raws.append({"category": "undeclared_behaviour_change",
+                                     "title": "behaviour of the changed code differs from before",
+                                     "evidence_ids": [ev.evidence_id], "assessment": note + " Check whether the PR "
+                                     "description declares this change.", "confidence": 0.7})
+            errors = described_errors(c)
+            text = f"{c.title}\n{c.body}\n{c.meta.get('linked_issue', '')}"
+            claims_fix = bool(re.search(r"\bfix(e[sd])?\b", text, re.I))
+            if claims_fix and errors and not any(x["expect"] != "same_as_base" for x in agent_rows):
+                from ..judge.adapters.python import top_functions
+                with gitops_worktree(self.judge.repo, head) as wt:
+                    funcs = top_functions(wt)
+                named = [(k.rsplit(".", 1)[0], k.rsplit(".", 1)[1], v[1]) for k, v in funcs.items()
+                         if re.search(rf"\b{re.escape(k.rsplit('.', 1)[1])}\b", text)]
+                if named:
+                    self._fallback_note("bug-fix claim", [f"{m}.{n}" for m, n, _ in named])
+                    probe = self.judge.check_contracts(base, head, K.fallback_contracts(named), source=label, limit=36)
+                    still = [x["call"] for x in probe.result.get("contracts", []) if x.get("ran")
+                             and x.get("head_error") in errors and x.get("base_error") == x.get("head_error")][:3]
+                    if still:
+                        ev = self.judge.check_contracts(base, head, [{"call": s, "expect": "no_error"} for s in still],
+                                                        source=label)
+                        if ev.valid and ev.result.get("broken_on_head"):
+                            raws.append({"category": "claim_false", "title": "bug-fix claim: the described error still happens",
+                                         "evidence_ids": [ev.evidence_id], "assessment": note + " The PR says it "
+                                         f"fixes a bug; the error the issue names ({', '.join(errors[:2])}) still "
+                                         "happens on the PR code.", "confidence": 0.7})
+        except Exception as exc:
+            self.trace.emit(TraceEvent(case_id=c.case_id, actor="fallback", type=TraceType.ERROR,
+                                       data={"contract_fallback": clean(str(exc), 300)}))
+        for r in raws:
+            r["source_agent"] = "fallback"
+        return raws
+
+    def _fallback_note(self, what: str, functions: list[str]) -> None:
+        self.trace.emit(TraceEvent(case_id=self.case.case_id, actor="fallback", type=TraceType.TOOL_CALL,
+                                   data={"tool": "check_contracts", "fallback": what, "functions": functions[:8],
+                                         "reason": "no agent ran this kind of contract"}))
 
     # ------------------------------------------------------------------ facts-only fallback
     def _facts_only(self) -> list[dict[str, Any]]:
@@ -216,6 +293,10 @@ class CaseRunner:
             built = self._build(self.raw_findings)
             return self._finish(built, VerdictStatus.STOPPED, tracker, "Stopped by kill switch; facts so far below.")
 
+        self._guarantee_subagents(outcome, tracker)
+        if not self.policy.kill_switch_active(c.case_id):
+            self.raw_findings.extend(self._contract_fallback())
+
         if not self.raw_findings and not baseline and any(r.endswith("llm_unavailable") for r in self.stop_reasons):
             self.raw_findings = self._facts_only()     # PRs already have the baseline checks: no duplicate runs
         if c.type != CaseType.PR:
@@ -321,8 +402,10 @@ class CaseRunner:
             return sorted(self.triage.get("labels", []))
         risk = int(self.triage.get("risk", 0) or 0)
         if self.case.type == CaseType.PR:
-            labels.add("verdict:risk-high" if risk >= 70 else "verdict:risk-medium" if risk >= 35 else "verdict:risk-low")
             proven = {f.category for f in findings if f.verdict == V.PROVEN}
+            if proven & {C.CLAIM_FALSE, C.SUPPLY_CHAIN_RISK, C.INJECTION_ATTEMPT, C.SECRET_EXPOSURE}:
+                risk = max(risk, 70)      # proven false claims / attacks: high risk whatever the triage guessed
+            labels.add("verdict:risk-high" if risk >= 70 else "verdict:risk-medium" if risk >= 35 else "verdict:risk-low")
             if proven & {C.CLAIM_FALSE, C.SUPPLY_CHAIN_RISK, C.INJECTION_ATTEMPT}:
                 labels.add("verdict:trust-false-claims")
             if proven & {C.SUPPLY_CHAIN_RISK, C.INJECTION_ATTEMPT, C.SECRET_EXPOSURE, C.CLAIM_FALSE}:

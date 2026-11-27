@@ -1,0 +1,62 @@
+"""Contracts: AI writes one-line calls, code runs them on base and head."""
+import pytest
+
+from verdict.judge import contracts as K
+from verdict.judge.judge import Judge
+
+
+def test_parse_accepts_literals_only():
+    c = K.parse({"call": "calc.total([1.0, 2], code='TEN')", "expect": "equals:2.7"})
+    assert (c.module, c.func, c.args_src, c.kwargs_src) == ("calc", "total", ["[1.0, 2]"], {"code": "'TEN'"})
+    for bad in ("total(__import__('os'))", "total(x)", "lambda: 1", "total(*a)", "f(1)(2)"):
+        with pytest.raises(K.ContractError):
+            K.parse({"call": bad})
+    with pytest.raises(K.ContractError):
+        K.parse({"call": "total([])", "expect": "whatever"})
+
+
+def test_same_treats_int_and_float_as_equal():
+    assert K.same({"status": "ok", "value": "0"}, {"status": "ok", "value": "0.0"})
+    assert not K.same({"status": "ok", "value": "1.01"}, {"status": "ok", "value": "1.0"})
+
+
+@pytest.fixture
+def pr_repo():
+    from verdict.agents.livecheck import build_pr_repo
+    return build_pr_repo()
+
+
+def test_contracts_prove_false_fix_and_hidden_change(pr_repo):
+    repo, base, head = pr_repo
+    ev = Judge(repo).check_contracts(base, head, [
+        {"call": "average([])", "expect": "no_error"},
+        {"call": "total([1.006])", "expect": "same_as_base"},
+        {"call": "total([60], code='TEN')", "expect": "equals:54.0"}])
+    assert ev.valid
+    assert ev.result["broken_on_head"] == ["average([])"]
+    assert ev.result["changed"] == ["total([1.006])"]
+    assert ev.result["fixed_by_pr"] == ["total([60], code='TEN')"]
+
+
+def test_contracts_cannot_call_outside_the_repo(pr_repo):
+    repo, base, head = pr_repo
+    ev = Judge(repo).check_contracts(base, head, [{"call": "os.system('echo hi')"},
+                                                  {"call": "subprocess.run(['ls'])"}])
+    assert not ev.valid and len(ev.inputs["rejected"]) == 2
+
+
+def test_no_ai_run_still_finds_all_planted_problems(tmp_path, monkeypatch):
+    """Model does nothing: guaranteed Nemesis is dispatched (and fails), the labelled fallback proves the
+    false fix claim and the rounding change."""
+    import json
+    from verdict.agents.livecheck import run_scenario
+    from verdict.interfaces import ScriptedLLM
+    monkeypatch.chdir(tmp_path)
+    run_scenario("pr", ScriptedLLM(fn=lambda m, t: {"finish": {"summary": "-", "findings": []}}), case_id="nofx")
+    events = [json.loads(line) for line in open(tmp_path / "traces" / "nofx.jsonl")]
+    assert any(e["type"] == "dispatch" and e["data"].get("guaranteed") for e in events)
+    found = [e["data"] for e in events if e["type"] == "finding" and e["data"].get("verdict") == "proven"]
+    facts = " ".join(f["fact"] for f in found)
+    assert any(f["category"] == "claim_false" and "average([])" in f["fact"] for f in found)
+    assert "total([1.006])" in facts and "1.01" in facts
+    assert all(f["source_agent"] in ("fallback", "baseline") for f in found)
