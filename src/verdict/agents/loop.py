@@ -22,6 +22,20 @@ from .untrusted import clean, redact_obj, wrap
 ROLE_TIER = {"lead": "strong", "polygraph": "strong", "nemesis": "strong", "build_doctor": "strong",
              "incident_responder": "strong", "skeptic": "cheap"}
 HISTORY_TURNS = 5
+OLD_TURN_CHARS = 900     # older observations/replies are shortened: free tiers limit tokens per day
+
+
+def compact_history(messages: list[dict[str, str]]) -> list[dict[str, str]]:
+    """System + context, then the recent turns; only the newest two messages are kept in full.
+    Evidence ids and the hypothesis board carry the state, so old raw outputs are not needed verbatim."""
+    recent = messages[2:][-2 * HISTORY_TURNS:]
+    out = []
+    for i, m in enumerate(recent):
+        c = m.get("content", "")
+        if i < len(recent) - 2 and len(c) > OLD_TURN_CHARS:
+            c = c[:OLD_TURN_CHARS] + " ...[older turn shortened]"
+        out.append({"role": m["role"], "content": c})
+    return messages[:2] + out
 MAX_PUSHBACKS = 2
 CHECKABLE_CLAIM = re.compile(r"(?i)\bfix(?:es|ed)?\b|#\d+|\badds?\b.*\btests?\b|\btests? (?:added|for)\b|"
                              r"breaking|backward|compatib|housekeeping|no functional|refactor only|crash")
@@ -168,7 +182,7 @@ class AgentLoop:
                 break
             self.step_no += 1
 
-            prompt_msgs = messages[:2] + messages[2:][-2 * HISTORY_TURNS:]
+            prompt_msgs = compact_history(messages)
             try:
                 reply = self.d.llm.complete(prompt_msgs, tier=self.tier, json_mode=True)
             except Exception as exc:          # model layer failure -> stop this agent, keep facts
@@ -284,7 +298,7 @@ class AgentLoop:
 
     def _final_finish(self, messages: list[dict[str, str]], out: AgentOutcome) -> None:
         """Out of steps: one last call asking the agent to report what it has PROVEN so far."""
-        msgs = messages[:2] + messages[2:][-2 * HISTORY_TURNS:] + [{"role": "user", "content":
+        msgs = compact_history(messages) + [{"role": "user", "content":
                "You are out of steps. Reply now with a finish object only: report the findings your evidence "
                "already proves (cite evidence ids). No more tool calls.\n" + self._board_text()}]
         try:

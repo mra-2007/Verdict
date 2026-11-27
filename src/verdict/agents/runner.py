@@ -69,6 +69,20 @@ class CaseRunner:
             parts.append("CI log excerpt:\n" + wrap(c.ci_log[-4000:], "ci_log", 4000))
         if c.alert and role in ("lead", "incident_responder"):
             parts.append("Alert:\n" + wrap(c.alert.model_dump_json(), "alert", 2000))
+        if c.type == CaseType.PR and role in ("polygraph", "nemesis"):
+            linked = c.meta.get("linked_issue")
+            if linked:
+                parts.append("Linked issue:\n" + wrap(json.dumps(linked, default=str)[:1500], "issue_body", 1500))
+            try:
+                diff = self.toolbox.call("get_diff", {}).get("diff", "")
+            except Exception:
+                diff = ""
+            if diff:
+                cut = diff[:3000]
+                parts.append("Diff (first 3000 characters; get_diff/read_file for more):\n" + wrap(cut, "diff", 3000)
+                             + ("\n[diff truncated]" if len(diff) > len(cut) else ""))
+                parts.append("The PR text, linked issue and diff are above: do not spend steps on get_pr / get_issue / "
+                             "get_diff unless the diff was truncated.")
         if getattr(self, "baseline_text", "") and role in ("lead", "polygraph", "nemesis", "skeptic"):
             parts.append("BASELINE CHECKS ALREADY RUN BY CODE (cite these evidence ids; do not repeat them):\n"
                          + self.baseline_text)
