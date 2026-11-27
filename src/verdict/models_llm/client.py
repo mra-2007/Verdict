@@ -58,6 +58,7 @@ class LiteLLMClient:
     retries_per_model: int = 2
     backoff_s: float = 2.0
     temperature: float | None = 0.2
+    reasoning_effort: dict[str, str] = field(default_factory=lambda: {"cheap": "low", "strong": "low"})
     record_path: str | None = None
     cache_enabled: bool = True
     _cache: dict[str, LLMReply] = field(default_factory=dict, repr=False)
@@ -89,6 +90,9 @@ class LiteLLMClient:
                                                   timeout=self.timeout_s, num_retries=0)
                     if self.temperature is not None:
                         kwargs["temperature"] = self.temperature
+                    effort = self.reasoning_effort.get(tier)
+                    if effort and effort != "off":
+                        kwargs["reasoning_effort"] = effort
                     if use_json:
                         kwargs["response_format"] = {"type": "json_object"}
                     resp = litellm.completion(**kwargs)
@@ -100,6 +104,9 @@ class LiteLLMClient:
                 except Exception as exc:  # classify by class name to stay provider/version independent
                     name = _err_name(exc)
                     msg = str(exc)[:400].replace("\n", " ")
+                    if name == "BadRequestError" and "reasoning" in msg and self.reasoning_effort.get(tier):
+                        self.reasoning_effort[tier] = "off"   # model has no reasoning control: send without it
+                        continue
                     if name == "BadRequestError" and "temperature" in msg and kwargs.get("temperature") is not None:
                         self.temperature = None   # provider rejects temperature even after dropping: send without it
                         continue
@@ -200,5 +207,7 @@ def from_env(env_file: str | None = ".env", **overrides: Any):
             missing.append(f"{model} needs {' or '.join(names)}")
     if missing:
         raise ConfigError("Missing API keys in .env: " + "; ".join(sorted(missing)))
-    return LiteLLMClient(cheap=cfg["cheap"] or cfg["strong"], strong=cfg["strong"],
+    effort = {"cheap": os.environ.get("VERDICT_REASONING_CHEAP", "low"),
+              "strong": os.environ.get("VERDICT_REASONING_STRONG", "low")}
+    return LiteLLMClient(cheap=cfg["cheap"] or cfg["strong"], strong=cfg["strong"], reasoning_effort=effort,
                          record_path=os.environ.get("VERDICT_RECORD") or None, **overrides)

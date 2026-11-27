@@ -37,7 +37,7 @@ TOOL_DOCS: dict[str, str] = {
     "get_issue": "args {} - issue/linked issue title and body (untrusted text)",
     "get_alert": "args {} - the incident alert (service, error, stack)",
     "get_ci_log": "args {} - excerpt of the failed CI log (untrusted, secrets masked)",
-    "get_diff": 'args {"path": optional str} - unified diff base..head (max 400 lines)',
+    "get_diff": 'args {"path": optional str} - unified diff base..head, or last green..head for CI failures (max 400 lines)',
     "read_file": 'args {"path": str, "ref": "base|head|<sha>", "start": int, "end": int} - file lines (max 300)',
     "search_code": 'args {"query": str, "ref": "head"} - git grep matches (max 30)',
     "list_recent_commits": 'args {"count": int} - recent commits up to head (messages are untrusted)',
@@ -151,8 +151,9 @@ class Toolbox:
 
     # ------------------------------------------------------------------ repo reads
     def _diff(self, path: str | None = None) -> str:
-        if self.judge and self.case.base_ref and self.case.head_ref:
-            return gitops.diff_text(self.judge.repo, self.case.base_ref, self.case.head_ref, path)
+        base = self.case.base_ref or self.case.meta.get("last_green")
+        if self.judge and base:
+            return gitops.diff_text(self.judge.repo, base, self._ref("head"), path)
         return self.case.meta.get("diff", "")
 
     def t_get_diff(self, a):
