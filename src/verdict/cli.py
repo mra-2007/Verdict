@@ -44,7 +44,8 @@ def cmd_demo(a) -> int:
 
 def cmd_run(a) -> int:
     from .agents.runner import run_case
-    from .interfaces import BasicPolicy, ListTrace
+    from .interfaces import BasicPolicy
+    from .trace import TraceWriter
     from .judge import Judge
     from .models import Case
     from .models_llm import from_env
@@ -52,7 +53,7 @@ def cmd_run(a) -> int:
     with open(a.case, encoding="utf-8") as fh:
         case = Case.model_validate(json.load(fh))
     judge = Judge(a.repo) if a.repo else None
-    trace = ListTrace(os.path.join("traces", f"{case.case_id}.jsonl"))
+    trace = TraceWriter(os.path.join("traces", f"{case.case_id}.jsonl"))
     policy = BasicPolicy()
     verdict = run_case(case, from_env(".env"), judge=judge, policy=policy, trace=trace)
     results = apply_actions(verdict, case, policy, FileOutbox(a.outbox), trace)

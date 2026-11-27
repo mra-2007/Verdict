@@ -13,7 +13,8 @@ import sys
 import tempfile
 import time
 
-from ..interfaces import BasicPolicy, ListTrace
+from ..interfaces import BasicPolicy
+from ..trace import TraceWriter
 from ..judge import Judge
 from ..models import Case, TraceType
 from ..models_llm import ConfigError, from_env
@@ -159,7 +160,7 @@ def build_repo() -> tuple[str, str, str]:
     return repo, good, _git(repo, "rev-parse", "HEAD")
 
 
-class LiveTrace(ListTrace):
+class LiveTrace(TraceWriter):
     """Writes the trace file and prints each step as it happens."""
 
     def emit(self, ev) -> None:
