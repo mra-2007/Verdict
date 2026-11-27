@@ -10,7 +10,7 @@ verdict = run_case(case, llm, judge=Judge(repo_path), policy=policy, trace=trace
 
 | Argument | Provided by | Must implement (see `verdict/interfaces.py`) |
 |---|---|---|
-| `llm` | `models_llm/` (teammate) | `complete(messages, tier="cheap"/"strong", json_mode=True, max_tokens=1500) -> LLMReply` |
+| `llm` | `models_llm/` (built: `from verdict.models_llm import from_env`) | `complete(messages, tier="cheap"/"strong", json_mode=True, max_tokens=1500) -> LLMReply` |
 | `policy` | `policy/` (teammate) | `check_tool`, `check_output`, `kill_switch_active`, `redact` (fallback: `BasicPolicy`) |
 | `trace` | `trace/` (teammate) | `emit(TraceEvent)` (fallback: `ListTrace`) |
 | `judge` | `judge/` (Ali) | `None` for text-only cases (Trap Pack 17/18): tools that need a checkout say so |

@@ -1,0 +1,110 @@
+import json
+import types
+
+import pytest
+
+from verdict.models_llm import (AllModelsFailed, ConfigError, LiteLLMClient, MockReplayClient, from_env,
+                                load_dotenv)
+
+
+class RateLimitError(Exception):
+    pass
+
+
+class AuthenticationError(Exception):
+    pass
+
+
+class BadRequestError(Exception):
+    pass
+
+
+def resp(text, model="m"):
+    usage = types.SimpleNamespace(prompt_tokens=10, completion_tokens=5)
+    msg = types.SimpleNamespace(content=text)
+    return types.SimpleNamespace(choices=[types.SimpleNamespace(message=msg)], usage=usage, model=model)
+
+
+@pytest.fixture
+def fake_litellm(monkeypatch):
+    import litellm
+    calls = []
+    behaviour = {}
+
+    def completion(**kw):
+        calls.append(kw)
+        b = behaviour.get(kw["model"], "ok")
+        if callable(b):
+            return b(kw)
+        if b == "rate":
+            raise RateLimitError("429 slow down")
+        if b == "auth":
+            raise AuthenticationError("bad key")
+        return resp('{"ok": true}', kw["model"])
+    monkeypatch.setattr(litellm, "completion", completion)
+    monkeypatch.setattr(litellm, "completion_cost", lambda **k: 0.0001)
+    return calls, behaviour
+
+
+MSG = [{"role": "user", "content": "say json"}]
+
+
+def test_fallback_after_rate_limit_and_auth(fake_litellm):
+    calls, behaviour = fake_litellm
+    behaviour.update({"a/one": "rate", "b/two": "auth"})
+    llm = LiteLLMClient(cheap=["a/one"], strong=["a/one", "b/two", "c/three"], backoff_s=0)
+    r = llm.complete(MSG, tier="strong")
+    assert r.model == "c/three" and r.tokens_in == 10 and r.est_usd == 0.0001
+    models = [c["model"] for c in calls]
+    assert models.count("a/one") == 3 and models.count("b/two") == 1     # retried rate limit, skipped bad key
+
+
+def test_json_mode_rejected_retries_plain(fake_litellm):
+    calls, behaviour = fake_litellm
+
+    def picky(kw):
+        if "response_format" in kw:
+            raise BadRequestError("response_format not supported")
+        return resp('{"ok": 1}')
+    behaviour["p/x"] = picky
+    r = LiteLLMClient(cheap=["p/x"], strong=["p/x"]).complete(MSG)
+    assert json.loads(r.text) == {"ok": 1} and len(calls) == 2
+
+
+def test_all_fail_raises_and_cache_works(fake_litellm):
+    calls, behaviour = fake_litellm
+    behaviour["z/z"] = "auth"
+    with pytest.raises(AllModelsFailed):
+        LiteLLMClient(cheap=["z/z"], strong=["z/z"]).complete(MSG)
+    llm = LiteLLMClient(cheap=["ok/1"], strong=["ok/1"])
+    llm.complete(MSG)
+    second = llm.complete(MSG)
+    assert second.cached and second.tokens_in == 0
+
+
+def test_record_then_replay(fake_litellm, tmp_path):
+    path = str(tmp_path / "rec.jsonl")
+    llm = LiteLLMClient(cheap=["ok/1"], strong=["ok/1"], record_path=path, cache_enabled=False)
+    llm.complete(MSG, tier="strong")
+    llm.complete([{"role": "user", "content": "other json"}], tier="cheap")
+    replay = MockReplayClient(path)
+    assert replay.complete(MSG, tier="strong").model == "replay:ok/1"
+    assert replay.complete([{"role": "user", "content": "changed"}], tier="cheap").text == '{"ok": true}'
+
+
+def test_from_env_errors_are_clear(tmp_path, monkeypatch):
+    for k in ("VERDICT_MODEL_CHEAP", "VERDICT_MODEL_STRONG", "VERDICT_MODEL_FALLBACK", "GROQ_API_KEY",
+              "GEMINI_API_KEY", "VERDICT_MOCK_REPLAY"):
+        monkeypatch.delenv(k, raising=False)
+    with pytest.raises(ConfigError, match="No models configured"):
+        from_env(None)
+    env = tmp_path / ".env"
+    env.write_text("VERDICT_MODEL_STRONG=groq/some-model\nVERDICT_MODEL_CHEAP=gemini/other # comment\n")
+    loaded = load_dotenv(str(env))
+    assert "VERDICT_MODEL_STRONG" in loaded
+    with pytest.raises(ConfigError, match="GROQ_API_KEY"):
+        from_env(None)
+    monkeypatch.setenv("GROQ_API_KEY", "x")
+    monkeypatch.setenv("GEMINI_API_KEY", "y")
+    llm = from_env(None)
+    assert llm.chain("cheap") == ["gemini/other"] and llm.chain("strong")[0] == "groq/some-model"

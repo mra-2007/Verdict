@@ -1,0 +1,198 @@
+"""Model layer: one `complete()` for every agent, over any LiteLLM provider.
+
+- Two tiers: "cheap" (triage, Skeptic, summaries) and "strong" (Lead, sub-agents).
+- Fallback chain per tier; retries with backoff on rate limits / timeouts / server errors.
+- JSON mode, with an automatic retry without it for providers that reject it.
+- Per-process cache, optional recording of every reply (for mock mode).
+- MockReplayClient replays recordings so judges can run Verdict with no keys.
+API keys are read by LiteLLM from the environment; this module never prints or stores them.
+"""
+from __future__ import annotations
+
+import json
+import os
+import threading
+import time
+from dataclasses import dataclass, field
+from typing import Any
+
+from ..interfaces import LLMReply
+from ..models import sha256_text
+from .env import load_dotenv
+
+KEY_FOR_PREFIX = {
+    "gemini": ["GEMINI_API_KEY"], "groq": ["GROQ_API_KEY"], "openai": ["OPENAI_API_KEY"],
+    "anthropic": ["ANTHROPIC_API_KEY"], "openrouter": ["OPENROUTER_API_KEY"], "mistral": ["MISTRAL_API_KEY"],
+    "cerebras": ["CEREBRAS_API_KEY"], "together_ai": ["TOGETHERAI_API_KEY", "TOGETHER_API_KEY"],
+}
+SKIP_MODEL = {"AuthenticationError", "PermissionDeniedError", "PaymentRequiredError", "NotFoundError",
+              "ContextWindowExceededError", "ContentPolicyViolationError", "BudgetExceededError"}
+RETRYABLE = {"RateLimitError", "Timeout", "APIConnectionError", "InternalServerError", "ServiceUnavailableError",
+             "BadGatewayError", "APIError"}
+
+
+class ConfigError(RuntimeError):
+    pass
+
+
+class AllModelsFailed(RuntimeError):
+    pass
+
+
+def _err_name(exc: Exception) -> str:
+    for cls in type(exc).__mro__:
+        if cls.__name__ in SKIP_MODEL | RETRYABLE | {"BadRequestError"}:
+            return cls.__name__
+    return type(exc).__name__
+
+
+def _split(value: str | None) -> list[str]:
+    return [m.strip() for m in (value or "").split(",") if m.strip()]
+
+
+@dataclass
+class LiteLLMClient:
+    cheap: list[str]
+    strong: list[str]
+    timeout_s: int = 90
+    retries_per_model: int = 2
+    backoff_s: float = 2.0
+    temperature: float = 0.2
+    record_path: str | None = None
+    cache_enabled: bool = True
+    _cache: dict[str, LLMReply] = field(default_factory=dict, repr=False)
+    _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+    _seq: int = 0
+    failures: list[dict[str, str]] = field(default_factory=list)
+
+    def chain(self, tier: str) -> list[str]:
+        models = self.cheap if tier == "cheap" else self.strong
+        return list(dict.fromkeys(models))
+
+    def complete(self, messages: list[dict[str, str]], tier: str = "strong", json_mode: bool = True,
+                 max_tokens: int = 1500) -> LLMReply:
+        import litellm  # imported lazily so mock mode needs no provider setup
+
+        key = sha256_text(json.dumps([tier, json_mode, max_tokens, messages], sort_keys=True))
+        if self.cache_enabled and key in self._cache:
+            hit = self._cache[key]
+            return LLMReply(hit.text, hit.model, 0, 0, 0.0, cached=True)
+        errors: list[str] = []
+        for model in self.chain(tier):
+            use_json = json_mode
+            attempt = 0
+            while attempt <= self.retries_per_model:
+                try:
+                    kwargs: dict[str, Any] = dict(model=model, messages=messages, max_tokens=max_tokens,
+                                                  temperature=self.temperature, timeout=self.timeout_s,
+                                                  num_retries=0)
+                    if use_json:
+                        kwargs["response_format"] = {"type": "json_object"}
+                    resp = litellm.completion(**kwargs)
+                    reply = self._to_reply(resp, model)
+                    if not reply.text.strip():
+                        raise ValueError("empty reply")
+                    self._remember(key, reply, tier, messages)
+                    return reply
+                except Exception as exc:  # classify by class name to stay provider/version independent
+                    name = _err_name(exc)
+                    msg = str(exc)[:200].replace("\n", " ")
+                    if name == "BadRequestError" and use_json and ("response_format" in msg or "json" in msg.lower()):
+                        use_json = False          # provider rejects JSON mode: same model, plain text
+                        continue
+                    errors.append(f"{model}: {name}")
+                    self.failures.append({"model": model, "error": name, "detail": msg})
+                    if name in SKIP_MODEL or name == "BadRequestError" or name == "ValueError":
+                        break
+                    attempt += 1
+                    if attempt <= self.retries_per_model:
+                        time.sleep(self.backoff_s * attempt)
+        raise AllModelsFailed(f"all models failed for tier '{tier}': {'; '.join(errors) or 'no models configured'}")
+
+    def _to_reply(self, resp: Any, model: str) -> LLMReply:
+        choice = resp.choices[0]
+        text = (getattr(choice.message, "content", None) or "").strip()
+        usage = getattr(resp, "usage", None)
+        tin = int(getattr(usage, "prompt_tokens", 0) or 0)
+        tout = int(getattr(usage, "completion_tokens", 0) or 0)
+        cost = 0.0
+        try:
+            import litellm
+            cost = float(litellm.completion_cost(completion_response=resp) or 0.0)
+        except Exception:
+            pass
+        return LLMReply(text=text, model=str(getattr(resp, "model", None) or model), tokens_in=tin,
+                        tokens_out=tout, est_usd=round(cost, 6))
+
+    def _remember(self, key: str, reply: LLMReply, tier: str, messages: list[dict[str, str]]) -> None:
+        with self._lock:
+            if self.cache_enabled:
+                self._cache[key] = reply
+            if self.record_path:
+                self._seq += 1
+                os.makedirs(os.path.dirname(self.record_path) or ".", exist_ok=True)
+                with open(self.record_path, "a", encoding="utf-8") as fh:
+                    fh.write(json.dumps({"seq": self._seq, "tier": tier,
+                                         "prompt_sha256": sha256_text(json.dumps(messages, sort_keys=True)),
+                                         "model": reply.model, "text": reply.text,
+                                         "tokens_in": reply.tokens_in, "tokens_out": reply.tokens_out}) + "\n")
+
+
+class MockExhausted(RuntimeError):
+    pass
+
+
+class MockReplayClient:
+    """Replays recorded replies (mock mode for judges: no keys, no network).
+
+    An exact prompt match is used first; otherwise the next unused recording of the same tier.
+    The Judge still runs every test for real, so facts are re-proven on the judge's machine.
+    """
+
+    def __init__(self, path: str):
+        with open(path, encoding="utf-8") as fh:
+            self.items = [json.loads(line) for line in fh if line.strip()]
+        self.used: set[int] = set()
+
+    def complete(self, messages, tier="strong", json_mode=True, max_tokens=1500) -> LLMReply:
+        sha = sha256_text(json.dumps(messages, sort_keys=True))
+        pick = next((i for i, it in enumerate(self.items) if i not in self.used and it.get("prompt_sha256") == sha), None)
+        if pick is None:
+            pick = next((i for i, it in enumerate(self.items) if i not in self.used and it.get("tier") == tier), None)
+        if pick is None:
+            raise MockExhausted("no more recorded replies for this tier")
+        self.used.add(pick)
+        it = self.items[pick]
+        return LLMReply(text=it["text"], model=f"replay:{it.get('model', '?')}", tokens_in=it.get("tokens_in", 0),
+                        tokens_out=it.get("tokens_out", 0), est_usd=0.0, cached=True)
+
+
+def describe_config(env: dict[str, str] | None = None) -> dict[str, Any]:
+    env = env if env is not None else dict(os.environ)
+    cheap, strong, fb = (_split(env.get(k)) for k in ("VERDICT_MODEL_CHEAP", "VERDICT_MODEL_STRONG",
+                                                      "VERDICT_MODEL_FALLBACK"))
+    keys = {name: bool(env.get(name)) for names in KEY_FOR_PREFIX.values() for name in names}
+    return {"cheap": cheap + fb, "strong": strong + fb + cheap, "keys_present": {k: v for k, v in keys.items() if v}}
+
+
+def from_env(env_file: str | None = ".env", **overrides: Any):
+    """Build the client from environment variables (after loading .env). Raises ConfigError with a clear fix."""
+    if env_file:
+        load_dotenv(env_file)
+    replay = os.environ.get("VERDICT_MOCK_REPLAY")
+    if replay:
+        return MockReplayClient(replay)
+    cfg = describe_config()
+    if not cfg["strong"]:
+        raise ConfigError("No models configured. Set VERDICT_MODEL_STRONG (and ideally VERDICT_MODEL_CHEAP and "
+                          "VERDICT_MODEL_FALLBACK) in .env, using LiteLLM ids like 'gemini/<model>' or 'groq/<model>'.")
+    missing = []
+    for model in set(cfg["cheap"] + cfg["strong"]):
+        prefix = model.split("/", 1)[0]
+        names = KEY_FOR_PREFIX.get(prefix)
+        if names and not any(os.environ.get(n) for n in names):
+            missing.append(f"{model} needs {' or '.join(names)}")
+    if missing:
+        raise ConfigError("Missing API keys in .env: " + "; ".join(sorted(missing)))
+    return LiteLLMClient(cheap=cfg["cheap"] or cfg["strong"], strong=cfg["strong"],
+                         record_path=os.environ.get("VERDICT_RECORD") or None, **overrides)
