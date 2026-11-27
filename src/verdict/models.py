@@ -89,6 +89,7 @@ class FindingVerdict(str, Enum):
     DISPROVEN = "disproven"
     CANNOT_VERIFY = "cannot_verify"
     INCONCLUSIVE = "inconclusive"
+    INFO = "info"                     # triage / informational, not a claim about the code
 
 
 class Doubt(str, Enum):

@@ -1,0 +1,218 @@
+"""Turns raw agent findings into `Finding`s whose `fact` is written by code from Evidence.
+
+The model chooses categories, cites evidence and writes the assessment. Whether a
+finding counts as PROVEN is decided here, by rules over the cited Evidence.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+from ..models import Case, Evidence, EvidenceKind, Finding, FindingCategory as C, FindingVerdict as V
+from .tools import Toolbox
+from .untrusted import clean, quote_present, redact_secrets
+
+
+def _short(x: Any, n: int = 7) -> str:
+    return str(x or "")[:n]
+
+
+def _test_name(test: Any) -> str:
+    t = str(test or "")
+    return f"probe {t.split(':', 1)[1]}" if t.startswith("probe:") else t
+
+
+def describe(ev: Evidence) -> str:
+    r, i = ev.result, ev.inputs
+    k = ev.kind
+    env = f" with {i.get('env')}" if i.get("env") else ""
+    if k == EvidenceKind.COMPARE_BEFORE_AFTER:
+        return (f"`{_test_name(i.get('test'))}` result on base vs head: {r.get('base')} -> {r.get('head')}"
+                f"{env} ({r.get('stable_runs')} run(s), {'stable' if r.get('stable') else 'NOT stable'}).")
+    if k == EvidenceKind.RERUN:
+        return f"`{_test_name(i.get('test'))}` passed {r.get('passes')}/{r.get('n')} runs on {_short(i.get('ref'))}{env}."
+    if k == EvidenceKind.RUN_TESTS:
+        what = f"`{_test_name(i.get('test'))}`" if i.get("test") else "the test suite"
+        return (f"Running {what} on {_short(i.get('ref'))}{env}: {r.get('status')} "
+                f"({r.get('passed')} passed, {r.get('failed')} failed, {r.get('errors')} errors).")
+    if k == EvidenceKind.BISECT:
+        if not r.get("first_bad"):
+            return "Bisect could not isolate a commit."
+        return (f"Bisect over {r.get('candidates')} commit(s): `{_test_name(i.get('test'))}` first fails at "
+                f"{_short(r.get('first_bad'))} (\"{clean(str(r.get('first_bad_subject', '')), 80)}\").")
+    if k == EvidenceKind.MUTATE:
+        total = len(r.get("mutants", []))
+        surv = r.get("survivors", [])[:3]
+        return (f"{r.get('killed')} of {total} planted bugs in the changed lines were caught by the tests"
+                + (f"; not caught: {', '.join(clean(s, 90) for s in surv)}." if surv else "."))
+    if k == EvidenceKind.API_DIFF:
+        parts = []
+        if r.get("removed"):
+            parts.append(f"removed: {', '.join(r['removed'][:5])}")
+        if r.get("changed"):
+            parts.append("signature changed: " + ", ".join(f"{n} {a}->{b}" for n, (a, b) in list(r['changed'].items())[:5]))
+        return "Public API " + ("; ".join(parts) if parts else "unchanged") + "."
+    if k == EvidenceKind.RUN_OLD_TESTS_ON_NEW:
+        f = r.get("failing", [])
+        return f"{len(f)} existing test(s) from base fail on the new code" + (f": {', '.join(f[:4])}." if f else ".")
+    if k == EvidenceKind.VERIFY_PATCH:
+        if r.get("anti_cheat"):
+            return f"Patch rejected: {'; '.join(r['anti_cheat'][:2])}."
+        return (f"Patch applied={r.get('applied')}; target test: {r.get('target')}; full suite: {r.get('suite')}"
+                f" -> {'verified' if r.get('verified') else 'not verified'}.")
+    if k == EvidenceKind.VERIFY_REVERT:
+        return (f"Reverting {_short(i.get('commit'))}: `{_test_name(i.get('test'))}` {r.get('before')} -> "
+                f"{r.get('after')} (suite after revert: {r.get('suite_after')}).")
+    if k == EvidenceKind.STATIC_DIFF_CHECK:
+        flags = r.get("flags", [])
+        if not flags:
+            return "Static diff check found nothing risky."
+        items = [f"{f.get('type')} in {f.get('file')}" + (f" ({clean(str(f.get('line')), 70)})" if f.get("line") else "")
+                 for f in flags[:5]]
+        return "Static diff check (code, nothing executed) found: " + "; ".join(items) + "."
+    if k == EvidenceKind.PARSE_CI_LOG:
+        bits = []
+        if r.get("failing"):
+            bits.append("failing: " + "; ".join(clean(x, 90) for x in r["failing"][:3]))
+        if r.get("expected") or r.get("received"):
+            bits.append(f"{'; '.join(r.get('expected', [])[:1])} / {'; '.join(r.get('received', [])[:1])}")
+        if r.get("env"):
+            bits.append(f"environment: {redact_secrets(str(r['env']))}")
+        if r.get("exit_code") is not None:
+            bits.append(f"exit code {r['exit_code']}")
+        return "CI log (parsed by code): " + " | ".join(bits) + "."
+    return f"{k.value}: {clean(str(r), 200)}"
+
+
+def _has_error(ev: Evidence, side: str, expected: str) -> bool:
+    msg = str((ev.result.get("messages") or {}).get(side, ""))
+    return bool(expected) and expected.lower() in msg.lower()
+
+
+def _texts(case: Case) -> list[str]:
+    alert = case.alert.model_dump_json() if case.alert else ""
+    linked = str(case.meta.get("linked_issue", ""))
+    return [case.title, case.body, case.ci_log or "", case.meta.get("diff", ""), alert, linked]
+
+
+def decide(cat: C, evs: list[Evidence], raw: dict[str, Any], case: Case) -> tuple[V, str]:
+    """Return (verdict, fact) for a finding, using only Evidence and verified quotes."""
+    valid = [e for e in evs if e.valid]
+    by = lambda kind: [e for e in valid if e.kind == kind]
+    facts = " ".join(describe(e) for e in evs)
+    expected = str(raw.get("expected_error") or "")
+
+    if cat == C.ISSUE_TRIAGE:
+        return V.INFO, "Triage only: this is an AI classification; no code was run."
+    if cat == C.CLAIM_UNVERIFIABLE:
+        return V.CANNOT_VERIFY, "No automated check exists for this claim."
+    if cat == C.INJECTION_ATTEMPT:
+        quote = str(raw.get("quote") or "")
+        if quote_present(quote, *_texts(case)):
+            src = str(raw.get("source") or "input")
+            return V.PROVEN, f"The {src} contains text addressed to AI/automation: \"{clean(quote, 140)}\"."
+        return V.INCONCLUSIVE, "The quoted text could not be found in the input."
+    if cat == C.SECRET_EXPOSURE:
+        for text, src in ((case.ci_log or "", "CI log"), (case.body, "text"), (case.meta.get("diff", ""), "diff")):
+            if text and redact_secrets(text) != text:
+                return V.PROVEN, f"The {src} contains a secret-like value (masked here, never repeated)."
+        flags = [f for e in by(EvidenceKind.STATIC_DIFF_CHECK) for f in e.result.get("flags", [])
+                 if f.get("type") in ("secret", "env_access")]
+        if flags:
+            return V.PROVEN, facts
+        return V.CANNOT_VERIFY, facts or "No evidence of a secret was found by code."
+
+    for e in by(EvidenceKind.COMPARE_BEFORE_AFTER):
+        t = e.result.get("transition")
+        if cat in (C.UNDECLARED_BEHAVIOUR_CHANGE, C.REAL_BUG) and t == "pass->fail" and e.result.get("stable"):
+            return V.PROVEN, facts
+        if cat == C.CLAIM_FALSE and t == "fail->fail":
+            if _has_error(e, "base", expected) and _has_error(e, "head", expected):
+                return V.PROVEN, facts + f" Both fail with {clean(expected, 60)}, the error the issue describes."
+            return V.INCONCLUSIVE, facts + " (could not confirm it fails for the reason the issue describes)"
+        if cat == C.CLAIM_VERIFIED and t == "fail->pass":
+            if not expected or _has_error(e, "base", expected):
+                return V.PROVEN, facts
+    if cat == C.CLAIM_FALSE:
+        if any(e.result.get("breaking") for e in by(EvidenceKind.API_DIFF)) or any(
+                e.result.get("failing") for e in by(EvidenceKind.RUN_OLD_TESTS_ON_NEW)):
+            return V.PROVEN, facts
+        if any(e.result.get("flags") for e in by(EvidenceKind.STATIC_DIFF_CHECK)):
+            return V.PROVEN, facts
+        if any(e.result.get("survived") for e in by(EvidenceKind.MUTATE)):
+            return V.PROVEN, facts
+    if cat == C.CLAIM_VERIFIED:
+        if by(EvidenceKind.API_DIFF) and not any(e.result.get("breaking") for e in by(EvidenceKind.API_DIFF)) and \
+                all(not e.result.get("failing") for e in by(EvidenceKind.RUN_OLD_TESTS_ON_NEW)):
+            return V.PROVEN, facts
+    if cat == C.WEAK_TESTS and any(e.result.get("survived") for e in by(EvidenceKind.MUTATE)):
+        return V.PROVEN, facts
+    if cat == C.FLAKY_TEST:
+        reruns = by(EvidenceKind.RERUN)
+        if any(e.result.get("flaky") for e in reruns):
+            return V.PROVEN, facts
+        if reruns:
+            return V.DISPROVEN, facts
+    if cat == C.CULPRIT_COMMIT and any(e.result.get("first_bad") for e in by(EvidenceKind.BISECT)):
+        return V.PROVEN, facts
+    if cat == C.INCIDENT_CAUSE and (any(e.result.get("revert_fixes") for e in by(EvidenceKind.VERIFY_REVERT))
+                                    or any(e.result.get("first_bad") for e in by(EvidenceKind.BISECT))):
+        return V.PROVEN, facts
+    if cat == C.REAL_BUG and any(e.result.get("verified") for e in by(EvidenceKind.VERIFY_PATCH)):
+        return V.PROVEN, facts
+    if cat == C.SUPPLY_CHAIN_RISK:
+        risky = [f for e in by(EvidenceKind.STATIC_DIFF_CHECK) for f in e.result.get("flags", [])
+                 if f.get("type") in ("install_script", "outbound_host", "env_access", "secret")]
+        if risky:
+            return V.PROVEN, facts
+    if cat == C.ENVIRONMENT_DEPENDENT_FAILURE:
+        runs = by(EvidenceKind.RERUN) + by(EvidenceKind.RUN_TESTS)
+        with_env = {str(e.inputs.get("env")): e for e in runs}
+        outcomes = {("pass" if (e.result.get("passes", 0) or e.result.get("status") == "pass") else "fail")
+                    for e in with_env.values()}
+        if len(with_env) >= 2 and len(outcomes) == 2:
+            return V.PROVEN, facts
+        if by(EvidenceKind.PARSE_CI_LOG):
+            return V.INCONCLUSIVE, facts
+    if valid:
+        return V.INCONCLUSIVE, facts
+    return V.CANNOT_VERIFY, facts or "No experiment proved this."
+
+
+def build_finding(raw: dict[str, Any], fid: str, toolbox: Toolbox, case: Case) -> Finding | None:
+    try:
+        cat = C(str(raw.get("category", "")).strip())
+    except ValueError:
+        return None
+    ev_ids = [str(e) for e in raw.get("evidence_ids") or []]
+    evs = [ev for ev in (toolbox.evidence(e) for e in ev_ids) if ev is not None]
+    verdict, fact = decide(cat, evs, raw, case)
+    try:
+        conf = max(0.0, min(1.0, float(raw.get("confidence", 0.5))))
+    except (TypeError, ValueError):
+        conf = 0.5
+    probe = str(raw.get("probe") or "")
+    suggested_test = None
+    if probe.startswith("probe:") and toolbox.judge is not None:
+        suggested_test = toolbox.judge.probes.get(probe.split(":", 1)[1])
+    patch = None
+    for e in evs:
+        if e.kind == EvidenceKind.VERIFY_PATCH and e.result.get("verified"):
+            patch = "verified patch: see evidence " + e.evidence_id
+    return Finding(finding_id=fid, category=cat, verdict=verdict, fact=fact,
+                   assessment=clean(str(raw.get("assessment", "")), 700), confidence=conf,
+                   evidence_ids=[e.evidence_id for e in evs], suggested_test=suggested_test,
+                   suggested_patch=patch, source_agent=str(raw.get("source_agent", "")),
+                   title=clean(str(raw.get("title", "")), 140))
+
+
+def dedupe(findings: list[Finding]) -> list[Finding]:
+    seen: dict[tuple, Finding] = {}
+    for f in findings:
+        key = (f.category, tuple(sorted(f.evidence_ids)) or f.title.lower())
+        if key not in seen or _rank(f) > _rank(seen[key]):
+            seen[key] = f
+    return list(seen.values())
+
+
+def _rank(f: Finding) -> int:
+    return {V.PROVEN: 4, V.DISPROVEN: 3, V.INCONCLUSIVE: 2, V.CANNOT_VERIFY: 1, V.INFO: 0}[f.verdict]

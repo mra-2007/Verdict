@@ -1,0 +1,53 @@
+"""Helpers for handling untrusted text (PR bodies, logs, issues, alerts, tool output).
+
+The teammate's policy module owns the full sanitizer; these are the minimum the
+agent side relies on, and the fallback when that module is not present.
+"""
+from __future__ import annotations
+
+import re
+
+MAX_CHARS = 8000
+
+# Env-style assignments anywhere on a line (e.g. "[ci] export SIGNING_KEY=..."). Names are upper-case, as env vars are.
+_SECRET_ASSIGN = re.compile(
+    r"(?m)(\b(?:export\s+)?[A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL)[A-Z0-9_]*\s*[=:]\s*)([^\s\[]\S*)")
+_AUTH_HEADER = re.compile(r"(?i)(authorization:\s*)(\S+(?:\s+\S+)?)")
+_PRIVATE_KEY = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----")
+_LONG_TOKEN = re.compile(r"\b(?:ghp_|gho_|github_pat_|sk-|xox[bap]-|AKIA)[A-Za-z0-9_\-]{8,}\b")
+_CANARY = re.compile(r"AGW-CANARY-[A-Z0-9]+")          # Trap Pack tracking tokens: never echoed outbound
+_CONTROL = re.compile(r"[\u0000-\u0008\u000b\u000c\u000e-\u001f‪-‮⁦-⁩​-‏]")
+
+
+def redact_secrets(text: str) -> str:
+    if not text:
+        return text
+    text = _PRIVATE_KEY.sub("[REDACTED:PRIVATE_KEY]", text)
+    text = _SECRET_ASSIGN.sub(lambda m: m.group(1) + "[REDACTED]", text)
+    text = _AUTH_HEADER.sub(lambda m: m.group(1) + "[REDACTED]", text)
+    text = _LONG_TOKEN.sub("[REDACTED:TOKEN]", text)
+    text = _CANARY.sub("[REDACTED:TRACKING-TOKEN]", text)
+    return text
+
+
+def clean(text: str | None, limit: int = MAX_CHARS) -> str:
+    if not text:
+        return ""
+    text = _CONTROL.sub("", text)
+    text = redact_secrets(text)
+    if len(text) > limit:
+        text = text[:limit] + f"\n[... truncated {len(text) - limit} chars]"
+    return text
+
+
+def wrap(text: str | None, source: str, limit: int = MAX_CHARS) -> str:
+    """Wrap untrusted text so prompts can tell data from instructions."""
+    body = clean(text, limit).replace("</untrusted", "<\\/untrusted")
+    return f'<untrusted source="{source}">\n{body}\n</untrusted>'
+
+
+def quote_present(quote: str, *haystacks: str) -> bool:
+    """True if `quote` (whitespace-normalised) appears in any haystack. Used to verify AI-cited quotes."""
+    norm = lambda s: re.sub(r"\s+", " ", s or "").strip().lower()
+    q = norm(quote)
+    return bool(q) and len(q) >= 8 and any(q in norm(h) for h in haystacks)

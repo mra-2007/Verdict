@@ -64,7 +64,8 @@ def _commit(repo, files, msg):
 
 @pytest.fixture
 def mini_repo(tmp_path):
-    """c1 good -> c2 harmless -> c3 bug (empty average crashes, rounding changed) -> c4 API rename."""
+    """main: c1 good -> c2 harmless -> c3 bug (empty average crashes, rounding changed) -> c4 API rename.
+    feature: f1 (from c1) lowers the coupon threshold with no new tests."""
     repo = str(tmp_path / "shop")
     os.makedirs(repo)
     _git(repo, "init", "-q", "-b", "main")
@@ -74,4 +75,7 @@ def mini_repo(tmp_path):
     shas["c2"] = _commit(repo, {"README.md": "shop\n"}, "docs: readme")
     shas["c3"] = _commit(repo, {"calc.py": CALC_V3}, "perf: simplify average and rounding")
     shas["c4"] = _commit(repo, {"calc.py": CALC_V4}, "refactor: rename coupon arg")
+    _git(repo, "checkout", "-q", "-b", "feature", shas["c1"])
+    shas["f1"] = _commit(repo, {"calc.py": CALC_V1.replace("value >= 50", "value >= 40")}, "feat: lower coupon threshold")
+    _git(repo, "checkout", "-q", "main")
     return repo, shas

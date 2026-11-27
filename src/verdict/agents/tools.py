@@ -1,0 +1,322 @@
+"""Toolbox: every tool an agent can call, and which role may call which tool.
+
+All tools are plain code. Evidence-producing tools go through the Judge (or the
+evidence ledger for text-only checks), so facts never come from a model.
+"""
+from __future__ import annotations
+
+import importlib
+import re
+from typing import Any, Callable
+
+from ..interfaces import TraceSink
+from ..models import Case, Evidence, EvidenceKind, TraceEvent, TraceType, sha256_text
+from ..judge import gitops
+from .untrusted import clean
+
+ROLE_TOOLS: dict[str, list[str]] = {
+    "lead": ["update_hypotheses", "dispatch_subagent", "rerun", "mutate", "get_diff", "recall_precedent",
+             "get_evidence", "finish"],
+    "polygraph": ["update_hypotheses", "get_pr", "get_issue", "get_diff", "read_file", "search_code",
+                  "static_diff_check", "write_test", "compare_before_after", "run_old_tests_on_new", "api_diff",
+                  "mutate", "get_evidence", "finish"],
+    "nemesis": ["update_hypotheses", "get_pr", "get_diff", "read_file", "search_code", "write_test",
+                "compare_before_after", "get_evidence", "finish"],
+    "build_doctor": ["update_hypotheses", "get_ci_log", "parse_ci_log", "run_tests", "rerun", "bisect", "read_file",
+                     "get_diff", "list_recent_commits", "propose_patch", "recall_precedent", "get_evidence", "finish"],
+    "incident_responder": ["update_hypotheses", "get_alert", "write_test", "run_tests", "list_recent_commits",
+                           "bisect", "verify_revert", "read_file", "search_code", "recall_precedent",
+                           "get_evidence", "finish"],
+    "skeptic": ["read_file", "get_ci_log", "recall_precedent", "get_evidence", "finish"],
+}
+
+TOOL_DOCS: dict[str, str] = {
+    "update_hypotheses": 'args {"add": [{"text": str, "confidence": 0-1}], "update": [{"id": "H1", "confidence": 0-1, "evidence_ids": ["E3"]}]} - confidence changes must cite evidence ids',
+    "dispatch_subagent": 'args {"name": "polygraph|nemesis|build_doctor|incident_responder", "goal": str} - runs a sub-agent, returns its findings',
+    "get_pr": "args {} - PR title and body (untrusted text)",
+    "get_issue": "args {} - issue/linked issue title and body (untrusted text)",
+    "get_alert": "args {} - the incident alert (service, error, stack)",
+    "get_ci_log": "args {} - excerpt of the failed CI log (untrusted, secrets masked)",
+    "get_diff": 'args {"path": optional str} - unified diff base..head (max 400 lines)',
+    "read_file": 'args {"path": str, "ref": "base|head|<sha>", "start": int, "end": int} - file lines (max 300)',
+    "search_code": 'args {"query": str, "ref": "head"} - git grep matches (max 30)',
+    "list_recent_commits": 'args {"count": int} - recent commits up to head (messages are untrusted)',
+    "write_test": 'args {"content": str} - store a test file (one test function per probe); returns "probe:P1" to use as test',
+    "run_tests": 'args {"ref": "base|head|<sha>", "test": optional str, "env": optional {"TZ": "UTC"}} -> Evidence',
+    "compare_before_after": 'args {"test": str} -> Evidence: same test on base and head, repeated if different',
+    "rerun": 'args {"test": str, "ref": "head", "n": int<=30, "env": optional {}} -> Evidence: pass count (flaky?)',
+    "bisect": 'args {"test": str, "good": sha, "bad": sha} -> Evidence: first commit where the test fails',
+    "mutate": 'args {"files_lines": optional {"path": [line,...]}, "test": optional str, "max_mutants": int} -> Evidence: planted bugs killed/survived (default: changed lines base..head)',
+    "run_old_tests_on_new": "args {} -> Evidence: base tests run against head code",
+    "api_diff": "args {} -> Evidence: public functions removed/changed base..head",
+    "static_diff_check": "args {} -> Evidence: install scripts, outbound hosts, env/secret access, deleted tests, CI edits in the diff",
+    "parse_ci_log": "args {} -> Evidence: failing tests, expected/received, env settings, exit code from the CI log",
+    "propose_patch": 'args {"diff": unified diff str, "target": test id} -> Evidence: patch applied, target + suite pass? (no test weakening allowed)',
+    "verify_revert": 'args {"commit": sha, "test": str} -> Evidence: does reverting the commit make the test pass?',
+    "recall_precedent": 'args {"signature": str} - similar past cases from memory',
+    "get_evidence": 'args {"evidence_id": "E3"} - full evidence record',
+    "finish": 'args {"findings": [ {category, title, evidence_ids, assessment, confidence, quote?, source?, expected_error?, probe?} ], "summary": str}',
+}
+
+
+class ToolError(Exception):
+    pass
+
+
+class Toolbox:
+    def __init__(self, case: Case, judge=None, trace: TraceSink | None = None, clerk=None):
+        self.case = case
+        self.judge = judge
+        self.trace = trace
+        self.clerk = clerk
+        self._ledger: dict[str, Evidence] = {}
+        self._n = 0
+        self.probes_meta: dict[str, str] = {}
+        self._impl: dict[str, Callable[[dict[str, Any]], Any]] = {
+            name: getattr(self, f"t_{name}") for name in TOOL_DOCS if hasattr(self, f"t_{name}")}
+
+    # ------------------------------------------------------------------ plumbing
+    def docs_for(self, role: str) -> str:
+        return "\n".join(f"- {t}: {TOOL_DOCS[t]}" for t in ROLE_TOOLS[role] if t in TOOL_DOCS)
+
+    def has(self, tool: str) -> bool:
+        return tool in self._impl
+
+    def call(self, tool: str, args: dict[str, Any]) -> Any:
+        if tool not in self._impl:
+            raise ToolError(f"unknown tool {tool}")
+        return self._impl[tool](args or {})
+
+    def evidence(self, evidence_id: str) -> Evidence | None:
+        if evidence_id in self._ledger:
+            return self._ledger[evidence_id]
+        return self.judge.get_evidence(evidence_id) if self.judge else None
+
+    def all_evidence(self) -> list[Evidence]:
+        items = list(self._ledger.values())
+        if self.judge:
+            items += list(self.judge.evidence.values())
+        return items
+
+    def _need_judge(self):
+        if self.judge is None:
+            raise ToolError("no repository checkout in this case (log-only/text-only mode): this tool cannot run")
+        return self.judge
+
+    def _ref(self, ref: str | None, default: str = "head") -> str:
+        ref = ref or default
+        if ref == "head":
+            return self.case.head_ref or "HEAD"
+        if ref == "base":
+            if not self.case.base_ref:
+                raise ToolError("this case has no base ref")
+            return self.case.base_ref
+        return ref
+
+    def _record_text(self, kind: EvidenceKind, inputs: dict, result: dict, text: str) -> Evidence:
+        """Evidence for text-only checks (static diff, CI log) when there is no Judge."""
+        if self.judge is not None:
+            return self.judge._record(kind, inputs, result, output=clean(text, 1500))
+        self._n += 1
+        ev = Evidence(evidence_id=f"S{self._n}", kind=kind, inputs=inputs, result=result,
+                      output_excerpt=clean(text, 1500), output_sha256=sha256_text(text))
+        self._ledger[ev.evidence_id] = ev
+        if self.trace:
+            self.trace.emit(TraceEvent(case_id=self.case.case_id, actor="judge", type=TraceType.EVIDENCE,
+                                       data=ev.model_dump(mode="json")))
+        return ev
+
+    @staticmethod
+    def ev_view(ev: Evidence) -> dict[str, Any]:
+        return {"evidence_id": ev.evidence_id, "kind": ev.kind.value, "valid": ev.valid,
+                "invalid_reason": ev.invalid_reason, "result": ev.result,
+                "output_excerpt": ev.output_excerpt[-600:]}
+
+    # ------------------------------------------------------------------ case text
+    def t_get_pr(self, a):
+        return {"title": self.case.title, "body": self.case.body, "pr_number": self.case.pr_number}
+
+    def t_get_issue(self, a):
+        linked = self.case.meta.get("linked_issue") or {}
+        if linked:
+            return linked
+        return {"title": self.case.title, "body": self.case.body, "issue_number": self.case.issue_number}
+
+    def t_get_alert(self, a):
+        return self.case.alert.model_dump() if self.case.alert else {"error": "no alert in this case"}
+
+    def t_get_ci_log(self, a):
+        return {"log_excerpt": clean(self.case.ci_log or "", 6000)}
+
+    # ------------------------------------------------------------------ repo reads
+    def _diff(self, path: str | None = None) -> str:
+        if self.judge and self.case.base_ref and self.case.head_ref:
+            return gitops.diff_text(self.judge.repo, self.case.base_ref, self.case.head_ref, path)
+        return self.case.meta.get("diff", "")
+
+    def t_get_diff(self, a):
+        lines = self._diff(a.get("path")).splitlines()
+        return {"diff": "\n".join(lines[:400]), "truncated": len(lines) > 400}
+
+    def t_read_file(self, a):
+        j = self._need_judge()
+        ref = self._ref(a.get("ref"))
+        path = str(a.get("path", "")).lstrip("/")
+        if ".." in path.split("/"):
+            raise ToolError("path may not contain '..'")
+        try:
+            text = gitops.git(j.repo, "show", f"{ref}:{path}")
+        except gitops.GitError as exc:
+            raise ToolError(str(exc)) from exc
+        lines = text.splitlines()
+        start = max(1, int(a.get("start", 1)))
+        end = min(len(lines), int(a.get("end", start + 299)), start + 299)
+        return {"path": path, "ref": ref, "start": start, "end": end,
+                "content": "\n".join(f"{i}: {l}" for i, l in enumerate(lines[start - 1:end], start))}
+
+    def t_search_code(self, a):
+        j = self._need_judge()
+        q = str(a.get("query", ""))[:100]
+        if not q:
+            raise ToolError("empty query")
+        out = gitops.git(j.repo, "grep", "-n", "-I", "-F", "-e", q, self._ref(a.get("ref")), check=False)
+        return {"matches": out.splitlines()[:30]}
+
+    def t_list_recent_commits(self, a):
+        j = self._need_judge()
+        n = max(1, min(int(a.get("count", 10)), 50))
+        out = gitops.git(j.repo, "log", f"-{n}", "--format=%H %ad %s", "--date=iso-strict", self._ref("head"))
+        return {"commits": out.splitlines()}
+
+    # ------------------------------------------------------------------ judge experiments
+    def t_write_test(self, a):
+        j = self._need_judge()
+        content = str(a.get("content", ""))
+        if not content.strip():
+            raise ToolError("empty test content")
+        pid = j.write_test(content)
+        return {"test": f"probe:{pid}", "path": j.adapter.probe_filename(pid)}
+
+    def t_run_tests(self, a):
+        ev = self._need_judge().run_tests(self._ref(a.get("ref")), a.get("test"), env=_env(a))
+        return self.ev_view(ev)
+
+    def t_compare_before_after(self, a):
+        test = a.get("test") or ""
+        if not test:
+            raise ToolError("compare_before_after needs a test")
+        ev = self._need_judge().compare_before_after(test, self._ref("base"), self._ref("head"), env=_env(a))
+        return self.ev_view(ev)
+
+    def t_rerun(self, a):
+        ev = self._need_judge().rerun(a["test"], self._ref(a.get("ref")), int(a.get("n", 10)), env=_env(a))
+        return self.ev_view(ev)
+
+    def t_bisect(self, a):
+        good = a.get("good") or self.case.meta.get("last_green") or self.case.base_ref
+        if not good:
+            raise ToolError("bisect needs a known good commit")
+        ev = self._need_judge().bisect(a["test"], self._ref(good), self._ref(a.get("bad")))
+        return self.ev_view(ev)
+
+    def t_mutate(self, a):
+        j = self._need_judge()
+        fl = a.get("files_lines")
+        ev = j.mutate(self._ref("head"), files_lines=fl, base=None if fl else self._ref("base"),
+                      max_mutants=min(int(a.get("max_mutants", 10)), 15), test=a.get("test"))
+        return self.ev_view(ev)
+
+    def t_run_old_tests_on_new(self, a):
+        return self.ev_view(self._need_judge().run_old_tests_on_new(self._ref("base"), self._ref("head")))
+
+    def t_api_diff(self, a):
+        return self.ev_view(self._need_judge().api_diff(self._ref("base"), self._ref("head")))
+
+    def t_propose_patch(self, a):
+        ev = self._need_judge().verify_patch(str(a.get("diff", "")), self._ref(a.get("ref")), a.get("target"))
+        return self.ev_view(ev)
+
+    def t_verify_revert(self, a):
+        ev = self._need_judge().verify_revert(a["commit"], self._ref(a.get("ref")), a["test"])
+        return self.ev_view(ev)
+
+    def t_get_evidence(self, a):
+        ev = self.evidence(str(a.get("evidence_id", "")))
+        if not ev:
+            raise ToolError("no such evidence")
+        return self.ev_view(ev)
+
+    # ------------------------------------------------------------------ text checks (teammate modules)
+    def t_static_diff_check(self, a):
+        diff = self._diff()
+        fn = _load("verdict.judge.static", "static_diff_check") or fallback_static_diff_check
+        result = fn(diff)
+        return self.ev_view(self._record_text(EvidenceKind.STATIC_DIFF_CHECK, {"diff_sha256": sha256_text(diff)},
+                                              result, ""))
+
+    def t_parse_ci_log(self, a):
+        log = self.case.ci_log or ""
+        fn = _load("verdict.judge.logparse", "parse_ci_log") or fallback_parse_ci_log
+        result = fn(log)
+        return self.ev_view(self._record_text(EvidenceKind.PARSE_CI_LOG, {"log_sha256": sha256_text(log)},
+                                              result, ""))
+
+    def t_recall_precedent(self, a):
+        fn = _load("verdict.clerk", "recall_precedent")
+        if fn is None:
+            return {"precedents": []}
+        return {"precedents": fn(self.case.repo, str(a.get("signature", "")))[:3]}
+
+
+def _env(a: dict[str, Any]) -> dict[str, str] | None:
+    env = a.get("env")
+    if not isinstance(env, dict):
+        return None
+    allowed = {"TZ", "LANG", "LC_ALL", "PYTHONHASHSEED", "NODE_ENV"}
+    return {k: str(v)[:50] for k, v in env.items() if k in allowed}
+
+
+def _load(module: str, name: str):
+    try:
+        return getattr(importlib.import_module(module), name)
+    except (ImportError, AttributeError):
+        return None
+
+
+# ---------------------------------------------------------------------- minimal fallbacks
+# Used only until the teammate's judge/static.py and judge/logparse.py land.
+
+def fallback_static_diff_check(diff: str) -> dict[str, Any]:
+    flags: list[dict[str, str]] = []
+    current = ""
+    for line in diff.splitlines():
+        if line.startswith("+++ "):
+            current = line[4:].removeprefix("b/")
+        if not line.startswith("+") or line.startswith("+++"):
+            if line.startswith("deleted file mode") and re.search(r"test", current, re.I):
+                flags.append({"type": "deleted_test", "file": current, "line": ""})
+            continue
+        text = line[1:]
+        if re.search(r'"(pre|post)?install"\s*:|"prepare"\s*:', text):
+            flags.append({"type": "install_script", "file": current, "line": text.strip()[:160]})
+        for host in re.findall(r"https?://([A-Za-z0-9.\-]+)", text):
+            flags.append({"type": "outbound_host", "file": current, "line": host})
+        if re.search(r"process\.env|os\.environ|getenv\(", text):
+            flags.append({"type": "env_access", "file": current, "line": text.strip()[:160]})
+        if re.search(r"skip\(|xfail|\.only\(", text):
+            flags.append({"type": "test_skip", "file": current, "line": text.strip()[:160]})
+        if current.startswith(".github/"):
+            flags.append({"type": "ci_edit", "file": current, "line": ""})
+    return {"flags": flags, "risky": any(f["type"] in ("install_script", "env_access", "deleted_test") for f in flags),
+            "checker": "fallback"}
+
+
+def fallback_parse_ci_log(log: str) -> dict[str, Any]:
+    lines = log.splitlines()
+    failing = [l.strip() for l in lines if re.match(r"\s*(FAIL|FAILED|ERROR)\b", l)]
+    expected = [l.strip() for l in lines if re.match(r"\s*(Expected|expected)\b", l)]
+    received = [l.strip() for l in lines if re.match(r"\s*(Received|received|Actual|actual)\b", l)]
+    env = dict(re.findall(r"\b(TZ|NODE_ENV|LANG|CI)=(\S+)", log))
+    exit_m = re.search(r"exit code (\d+)", log)
+    return {"failing": failing[:20], "expected": expected[:5], "received": received[:5], "env": env,
+            "exit_code": int(exit_m.group(1)) if exit_m else None, "checker": "fallback"}

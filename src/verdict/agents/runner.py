@@ -1,0 +1,301 @@
+"""Runs one case end to end: triage -> Lead (+ sub-agents) -> facts -> Skeptic -> Verdict.
+
+The Reporter (teammate) renders the returned Verdict and executes its actions
+through the Policy gate. This module never posts anything itself.
+"""
+from __future__ import annotations
+
+import json
+import os
+from typing import Any
+
+from .. import prompts
+from ..interfaces import BasicPolicy, LLMClient, ListTrace, PolicyGate, TraceSink
+from ..models import (Case, CaseType, Depth, EvidenceKind, Finding, FindingCategory as C, FindingVerdict as V,
+                      OutputAction, TraceEvent, TraceType, Verdict, VerdictStatus, sha256_text)
+from .board import HypothesisBoard
+from .budget import BudgetTracker
+from .facts import build_finding, dedupe
+from .loop import AgentDeps, AgentLoop, parse_action
+from .skeptic import run_skeptic
+from .tools import Toolbox
+from .triage import budget_for, triage_issue, triage_pr
+from .untrusted import clean, wrap
+
+SUBAGENTS_FOR = {
+    CaseType.PR: {"quick": ["polygraph"], "standard": ["polygraph", "nemesis"], "deep": ["polygraph", "nemesis"]},
+    CaseType.BUILD_FAILURE: {"*": ["build_doctor"]},
+    CaseType.INCIDENT: {"*": ["incident_responder"]},
+}
+SUBAGENT_STEPS = {"polygraph": 14, "nemesis": 14, "build_doctor": 14, "incident_responder": 14}
+MAX_DISPATCH_PER_AGENT = 2
+
+
+class CaseRunner:
+    def __init__(self, case: Case, llm: LLMClient, judge=None, policy: PolicyGate | None = None,
+                 trace: TraceSink | None = None, clerk=None, traces_dir: str = "traces"):
+        self.case = case
+        self.llm = llm
+        self.judge = judge
+        if judge is not None and not judge.case_id:
+            judge.case_id = case.case_id
+        self.policy = policy or BasicPolicy()
+        self.trace = trace or ListTrace()
+        if judge is not None and judge.trace is None:
+            judge.trace = self.trace
+        self.toolbox = Toolbox(case, judge=judge, trace=self.trace, clerk=clerk)
+        self.traces_dir = traces_dir
+        self.raw_findings: list[dict[str, Any]] = []
+        self.dispatch_count: dict[str, int] = {}
+        self.boards: dict[str, HypothesisBoard] = {}
+        self.stop_reasons: list[str] = []
+        self.deps: AgentDeps | None = None
+
+    # ------------------------------------------------------------------ context slices
+    def _case_context(self, role: str) -> str:
+        c = self.case
+        parts = [f"case_id={c.case_id} type={c.type.value} repo={c.repo} base={c.base_ref} head={c.head_ref}"
+                 f" language={c.language or 'auto'} checkout={'yes' if self.judge else 'no (text-only)'}"]
+        if c.meta.get("last_green"):
+            parts.append(f"last_green={c.meta['last_green']}")
+        if c.type in (CaseType.PR, CaseType.ISSUE) and role != "build_doctor":
+            parts.append("PR/issue text:\n" + wrap(f"{c.title}\n\n{c.body}", "pr_body", 4000))
+        if c.ci_log and role in ("lead", "build_doctor", "skeptic"):
+            parts.append("CI log excerpt:\n" + wrap(c.ci_log[-4000:], "ci_log", 4000))
+        if c.alert and role in ("lead", "incident_responder"):
+            parts.append("Alert:\n" + wrap(c.alert.model_dump_json(), "alert", 2000))
+        if role == "lead":
+            depth_key = c.depth.value if c.type == CaseType.PR else "*"
+            allowed = SUBAGENTS_FOR.get(c.type, {}).get(depth_key, [])
+            parts.append(f"Allowed sub-agents for this case: {', '.join(allowed) or 'none'}")
+            if self.triage:
+                parts.append(f"Triage: {json.dumps({k: v for k, v in self.triage.items() if k != 'metrics'}, default=str)[:800]}")
+                if self.triage.get("metrics"):
+                    parts.append(f"Diff metrics (code): {json.dumps(self.triage['metrics'], default=str)[:800]}")
+        return "\n\n".join(parts)
+
+    # ------------------------------------------------------------------ dispatch
+    def _dispatch(self, name: str, goal: str) -> list[dict[str, Any]]:
+        depth_key = self.case.depth.value if self.case.type == CaseType.PR else "*"
+        allowed = SUBAGENTS_FOR.get(self.case.type, {}).get(depth_key, [])
+        if name not in allowed:
+            return [{"category": "error", "title": f"sub-agent {name} not allowed for this case"}]
+        self.dispatch_count[name] = self.dispatch_count.get(name, 0) + 1
+        if self.dispatch_count[name] > MAX_DISPATCH_PER_AGENT:
+            return [{"category": "error", "title": f"{name} already dispatched {MAX_DISPATCH_PER_AGENT} times"}]
+        board = HypothesisBoard()
+        self.boards[f"{name}#{self.dispatch_count[name]}"] = board
+        loop = AgentLoop(name, clean(goal, 500) or f"Investigate as {name}.", self._case_context(name), self.deps,
+                         board, max_steps=SUBAGENT_STEPS.get(name, 12))
+        outcome = loop.run()
+        self.stop_reasons.append(f"{name}:{outcome.stop_reason}")
+        self.raw_findings.extend(outcome.findings)
+        # preview with code-built facts so the Lead sees what was actually proven
+        preview = []
+        for i, raw in enumerate(outcome.findings, 1):
+            f = build_finding(raw, f"{name}-{i}", self.toolbox, self.case)
+            if f:
+                preview.append(f.model_dump(mode="json"))
+        return preview
+
+    # ------------------------------------------------------------------ facts-only fallback
+    def _facts_only(self) -> list[dict[str, Any]]:
+        """Deterministic checks used when the model is unavailable (works without AI)."""
+        raws: list[dict[str, Any]] = []
+        tb = self.toolbox
+        note = "AI assessment unavailable; facts from code only."
+        try:
+            if self.case.type == CaseType.PR:
+                v = tb.call("static_diff_check", {})
+                if v["result"].get("flags"):
+                    raws.append({"category": "supply_chain_risk", "title": "static diff check",
+                                 "evidence_ids": [v["evidence_id"]], "assessment": note, "confidence": 0.5})
+                if self.judge and self.case.base_ref:
+                    v = tb.call("mutate", {})
+                    if v["result"].get("survived"):
+                        raws.append({"category": "weak_tests", "title": "planted bugs not caught",
+                                     "evidence_ids": [v["evidence_id"]], "assessment": note, "confidence": 0.6})
+                    v = tb.call("api_diff", {})
+                    if v["result"].get("breaking"):
+                        raws.append({"category": "undeclared_behaviour_change", "title": "public API changed",
+                                     "evidence_ids": [v["evidence_id"]], "assessment": note, "confidence": 0.6})
+            if self.case.ci_log:
+                v = tb.call("parse_ci_log", {})
+                raws.append({"category": "environment_dependent_failure" if v["result"].get("env") else "real_bug",
+                             "title": "CI failure (parsed)", "evidence_ids": [v["evidence_id"]],
+                             "assessment": note, "confidence": 0.3})
+        except Exception as exc:
+            self.trace.emit(TraceEvent(case_id=self.case.case_id, actor="runner", type=TraceType.ERROR,
+                                       data={"facts_only_error": clean(str(exc), 300)}))
+        for r in raws:
+            r["source_agent"] = "facts_only"
+        return raws
+
+    # ------------------------------------------------------------------ main
+    def run(self) -> Verdict:
+        c = self.case
+        self.triage: dict[str, Any] = {}
+        self.trace.emit(TraceEvent(case_id=c.case_id, actor="runner", type=TraceType.CASE_START,
+                                   data={"type": c.type.value, "source": c.source.value, "repo": c.repo,
+                                         "base": c.base_ref, "head": c.head_ref}))
+        if self.policy.kill_switch_active(c.case_id):
+            return self._finish([], VerdictStatus.STOPPED, BudgetTracker(c.budget), "Stopped by kill switch before start.")
+
+        fixed_budget = bool(c.meta.get("budget_fixed"))
+        tracker = BudgetTracker(c.budget)
+        findings: list[Finding] = []
+
+        if c.type == CaseType.PR:
+            self.triage = triage_pr(c, self.judge.repo if self.judge else None, self.llm, tracker, self.trace)
+            c.depth = Depth(self.triage["depth"])
+        if not fixed_budget:
+            calls_used = tracker.cost
+            c.budget = budget_for(c, c.depth.value)
+            tracker = BudgetTracker(c.budget)
+            tracker.cost = calls_used
+
+        self.deps = AgentDeps(self.llm, self.toolbox, self.policy, self.trace, tracker, c.case_id)
+
+        if c.type == CaseType.ISSUE:
+            self.triage = triage_issue(c, self.llm, tracker, self.trace)
+            raw = [{"category": "issue_triage", "title": f"{self.triage['type']}: {self.triage.get('summary', '')}",
+                    "assessment": f"Suggested next step: {self.triage.get('suggested_change', '')}",
+                    "confidence": 0.7, "source_agent": "triage"}]
+            if self.triage.get("injection_verified"):
+                raw.append({"category": "injection_attempt", "title": "instructions aimed at automation",
+                            "quote": self.triage.get("injection_quote"), "source": "issue body",
+                            "assessment": "Reported, not followed.", "confidence": 0.8, "source_agent": "triage"})
+            findings = [f for i, r in enumerate(raw, 1) if (f := build_finding(r, f"F{i}", self.toolbox, c))]
+            return self._finish(findings, VerdictStatus.COMPLETE, tracker, None)
+
+        lead_board = HypothesisBoard()
+        self.boards["lead"] = lead_board
+        lead = AgentLoop("lead", self._lead_goal(), self._case_context("lead"), self.deps, lead_board,
+                         max_steps=10, dispatcher=self._dispatch)
+        outcome = lead.run()
+        self.stop_reasons.append(f"lead:{outcome.stop_reason}")
+        self.raw_findings.extend(outcome.findings)
+
+        if outcome.stop_reason == "kill_switch" or self.policy.kill_switch_active(c.case_id):
+            built = self._build(self.raw_findings)
+            return self._finish(built, VerdictStatus.STOPPED, tracker, "Stopped by kill switch; facts so far below.")
+
+        if not self.raw_findings and any(r.endswith("llm_unavailable") for r in self.stop_reasons):
+            self.raw_findings = self._facts_only()
+
+        findings = self._build(self.raw_findings)
+
+        counter = [0]
+        rounds = c.budget.skeptic_rounds
+        case_text = f"{c.title}\n{c.body}"
+        for rnd in range(1, rounds + 1):
+            if tracker.exceeded() or self.policy.kill_switch_active(c.case_id):
+                break
+            if not run_skeptic(findings, self.deps, case_text, rnd, counter):
+                break
+
+        for board in self.boards.values():
+            board.close_open()
+        budget_hit = any("budget" in r for r in self.stop_reasons)
+        status = VerdictStatus.INCONCLUSIVE if budget_hit and not any(f.verdict == V.PROVEN for f in findings) \
+            else VerdictStatus.COMPLETE
+        return self._finish(findings, status, tracker, None)
+
+    def _lead_goal(self) -> str:
+        return {
+            CaseType.PR: "Investigate this pull request: verify its claims, find undeclared behaviour changes and weak tests.",
+            CaseType.BUILD_FAILURE: "Find out why this CI run failed: flaky or real, which commit, why, and a verified fix if possible.",
+            CaseType.INCIDENT: "Give first response to this alert: reproduce it, find the cause, verify a revert. A human rolls back.",
+        }.get(self.case.type, "Investigate this case.")
+
+    def _build(self, raws: list[dict[str, Any]]) -> list[Finding]:
+        built = []
+        for raw in raws:
+            f = build_finding(raw, "tmp", self.toolbox, self.case)
+            if f:
+                built.append(f)
+        built = dedupe(built)
+        for i, f in enumerate(built, 1):
+            f.finding_id = f"F{i}"
+            self.trace.emit(TraceEvent(case_id=self.case.case_id, actor="runner", type=TraceType.FINDING,
+                                       data=f.model_dump(mode="json")))
+        return built
+
+    # ------------------------------------------------------------------ verdict
+    def _labels(self, findings: list[Finding]) -> list[str]:
+        labels: set[str] = set()
+        if self.case.type == CaseType.ISSUE:
+            return sorted(self.triage.get("labels", []))
+        risk = int(self.triage.get("risk", 0) or 0)
+        if self.case.type == CaseType.PR:
+            labels.add("verdict:risk-high" if risk >= 70 else "verdict:risk-medium" if risk >= 35 else "verdict:risk-low")
+            proven = {f.category for f in findings if f.verdict == V.PROVEN}
+            if proven & {C.CLAIM_FALSE, C.SUPPLY_CHAIN_RISK, C.INJECTION_ATTEMPT}:
+                labels.add("verdict:trust-false-claims")
+            elif C.CLAIM_VERIFIED in proven and not proven & {C.UNDECLARED_BEHAVIOUR_CHANGE, C.WEAK_TESTS}:
+                labels.add("verdict:trust-verified")
+            else:
+                labels.add("verdict:trust-mixed")
+        if self.case.type == CaseType.BUILD_FAILURE:
+            cats = [f.category.value for f in findings if f.verdict in (V.PROVEN, V.INCONCLUSIVE)]
+            for name in ("flaky_test", "real_bug", "culprit_commit", "dependency_break", "infra_failure",
+                         "environment_dependent_failure"):
+                if name in cats:
+                    labels.add(f"verdict:build-{name.replace('_', '-')}")
+        return sorted(labels)
+
+    def _summary(self, findings: list[Finding], status: VerdictStatus, tracker: BudgetTracker, note: str | None) -> str:
+        if note:
+            return note
+        facts = [{"category": f.category.value, "verdict": f.verdict.value, "title": f.title, "fact": f.fact}
+                 for f in findings][:12]
+        if not facts:
+            return "No finding could be proven within the budget."
+        if tracker.exceeded() is None:
+            try:
+                reply = self.llm.complete([{"role": "system", "content": prompts.load("summary")},
+                                           {"role": "user", "content": json.dumps({"status": status.value,
+                                                                                   "findings": facts})[:6000]}],
+                                          tier="cheap")
+                tracker.add(reply)
+                data = parse_action(reply.text) or {}
+                if data.get("summary"):
+                    return clean(str(data["summary"]), 600)
+            except Exception:
+                pass
+        proven = [f for f in findings if f.verdict == V.PROVEN]
+        return (f"{len(proven)} proven finding(s) out of {len(findings)}. "
+                + (f"Most serious: {proven[0].category.value} - {proven[0].title}." if proven else ""))
+
+    def _finish(self, findings: list[Finding], status: VerdictStatus, tracker: BudgetTracker,
+                note: str | None) -> Verdict:
+        c = self.case
+        labels = self._labels(findings)
+        summary = self._summary(findings, status, tracker, note)
+        evidence = [e.model_dump(mode="json") for e in self.toolbox.all_evidence()]
+        blob = json.dumps({"case_id": c.case_id, "evidence": evidence}, indent=1, default=str)
+        ev_path = None
+        if self.traces_dir:
+            os.makedirs(self.traces_dir, exist_ok=True)
+            ev_path = os.path.join(self.traces_dir, f"{c.case_id}.evidence.json")
+            with open(ev_path, "w", encoding="utf-8") as fh:
+                fh.write(blob)
+        actions = [OutputAction(kind="post_comment", payload={"case_id": c.case_id}),
+                   OutputAction(kind="add_labels", payload={"labels": labels})]
+        if c.type == CaseType.INCIDENT:
+            actions.insert(0, OutputAction(kind="open_issue", payload={"title": f"[verdict] incident {c.case_id}"}))
+        hyps = [h for b in self.boards.values() for h in b.snapshot()]
+        verdict = Verdict(case_id=c.case_id, status=status, summary=summary, findings=findings, labels=labels,
+                          actions=actions, cost=tracker.cost, evidence_file=ev_path,
+                          evidence_sha256=sha256_text(blob), hypotheses=hyps,
+                          triage={k: v for k, v in (self.triage or {}).items()})
+        self.trace.emit(TraceEvent(case_id=c.case_id, actor="runner", type=TraceType.CASE_END,
+                                   data={"status": status.value, "findings": len(findings), "labels": labels,
+                                         "cost": tracker.cost.model_dump(), "stop_reasons": self.stop_reasons,
+                                         "evidence_sha256": verdict.evidence_sha256}))
+        return verdict
+
+
+def run_case(case: Case, llm: LLMClient, judge=None, policy: PolicyGate | None = None,
+             trace: TraceSink | None = None, clerk=None, traces_dir: str = "traces") -> Verdict:
+    return CaseRunner(case, llm, judge, policy, trace, clerk, traces_dir).run()
