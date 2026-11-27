@@ -16,7 +16,7 @@ from ..models import Evidence, EvidenceKind, TraceEvent, TraceType, sha256_text
 from . import gitops
 from .adapters import LanguageAdapter, TestRun, get_adapter
 from .anticheat import check_patch
-from .sandbox import LocalSandbox
+from .sandbox import DockerSandbox, LocalSandbox
 
 EXCERPT_CHARS = 1500
 
@@ -33,6 +33,10 @@ class Judge:
         self.evidence: dict[str, Evidence] = {}
         self._n = 0
         self._report_dir = tempfile.mkdtemp(prefix="verdict-reports-")
+        self.in_container = isinstance(self.sandbox, DockerSandbox)
+        self._prepared: set[str] = set()
+        if self.in_container and hasattr(self.adapter, "python"):
+            self.adapter.python = "python"      # interpreter inside the container image
 
     # ------------------------------------------------------------ basics
     def _next_id(self) -> str:
@@ -77,11 +81,29 @@ class Judge:
             return rel
         return test
 
+    def _prepare(self, wt: str) -> str | None:
+        """Container mode: install dependencies once per worktree (network on, no secrets, no package scripts)."""
+        if not self.in_container or wt in self._prepared or not hasattr(self.adapter, "sandbox_install_cmd"):
+            return None
+        res = self.sandbox.run(self.adapter.sandbox_install_cmd(wt), cwd=wt, network=True, timeout_s=600)
+        self._prepared.add(wt)
+        return None if res.exit_code == 0 else res.output[-800:]
+
     def _run(self, wt: str, test: str | None, env: dict[str, str] | None = None) -> TestRun:
+        install_error = self._prepare(wt)
+        if install_error:
+            return TestRun(status="error", exit_code=1, output="[verdict] dependency install failed\n" + install_error)
         selector = self._selector(wt, test)
-        report = os.path.join(self._report_dir, f"r{time.monotonic_ns()}.xml")
-        cmd = self.adapter.test_cmd(selector, report)
-        res = self.sandbox.run(cmd, cwd=wt, env=env)
+        if self.in_container:
+            report = os.path.join(wt, ".verdict-report.xml")
+            cmd = self.adapter.test_cmd(selector, ".verdict-report.xml")
+            env = {**getattr(self.adapter, "sandbox_env", lambda: {})(), **(env or {})}
+        else:
+            report = os.path.join(self._report_dir, f"r{time.monotonic_ns()}.xml")
+            cmd = self.adapter.test_cmd(selector, report)
+        if os.path.exists(report):
+            os.remove(report)
+        res = self.sandbox.run(cmd, cwd=wt, env=env, network=False)
         tr = self.adapter.parse(res.exit_code, res.output, report)
         tr.duration_s, tr.timed_out, tr.command = res.duration_s, res.timed_out, res.command
         if res.timed_out:

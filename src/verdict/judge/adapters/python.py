@@ -36,6 +36,18 @@ class PythonAdapter:
             return [self.python, "-m", "pip", "install", "--only-binary", ":all:", "-r", "requirements.txt"]
         return None
 
+    def sandbox_install_cmd(self, repo_path: str) -> list[str]:
+        """Install into ./.verdict-deps inside the container: wheels only, so no package build/install
+        scripts from the PR can run. Tests then run with the network switched off."""
+        cmd = ["python", "-m", "pip", "install", "--quiet", "--disable-pip-version-check", "--only-binary", ":all:",
+               "--target", ".verdict-deps", "pytest"]
+        if os.path.exists(os.path.join(repo_path, "requirements.txt")):
+            cmd += ["-r", "requirements.txt"]
+        return cmd
+
+    def sandbox_env(self) -> dict[str, str]:
+        return {"PYTHONPATH": ".verdict-deps:."}
+
     def test_cmd(self, selector: str | None, report_path: str) -> list[str]:
         cmd = [self.python, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-o", "junit_family=xunit2",
                f"--junitxml={report_path}", "--rootdir=."]

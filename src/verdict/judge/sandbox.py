@@ -68,7 +68,13 @@ class DockerSandbox:
 
     @staticmethod
     def available() -> bool:
-        return shutil.which("docker") is not None
+        """True only if the docker CLI exists AND the daemon answers."""
+        if shutil.which("docker") is None:
+            return False
+        try:
+            return subprocess.run(["docker", "info"], capture_output=True, timeout=15).returncode == 0
+        except (subprocess.TimeoutExpired, OSError):
+            return False
 
     def run(self, cmd: list[str], cwd: str, env: dict[str, str] | None = None,
             timeout_s: int | None = None, network: bool = False) -> RunResult:
