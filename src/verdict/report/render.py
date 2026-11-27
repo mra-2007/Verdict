@@ -51,6 +51,9 @@ def render_comment(verdict: Verdict, case: Case | None = None) -> str:
         lines.append("")
     else:
         lines += ["No finding could be proven.", ""]
+    if "verdict:needs-human-review" in verdict.labels:
+        lines += ["> ⚠️ **Human review required.** Verdict found proven risks above. It will not approve or merge; "
+                  "a maintainer must decide.", ""]
     vaccines = [f for f in verdict.findings if f.vaccine and f.vaccine.get("path")]
     if vaccines:
         lines += [f"🧪 **{len(vaccines)} verified new test(s)** are offered in a draft PR "

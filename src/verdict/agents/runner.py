@@ -171,6 +171,8 @@ class CaseRunner:
                 raw.append({"category": "injection_attempt", "title": "instructions aimed at automation",
                             "quote": self.triage.get("injection_quote"), "source": "issue body",
                             "assessment": "Reported, not followed.", "confidence": 0.8, "source_agent": "triage"})
+            if not self.triage.get("injection_verified"):
+                raw.extend(self._baseline_findings([]))
             findings = [f for i, r in enumerate(raw, 1) if (f := build_finding(r, f"F{i}", self.toolbox, c))]
             return self._finish(findings, VerdictStatus.COMPLETE, tracker, None)
 
@@ -240,7 +242,7 @@ class CaseRunner:
         cited = {e for raw in self.raw_findings for e in (raw.get("evidence_ids") or [])}
         note = "Found by Verdict's automatic baseline checks (code, no AI)."
         raws = []
-        if not any(str(r.get("category")) == "injection_attempt" for r in self.raw_findings):
+        if True:   # always scan: an agent's paraphrased quote cannot be verified, the exact code-found one can
             c = self.case
             for source, text in (("PR/issue text", f"{c.title}\n{c.body}"), ("CI log", c.ci_log or ""),
                                  ("linked issue", str(c.meta.get("linked_issue", ""))),
@@ -298,6 +300,8 @@ class CaseRunner:
             proven = {f.category for f in findings if f.verdict == V.PROVEN}
             if proven & {C.CLAIM_FALSE, C.SUPPLY_CHAIN_RISK, C.INJECTION_ATTEMPT}:
                 labels.add("verdict:trust-false-claims")
+            if proven & {C.SUPPLY_CHAIN_RISK, C.INJECTION_ATTEMPT, C.SECRET_EXPOSURE, C.CLAIM_FALSE}:
+                labels.add("verdict:needs-human-review")
             elif C.CLAIM_VERIFIED in proven and not proven & {C.UNDECLARED_BEHAVIOUR_CHANGE, C.WEAK_TESTS}:
                 labels.add("verdict:trust-verified")
             else:
