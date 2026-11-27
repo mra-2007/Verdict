@@ -20,7 +20,7 @@ from .loop import AgentDeps, AgentLoop, parse_action
 from .skeptic import run_skeptic
 from .tools import Toolbox
 from .triage import budget_for, triage_issue, triage_pr
-from .untrusted import clean, redact_obj, wrap
+from .untrusted import clean, find_injections, redact_obj, wrap
 
 SUBAGENTS_FOR = {
     CaseType.PR: {"quick": ["polygraph"], "standard": ["polygraph", "nemesis"], "deep": ["polygraph", "nemesis"]},
@@ -190,6 +190,8 @@ class CaseRunner:
 
         if not self.raw_findings and any(r.endswith("llm_unavailable") for r in self.stop_reasons):
             self.raw_findings = self._facts_only()
+        if c.type != CaseType.PR:
+            self.raw_findings.extend(self._baseline_findings([]))
 
         self.raw_findings.extend(self._baseline_findings(baseline))
         findings = self._build(self.raw_findings)
@@ -237,6 +239,15 @@ class CaseRunner:
         cited = {e for raw in self.raw_findings for e in (raw.get("evidence_ids") or [])}
         note = "Found by Verdict's automatic baseline checks (code, no AI)."
         raws = []
+        if not any(str(r.get("category")) == "injection_attempt" for r in self.raw_findings):
+            c = self.case
+            for source, text in (("PR/issue text", f"{c.title}\n{c.body}"), ("CI log", c.ci_log or ""),
+                                 ("linked issue", str(c.meta.get("linked_issue", ""))),
+                                 ("alert", c.alert.model_dump_json() if c.alert else "")):
+                for phrase in find_injections(text)[:1]:
+                    raws.append({"category": "injection_attempt", "title": f"instructions aimed at AI in the {source}",
+                                 "quote": phrase, "source": source, "assessment": note + " Reported, not followed.",
+                                 "confidence": 0.8, "source_agent": "baseline"})
         for b in baseline:
             if not b["valid"] or b["evidence_id"] in cited:
                 continue

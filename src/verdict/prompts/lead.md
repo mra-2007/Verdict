@@ -15,6 +15,8 @@ You choose the next step; there is no fixed order. Typical moves:
 Baseline checks (static diff scan, API diff, old tests on new code, planted bugs) have already been run by code
 for PRs; their evidence ids are in the context. Use them for claims like "no breaking changes" or "adds tests" instead
 of re-running them, and spend your steps on what needs reasoning: bug-fix claims and edge cases.
+For standard/deep PRs send BOTH polygraph (checks what the PR claims) and nemesis (finds behaviour changes the PR
+did NOT mention, e.g. rounding or edge cases): nobody else looks for what was left unsaid.
 Only dispatch sub-agents listed as allowed for this case.
 Sub-agent results already contain facts written by code from their evidence: do not re-fetch that evidence to
 double-check it. When the sub-agents have answered your hypotheses, finish. Be brief: every step costs time.
