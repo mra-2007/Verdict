@@ -13,7 +13,7 @@ from typing import Any, Callable
 
 from .. import prompts
 from ..interfaces import LLMClient, PolicyGate, TraceSink
-from ..models import TraceEvent, TraceType, sha256_text
+from ..models import EvidenceKind, TraceEvent, TraceType, sha256_text
 from .board import HypothesisBoard
 from .budget import BudgetTracker
 from .tools import ROLE_TOOLS, Toolbox, ToolError
@@ -227,7 +227,34 @@ class AgentLoop:
                     ". Bug-fix claim: write_test a reproduction from the issue, then compare_before_after. "
                     "Tests claim: cite the mutate evidence. Breaking-change claim: cite api_diff / run_old_tests_on_new "
                     "evidence (baseline ids are in your context). Then finish with claim_false or claim_verified.")
+        backwards = self._backwards_probes(findings)
+        if backwards:
+            return ("Your probe tests point the wrong way, so they prove nothing: " + "; ".join(backwards[:3]) +
+                    ". A probe must assert the CORRECT behaviour, never the bug (no pytest.raises for the crash the PR "
+                    "claims to fix). For a false bug-fix claim: assert what the PR promises (e.g. average([]) == 0); "
+                    "it FAILS on head. For a behaviour change: assert the OLD result with one concrete input; it PASSES "
+                    "on base and FAILS on head. One test per probe file. Write it, run compare_before_after, then finish.")
         return ""
+
+    def _backwards_probes(self, findings: list[dict[str, Any]]) -> list[str]:
+        """Problem findings whose only proof is a before/after probe that shows no problem on head."""
+        bad = []
+        for f in findings:
+            cat = f.get("category")
+            if cat not in ("claim_false", "undeclared_behaviour_change", "real_bug"):
+                continue
+            evs = [self.d.toolbox.evidence(str(e)) for e in f.get("evidence_ids") or []]
+            evs = [e for e in evs if e is not None]
+            if not evs or any(e.kind != EvidenceKind.COMPARE_BEFORE_AFTER for e in evs):
+                continue  # other evidence (api_diff, mutate, old tests ...) can prove it
+            heads = [str(e.result.get("head")) for e in evs]
+            bases = [str(e.result.get("base")) for e in evs]
+            if all(h == "pass" for h in heads):
+                bad.append(f"'{clean(str(f.get('title', '')), 80)}' (probe passes on the PR code)")
+            elif cat == "undeclared_behaviour_change" and not any(b == "pass" for b in bases):
+                bad.append(f"'{clean(str(f.get('title', '')), 80)}' (probe does not pass on base, so it is not "
+                           "the old behaviour)")
+        return bad
 
     def _final_finish(self, messages: list[dict[str, str]], out: AgentOutcome) -> None:
         """Out of steps: one last call asking the agent to report what it has PROVEN so far."""
