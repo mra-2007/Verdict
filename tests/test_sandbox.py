@@ -1,4 +1,5 @@
 import os
+import sys
 
 import pytest
 
@@ -7,12 +8,12 @@ from verdict.judge import DockerSandbox, Judge, LocalSandbox
 
 def test_local_sandbox_does_not_leak_secrets(tmp_path, monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "should-never-appear")
-    res = LocalSandbox().run(["python3", "-c", "import os; print(sorted(os.environ))"], cwd=str(tmp_path))
+    res = LocalSandbox().run([sys.executable, "-c", "import os; print(sorted(os.environ))"], cwd=str(tmp_path))
     assert "GEMINI_API_KEY" not in res.output and res.exit_code == 0
 
 
 def test_local_sandbox_timeout(tmp_path):
-    res = LocalSandbox(timeout_s=1).run(["python3", "-c", "import time; time.sleep(5)"], cwd=str(tmp_path))
+    res = LocalSandbox(timeout_s=1).run([sys.executable, "-c", "import time; time.sleep(5)"], cwd=str(tmp_path))
     assert res.timed_out
 
 
