@@ -82,3 +82,12 @@ def test_api_diff_and_old_tests(mini_repo):
     old = j.run_old_tests_on_new(s["c3"], s["c4"])
     assert any("test_total_coupon" in f for f in old.result["failing"])
     assert len(trace.of_type(TraceType.EVIDENCE)) == 2
+
+
+def test_verify_patch_accepts_p0_diffs(mini_repo):
+    repo, s = mini_repo
+    j = Judge(repo)
+    p0 = ("--- calc.py\n+++ calc.py\n@@ -4,2 +4,4 @@\n def average(xs):\n+    if not xs:\n+        return 0\n"
+          "     return sum(xs) / len(xs)")
+    ev = j.verify_patch(p0, s["c3"], "tests/test_calc.py::test_average_empty")
+    assert ev.result["applied"] and ev.result["verified"]

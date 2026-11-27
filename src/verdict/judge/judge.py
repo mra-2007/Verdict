@@ -304,14 +304,22 @@ class Judge:
             return self._record(EvidenceKind.VERIFY_PATCH, {"ref": ref, "target": target},
                                 {"applied": False, "anti_cheat": violations, "verified": False},
                                 valid=False, reason="patch weakens tests or edits protected files")
+        if not patch.endswith("\n"):
+            patch += "\n"
         with gitops.worktree(self.repo, ref) as wt:
-            check = gitops.git(wt, "apply", "--check", "-", check=False, input_text=patch)
-            try:
-                gitops.git(wt, "apply", "-", input_text=patch)
-            except gitops.GitError as exc:
+            applied, errors = False, []
+            for opts in (["-p1"], ["-p0"], ["-p1", "--recount"], ["-p0", "--recount"],
+                         ["-p1", "--recount", "--ignore-whitespace"], ["-p0", "--recount", "--ignore-whitespace"]):
+                try:
+                    gitops.git(wt, "apply", *opts, "-", input_text=patch)
+                    applied = True
+                    break
+                except gitops.GitError as exc:
+                    errors.append(str(exc)[:200])
+            if not applied:
                 return self._record(EvidenceKind.VERIFY_PATCH, {"ref": ref, "target": target},
-                                    {"applied": False, "verified": False}, str(exc) + check,
-                                    valid=False, reason="patch does not apply")
+                                    {"applied": False, "verified": False}, "\n".join(errors[:2]),
+                                    valid=False, reason="patch does not apply (use a unified diff with a/ and b/ paths)")
             tgt = self._run(wt, target) if target else None
             suite = self._run(wt, None)
         verified = (tgt is None or tgt.status == "pass") and suite.status == "pass"

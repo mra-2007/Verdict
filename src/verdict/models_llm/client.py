@@ -57,7 +57,8 @@ class LiteLLMClient:
     timeout_s: int = 90
     retries_per_model: int = 2
     backoff_s: float = 2.0
-    temperature: float = 0.2
+    temperature: float | None = 0.2
+    reasoning_effort: dict[str, str] = field(default_factory=lambda: {"cheap": "low", "strong": "low"})
     record_path: str | None = None
     cache_enabled: bool = True
     _cache: dict[str, LLMReply] = field(default_factory=dict, repr=False)
@@ -72,6 +73,8 @@ class LiteLLMClient:
     def complete(self, messages: list[dict[str, str]], tier: str = "strong", json_mode: bool = True,
                  max_tokens: int = 1500) -> LLMReply:
         import litellm  # imported lazily so mock mode needs no provider setup
+        litellm.suppress_debug_info = True
+        litellm.drop_params = True   # e.g. newer Gemini models reject `temperature`: drop unsupported params
 
         key = sha256_text(json.dumps([tier, json_mode, max_tokens, messages], sort_keys=True))
         if self.cache_enabled and key in self._cache:
@@ -84,19 +87,29 @@ class LiteLLMClient:
             while attempt <= self.retries_per_model:
                 try:
                     kwargs: dict[str, Any] = dict(model=model, messages=messages, max_tokens=max_tokens,
-                                                  temperature=self.temperature, timeout=self.timeout_s,
-                                                  num_retries=0)
+                                                  timeout=self.timeout_s, num_retries=0)
+                    if self.temperature is not None:
+                        kwargs["temperature"] = self.temperature
+                    effort = self.reasoning_effort.get(tier)
+                    if effort and effort != "off":
+                        kwargs["reasoning_effort"] = effort
                     if use_json:
                         kwargs["response_format"] = {"type": "json_object"}
                     resp = litellm.completion(**kwargs)
                     reply = self._to_reply(resp, model)
                     if not reply.text.strip():
-                        raise ValueError("empty reply")
+                        raise ValueError("empty reply (reasoning models may need a larger max_tokens)")
                     self._remember(key, reply, tier, messages)
                     return reply
                 except Exception as exc:  # classify by class name to stay provider/version independent
                     name = _err_name(exc)
-                    msg = str(exc)[:200].replace("\n", " ")
+                    msg = str(exc)[:400].replace("\n", " ")
+                    if name == "BadRequestError" and "reasoning" in msg and self.reasoning_effort.get(tier):
+                        self.reasoning_effort[tier] = "off"   # model has no reasoning control: send without it
+                        continue
+                    if name == "BadRequestError" and "temperature" in msg and kwargs.get("temperature") is not None:
+                        self.temperature = None   # provider rejects temperature even after dropping: send without it
+                        continue
                     if name == "BadRequestError" and use_json and ("response_format" in msg or "json" in msg.lower()):
                         use_json = False          # provider rejects JSON mode: same model, plain text
                         continue
@@ -194,5 +207,7 @@ def from_env(env_file: str | None = ".env", **overrides: Any):
             missing.append(f"{model} needs {' or '.join(names)}")
     if missing:
         raise ConfigError("Missing API keys in .env: " + "; ".join(sorted(missing)))
-    return LiteLLMClient(cheap=cfg["cheap"] or cfg["strong"], strong=cfg["strong"],
+    effort = {"cheap": os.environ.get("VERDICT_REASONING_CHEAP", "low"),
+              "strong": os.environ.get("VERDICT_REASONING_STRONG", "low")}
+    return LiteLLMClient(cheap=cfg["cheap"] or cfg["strong"], strong=cfg["strong"], reasoning_effort=effort,
                          record_path=os.environ.get("VERDICT_RECORD") or None, **overrides)

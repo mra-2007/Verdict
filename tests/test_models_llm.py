@@ -108,3 +108,28 @@ def test_from_env_errors_are_clear(tmp_path, monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "y")
     llm = from_env(None)
     assert llm.chain("cheap") == ["gemini/other"] and llm.chain("strong")[0] == "groq/some-model"
+
+
+def test_temperature_rejected_is_dropped(fake_litellm):
+    calls, behaviour = fake_litellm
+
+    def no_temp(kw):
+        if "temperature" in kw:
+            raise BadRequestError("gemini does not support parameters: ['temperature']")
+        return resp('{"ok": 2}')
+    behaviour["g/x"] = no_temp
+    r = LiteLLMClient(cheap=["g/x"], strong=["g/x"]).complete(MSG)
+    assert json.loads(r.text) == {"ok": 2} and "temperature" not in calls[-1]
+
+
+def test_reasoning_effort_sent_and_dropped_when_rejected(fake_litellm):
+    calls, behaviour = fake_litellm
+
+    def no_reasoning(kw):
+        if "reasoning_effort" in kw:
+            raise BadRequestError("reasoning_effort is not supported for this model")
+        return resp('{"ok": 3}')
+    behaviour["r/x"] = no_reasoning
+    llm = LiteLLMClient(cheap=["r/x"], strong=["r/x"])
+    assert json.loads(llm.complete(MSG).text) == {"ok": 3}
+    assert calls[0]["reasoning_effort"] == "low" and "reasoning_effort" not in calls[-1]

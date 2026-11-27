@@ -84,6 +84,27 @@ def build_repo() -> tuple[str, str, str]:
     return repo, good, _git(repo, "rev-parse", "HEAD")
 
 
+class LiveTrace(ListTrace):
+    """Writes the trace file and prints each step as it happens."""
+
+    def emit(self, ev) -> None:
+        super().emit(ev)
+        d = ev.data
+        if ev.type == TraceType.DISPATCH:
+            print(f"  [{ev.actor}] sends sub-agent -> {d.get('subagent')}", flush=True)
+        elif ev.type == TraceType.TOOL_CALL:
+            print(f"  [{ev.actor}] {d.get('tool')} ({ev.hypothesis_id}): {(ev.reasoning or '')[:90]}", flush=True)
+        elif ev.type == TraceType.LLM_CALL:
+            print(f"  [{ev.actor}] thinking... ({d.get('model')}, {d.get('tokens_in')}+{d.get('tokens_out')} tokens)",
+                  flush=True)
+        elif ev.type == TraceType.EVIDENCE:
+            print(f"  [judge] evidence {d.get('evidence_id')}: {d.get('kind')} valid={d.get('valid')}", flush=True)
+        elif ev.type == TraceType.OBJECTION:
+            print(f"  [skeptic] objection {d.get('doubt')} -> {d.get('outcome')}", flush=True)
+        elif ev.type == TraceType.ERROR:
+            print(f"  [{ev.actor}] ERROR {json.dumps(d)[:150]}", flush=True)
+
+
 def main() -> int:
     try:
         llm = from_env(".env")
@@ -93,19 +114,12 @@ def main() -> int:
     repo, good, head = build_repo()
     case_id = f"livecheck-{time.strftime('%H%M%S')}"
     os.makedirs("traces", exist_ok=True)
-    trace = ListTrace(os.path.join("traces", f"{case_id}.jsonl"))
+    trace = LiveTrace(os.path.join("traces", f"{case_id}.jsonl"))
     case = Case(case_id=case_id, type="build_failure", repo=repo, head_ref=head, ci_log=LOG,
                 meta={"last_green": good})
     print(f"Investigating a failed CI run in a throwaway repo ({repo}) ...\n")
     start = time.monotonic()
     verdict = run_case(case, llm, judge=Judge(repo), policy=BasicPolicy(), trace=trace, traces_dir="traces")
-    for ev in trace.events:
-        if ev.type == TraceType.DISPATCH:
-            print(f"  [{ev.actor}] dispatch -> {ev.data.get('subagent')}")
-        elif ev.type == TraceType.TOOL_CALL:
-            print(f"  [{ev.actor}] {ev.data.get('tool')} ({ev.hypothesis_id}): {(ev.reasoning or '')[:90]}")
-        elif ev.type == TraceType.ERROR:
-            print(f"  [{ev.actor}] ERROR {json.dumps(ev.data)[:150]}")
     print(f"\nStatus: {verdict.status.value}   time: {time.monotonic() - start:.0f}s   "
           f"AI calls: {verdict.cost.calls}   tokens: {verdict.cost.tokens_in}+{verdict.cost.tokens_out}   "
           f"models: {', '.join(verdict.cost.models)}")

@@ -11,3 +11,5 @@ You choose the next step; there is no fixed order. Typical moves:
 - finish when hypotheses are settled or the budget is low. Sub-agent findings are collected automatically;
   in your finish, add only findings you proved yourself (for example weak_tests from mutate).
 Only dispatch sub-agents listed as allowed for this case.
+Sub-agent results already contain facts written by code from their evidence: do not re-fetch that evidence to
+double-check it. When the sub-agents have answered your hypotheses, finish. Be brief: every step costs time.
