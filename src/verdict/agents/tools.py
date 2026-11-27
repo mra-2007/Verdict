@@ -66,6 +66,17 @@ class ToolError(Exception):
     pass
 
 
+_PROBE_RE = re.compile(r"^\s*(?:probe)?\s*[:_ \-]?\s*(P\d+)\s*$", re.I)
+
+
+def normalize_probe(test: str, probes: dict[str, str]) -> str:
+    """Accept 'probe P1', 'P1', 'probe_P1', 'probe:p1' (models copy the human-readable form) -> 'probe:P1'."""
+    m = _PROBE_RE.match(test)
+    if m and m.group(1).upper() in probes:
+        return f"probe:{m.group(1).upper()}"
+    return test
+
+
 class Toolbox:
     def __init__(self, case: Case, judge=None, trace: TraceSink | None = None, clerk=None):
         self.case = case
@@ -88,7 +99,10 @@ class Toolbox:
     def call(self, tool: str, args: dict[str, Any]) -> Any:
         if tool not in self._impl:
             raise ToolError(f"unknown tool {tool}")
-        return self._impl[tool](args or {})
+        args = dict(args or {})
+        if isinstance(args.get("test"), str):
+            args["test"] = normalize_probe(args["test"], self.judge.probes if self.judge else {})
+        return self._impl[tool](args)
 
     def evidence(self, evidence_id: str) -> Evidence | None:
         if evidence_id in self._ledger:

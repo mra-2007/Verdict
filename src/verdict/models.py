@@ -121,6 +121,7 @@ class TraceType(str, Enum):
     POLICY_DECISION = "policy_decision"
     OUTPUT = "output"
     KILL_SWITCH = "kill_switch"
+    MEMORY_WRITE = "memory_write"
     BUDGET = "budget"
     ERROR = "error"
     CASE_END = "case_end"

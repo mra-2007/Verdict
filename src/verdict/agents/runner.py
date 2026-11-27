@@ -141,6 +141,28 @@ class CaseRunner:
         return raws
 
     # ------------------------------------------------------------------ main
+    def _remember(self, c: Case, findings, ev_path) -> None:
+        """Clerk memory is written by code, and only from PROVEN build/incident findings (never AI opinions)."""
+        if c.type.value not in ("build_failure", "incident"):
+            return
+        try:
+            from ..clerk import record_precedent
+        except Exception:
+            return
+        for f in findings:
+            if f.verdict != V.PROVEN or f.category.value not in ("flaky_test", "real_bug", "culprit_commit",
+                                                               "incident_cause", "environment_dependent_failure",
+                                                               "dependency_break"):
+                continue
+            try:
+                record_precedent(c.repo, _signature(c, f), f.category.value, f.fact or f.title, 1, 0,
+                                 f"{c.case_id}:{','.join(f.evidence_ids)}")
+                self.trace.emit(TraceEvent(case_id=c.case_id, actor="runner", type=TraceType.MEMORY_WRITE,
+                                           data={"category": f.category.value, "evidence_ids": f.evidence_ids}))
+            except Exception as exc:
+                self.trace.emit(TraceEvent(case_id=c.case_id, actor="runner", type=TraceType.ERROR,
+                                           data={"memory_write": str(exc)[:200]}))
+
     def run(self) -> Verdict:
         c = self.case
         self.triage: dict[str, Any] = {}
@@ -375,6 +397,7 @@ class CaseRunner:
                 "title": f"[verdict] {len(files)} verified test(s) for gaps found in {c.case_id}",
                 "files": files,
                 "evidence_ids": [f.vaccine["evidence_id"] for f in vaccines]}))
+        self._remember(c, findings, ev_path)
         hyps = [h for b in self.boards.values() for h in b.snapshot()]
         verdict = Verdict(case_id=c.case_id, status=status, summary=summary, findings=findings, labels=labels,
                           actions=actions, cost=tracker.cost, evidence_file=ev_path,
@@ -385,6 +408,10 @@ class CaseRunner:
                                          "cost": tracker.cost.model_dump(), "stop_reasons": self.stop_reasons,
                                          "evidence_sha256": verdict.evidence_sha256}))
         return verdict
+
+
+def _signature(case: Case, f) -> str:
+    return " ".join(str(x) for x in (case.meta.get("repo_name") or "", f.category.value, f.title, f.fact or "")[:4])[:400]
 
 
 def run_case(case: Case, llm: LLMClient, judge=None, policy: PolicyGate | None = None,

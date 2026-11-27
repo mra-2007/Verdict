@@ -17,3 +17,12 @@ def test_backwards_probe_gets_pushback():
     msg = loop._review_finish({"findings": [{"category": "claim_false", "title": "fixes #12",
                                              "evidence_ids": ["E9"]}]}, out)
     assert "wrong way" in msg
+
+
+def test_probe_names_are_normalized():
+    from verdict.agents.tools import normalize_probe
+    probes = {"P1": "x", "P2": "y"}
+    for t in ("probe P1", "P1", "probe_P1", "probe:p1", " probe:P1 "):
+        assert normalize_probe(t, probes) == "probe:P1"
+    assert normalize_probe("probe P9", probes) == "probe P9"
+    assert normalize_probe("tests/test_calc.py::test_x", probes) == "tests/test_calc.py::test_x"

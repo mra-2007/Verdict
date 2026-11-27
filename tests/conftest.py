@@ -79,3 +79,9 @@ def mini_repo(tmp_path):
     shas["f1"] = _commit(repo, {"calc.py": CALC_V1.replace("value >= 50", "value >= 40")}, "feat: lower coupon threshold")
     _git(repo, "checkout", "-q", "main")
     return repo, shas
+
+
+@pytest.fixture(autouse=True)
+def _isolated_memory(tmp_path, monkeypatch):
+    """Clerk memory goes to a temp DB in tests."""
+    monkeypatch.setenv("VERDICT_MEMORY_DB", str(tmp_path / "memory.sqlite3"))
