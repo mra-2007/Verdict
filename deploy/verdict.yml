@@ -1,0 +1,66 @@
+# Verdict GitHub Action — copy to .github/workflows/verdict.yml in the repository to protect.
+# Secrets: add at least one model key (e.g. GROQ_API_KEY / GEMINI_API_KEY) and VERDICT_MODEL_* variables.
+# Safety: Verdict's own code is installed from its trusted repo (never from the PR). PR code only runs inside
+# a Docker container with no secrets and no network during tests. Verdict can only comment, label, open
+# incident issues and draft PRs on agent/* branches; it never approves, merges or deploys.
+name: verdict
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_run:
+    workflows: ["CI"]            # name of the workflow that runs your tests
+    types: [completed]
+  issues:
+    types: [opened, labeled]
+  repository_dispatch:
+    types: [verdict-alert]       # monitoring alerts (see docs)
+
+permissions:
+  contents: write                # only agent/* branches for draft PRs (enforced by Verdict's policy gate)
+  pull-requests: write
+  issues: write
+  actions: read                  # read failed CI logs
+
+concurrency:
+  group: verdict-${{ github.event.pull_request.number || github.event.issue.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  verdict:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out the base repository (full history for bisect)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Fetch the pull request head as data (not executed here)
+        if: github.event_name == 'pull_request_target'
+        run: git fetch --no-tags origin "+refs/pull/${{ github.event.pull_request.number }}/head:refs/verdict/pr-head"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Verdict from its trusted repository
+        run: pip install "verdict @ git+https://github.com/mra-2007/softcheck@main"
+      - name: Investigate and publish
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          VERDICT_MODEL_STRONG: ${{ vars.VERDICT_MODEL_STRONG }}
+          VERDICT_MODEL_CHEAP: ${{ vars.VERDICT_MODEL_CHEAP }}
+          VERDICT_MODEL_FALLBACK: ${{ vars.VERDICT_MODEL_FALLBACK }}
+          VERDICT_SANDBOX: docker
+        run: verdict event --repo-path . --live
+      - name: Keep the audit trail
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verdict-trace-${{ github.run_id }}
+          path: |
+            traces/
+            outbox/

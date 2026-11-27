@@ -68,6 +68,59 @@ def cmd_run(a) -> int:
     return 0
 
 
+def cmd_event(a) -> int:
+    """GitHub Actions entry point: event -> case -> investigation -> publish (live with --live)."""
+    from .agents.runner import run_case
+    from .judge import DockerSandbox, Judge, LocalSandbox
+    from .judge import gitops
+    from .models_llm import from_env
+    from .policy import VerdictPolicy
+    from .report import FileOutbox, apply_actions
+    from .trace import TraceWriter
+    from .triggers import IgnoredEvent, case_from_event, load_event
+
+    event_name = a.event_name or os.environ.get("GITHUB_EVENT_NAME", "")
+    payload = load_event(a.event_path or os.environ.get("GITHUB_EVENT_PATH", ""))
+    client = reader = None
+    if a.live or os.environ.get("GITHUB_TOKEN"):
+        from .github.client import GitHubClient
+        from .github.reader import GitHubReader
+        client = GitHubClient(payload["repository"]["full_name"])
+        reader = GitHubReader(client)
+    try:
+        case = case_from_event(event_name, payload, client=client, reader=reader,
+                               ci_log_fetcher=(lambda rid: reader.get_ci_log(int(rid))["log"]) if reader else None)
+    except IgnoredEvent as exc:
+        print(f"Nothing to do: {exc}")
+        return 0
+    print(f"Case {case.case_id} ({case.type.value}) from {event_name}")
+
+    judge = None
+    if os.path.isdir(os.path.join(a.repo_path, ".git")) and case.head_ref:
+        try:
+            gitops.resolve(a.repo_path, case.head_ref)
+            mode = os.environ.get("VERDICT_SANDBOX", "docker").lower()
+            if mode == "docker" and not DockerSandbox.available():
+                raise SystemExit("VERDICT_SANDBOX=docker but Docker is not available.")
+            judge = Judge(a.repo_path, sandbox=DockerSandbox() if mode == "docker" else LocalSandbox())
+        except gitops.GitError:
+            print(f"Commit {case.head_ref} is not in {a.repo_path}; running text-only.")
+    policy = VerdictPolicy(case, sandbox_enabled=judge is not None,
+                           repo_stop_check=client.stop_active if client else None)
+    trace = TraceWriter(os.path.join("traces", f"{case.case_id}.jsonl"))
+    verdict = run_case(case, from_env(".env"), judge=judge, policy=policy, trace=trace)
+    if a.live:
+        from .github.publisher import GitHubPublisher
+        publisher = GitHubPublisher(client, policy, live=True)
+    else:
+        publisher = FileOutbox(a.outbox)
+    results = apply_actions(verdict, case, policy, publisher, trace)
+    print(json.dumps({"case": case.case_id, "status": verdict.status.value, "labels": verdict.labels,
+                      "findings": [f"{f.verdict.value}: {f.category.value} - {f.title}" for f in verdict.findings],
+                      "published": results}, indent=1))
+    return 0
+
+
 def cmd_replay(a) -> int:
     from .replay import replay
     print(f"Replaying every experiment for {a.case} with no AI ...\n")
@@ -140,6 +193,13 @@ def main(argv: list[str] | None = None) -> int:
     rp.add_argument("--repo")
     rp.add_argument("--traces", default="traces")
     rp.set_defaults(fn=cmd_replay)
+    ev = sub.add_parser("event", help="handle a GitHub event (used by the GitHub Action)")
+    ev.add_argument("--event-name", help="default: $GITHUB_EVENT_NAME")
+    ev.add_argument("--event-path", help="default: $GITHUB_EVENT_PATH")
+    ev.add_argument("--repo-path", default=".", help="checkout with full history")
+    ev.add_argument("--live", action="store_true", help="publish to GitHub (otherwise write to the outbox)")
+    ev.add_argument("--outbox", default="outbox")
+    ev.set_defaults(fn=cmd_event)
     sub.add_parser("doctor", help="check your setup").set_defaults(fn=cmd_doctor)
     sub.add_parser("stop", help="kill switch on").set_defaults(fn=cmd_stop)
     sub.add_parser("resume", help="kill switch off").set_defaults(fn=cmd_resume)
