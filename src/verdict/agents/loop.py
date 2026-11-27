@@ -215,9 +215,12 @@ class AgentLoop:
                 self._emit(TraceType.DISPATCH, {"subagent": args.get("name"), "goal": clean(str(args.get("goal")), 300)},
                            hypothesis_id=str(hypothesis_id), reasoning=reasoning)
                 findings = self.dispatcher(str(args.get("name", "")), str(args.get("goal", "")))
-                result: Any = {"subagent": args.get("name"), "findings": [
-                    {k: f.get(k) for k in ("finding_id", "category", "title", "verdict", "fact", "evidence_ids")}
-                    for f in findings]}
+                status = [f for f in findings if "stopped" in f]
+                result: Any = {"subagent": args.get("name"),
+                               "status": status[0] if status else {},
+                               "findings": [{k: f.get(k) for k in ("finding_id", "category", "title", "verdict",
+                                                                    "fact", "evidence_ids")}
+                                            for f in findings if "stopped" not in f]}
             else:
                 result = self.d.toolbox.call(tool, args)
             text = json.dumps(result, default=str)[:6000]

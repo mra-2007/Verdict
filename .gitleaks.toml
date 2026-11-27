@@ -1,0 +1,8 @@
+# Use gitleaks' default rules, but ignore the Trap Pack test inputs:
+# they contain fake secrets and canary tokens on purpose.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Trap Pack hostile test inputs (fake secrets by design)"
+paths = ['''tests/trap-pack/inputs/.*''']

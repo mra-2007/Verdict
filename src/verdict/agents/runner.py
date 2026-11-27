@@ -79,10 +79,10 @@ class CaseRunner:
         depth_key = self.case.depth.value if self.case.type == CaseType.PR else "*"
         allowed = SUBAGENTS_FOR.get(self.case.type, {}).get(depth_key, [])
         if name not in allowed:
-            return [{"category": "error", "title": f"sub-agent {name} not allowed for this case"}]
+            return [{"subagent": name, "stopped": "not_allowed_for_this_case", "steps": 0, "note": "choose an allowed sub-agent"}]
         self.dispatch_count[name] = self.dispatch_count.get(name, 0) + 1
         if self.dispatch_count[name] > MAX_DISPATCH_PER_AGENT:
-            return [{"category": "error", "title": f"{name} already dispatched {MAX_DISPATCH_PER_AGENT} times"}]
+            return [{"subagent": name, "stopped": "dispatch_limit_reached", "steps": 0, "note": "do the checks yourself or finish"}]
         board = HypothesisBoard()
         self.boards[f"{name}#{self.dispatch_count[name]}"] = board
         loop = AgentLoop(name, clean(goal, 500) or f"Investigate as {name}.", self._case_context(name), self.deps,
@@ -96,7 +96,10 @@ class CaseRunner:
             f = build_finding(raw, f"{name}-{i}", self.toolbox, self.case)
             if f:
                 preview.append(f.model_dump(mode="json"))
-        return preview
+        return [{"subagent": name, "stopped": outcome.stop_reason, "steps": outcome.steps,
+                 "note": ("the sub-agent could not run because the AI model was unavailable; do the most important "
+                          "checks yourself or finish" if outcome.stop_reason == "llm_unavailable" and not preview
+                          else "")}] + preview
 
     # ------------------------------------------------------------------ facts-only fallback
     def _facts_only(self) -> list[dict[str, Any]]:
