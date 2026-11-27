@@ -5,6 +5,7 @@ finding counts as PROVEN is decided here, by rules over the cited Evidence.
 """
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from ..models import Case, Evidence, EvidenceKind, Finding, FindingCategory as C, FindingVerdict as V
@@ -97,12 +98,28 @@ def _texts(case: Case) -> list[str]:
     return [case.title, case.body, case.ci_log or "", case.meta.get("diff", ""), alert, linked]
 
 
+_ERR_NAME = re.compile(r"\b([A-Z][A-Za-z]*(?:Error|Exception|Panic))\b")
+
+
+def described_errors(case: Case) -> list[str]:
+    """Error names mentioned in the issue / PR / alert text (found by code, not by the AI)."""
+    names: list[str] = []
+    for text in _texts(case):
+        for n in _ERR_NAME.findall(text or ""):
+            if n not in names:
+                names.append(n)
+    return names
+
+
 def decide(cat: C, evs: list[Evidence], raw: dict[str, Any], case: Case) -> tuple[V, str]:
     """Return (verdict, fact) for a finding, using only Evidence and verified quotes."""
     valid = [e for e in evs if e.valid]
     by = lambda kind: [e for e in valid if e.kind == kind]
     facts = " ".join(describe(e) for e in evs)
     expected = str(raw.get("expected_error") or "")
+    if not expected:
+        msgs = " ".join(str(e.result.get("messages", "")) for e in by(EvidenceKind.COMPARE_BEFORE_AFTER))
+        expected = next((n for n in described_errors(case) if n in msgs), "")
 
     if cat == C.ISSUE_TRIAGE:
         return V.INFO, "Triage only: this is an AI classification; no code was run."

@@ -130,9 +130,13 @@ class Toolbox:
 
     @staticmethod
     def ev_view(ev: Evidence) -> dict[str, Any]:
+        result = ev.result
+        if ev.kind == EvidenceKind.MUTATE:   # keep observations small (free-tier token budgets)
+            result = {k: v for k, v in result.items() if k != "mutants"}
         return {"evidence_id": ev.evidence_id, "kind": ev.kind.value, "valid": ev.valid,
-                "invalid_reason": ev.invalid_reason, "result": ev.result,
-                "output_excerpt": ev.output_excerpt[-600:]}
+                "invalid_reason": ev.invalid_reason, "result": result,
+                "output_excerpt": ev.output_excerpt[-400:] if not ev.valid or ev.kind.value in
+                ("run_tests", "compare_before_after", "rerun") else ""}
 
     # ------------------------------------------------------------------ case text
     def t_get_pr(self, a):

@@ -171,10 +171,15 @@ class CaseRunner:
             findings = [f for i, r in enumerate(raw, 1) if (f := build_finding(r, f"F{i}", self.toolbox, c))]
             return self._finish(findings, VerdictStatus.COMPLETE, tracker, None)
 
+        baseline = self._baseline_checks()
         lead_board = HypothesisBoard()
         self.boards["lead"] = lead_board
-        lead = AgentLoop("lead", self._lead_goal(), self._case_context("lead"), self.deps, lead_board,
-                         max_steps=10, dispatcher=self._dispatch)
+        context = self._case_context("lead")
+        if baseline:
+            context += "\n\nBASELINE CHECKS ALREADY RUN BY CODE (cite these evidence ids; do not repeat them):\n" + \
+                "\n".join(f"- {b['evidence_id']} {b['kind']}: {b['summary']}" for b in baseline)
+        lead = AgentLoop("lead", self._lead_goal(), context, self.deps, lead_board,
+                         max_steps=14, dispatcher=self._dispatch)
         outcome = lead.run()
         self.stop_reasons.append(f"lead:{outcome.stop_reason}")
         self.raw_findings.extend(outcome.findings)
@@ -186,6 +191,7 @@ class CaseRunner:
         if not self.raw_findings and any(r.endswith("llm_unavailable") for r in self.stop_reasons):
             self.raw_findings = self._facts_only()
 
+        self.raw_findings.extend(self._baseline_findings(baseline))
         findings = self._build(self.raw_findings)
 
         counter = [0]
@@ -203,6 +209,51 @@ class CaseRunner:
         status = VerdictStatus.INCONCLUSIVE if budget_hit and not any(f.verdict == V.PROVEN for f in findings) \
             else VerdictStatus.COMPLETE
         return self._finish(findings, status, tracker, None)
+
+    def _baseline_checks(self) -> list[dict[str, Any]]:
+        """Cheap deterministic checks that always run for PRs (no AI). Facts survive even if models fail."""
+        if self.case.type != CaseType.PR:
+            return []
+        from .facts import describe
+        out = []
+        plan = [("static_diff_check", {})]
+        if self.judge is not None and self.case.base_ref and self.case.head_ref:
+            plan += [("api_diff", {}), ("run_old_tests_on_new", {}), ("mutate", {"max_mutants": 8})]
+        for tool, args in plan:
+            if self.policy.kill_switch_active(self.case.case_id):
+                break
+            try:
+                view = self.toolbox.call(tool, args)
+                ev = self.toolbox.evidence(view["evidence_id"])
+                out.append({"evidence_id": view["evidence_id"], "kind": tool, "valid": view["valid"],
+                            "result": view["result"], "summary": describe(ev) if ev else ""})
+            except Exception as exc:
+                self.trace.emit(TraceEvent(case_id=self.case.case_id, actor="baseline", type=TraceType.ERROR,
+                                           data={"tool": tool, "error": clean(str(exc), 200)}))
+        return out
+
+    def _baseline_findings(self, baseline: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Problems proven by baseline checks are reported even if no agent mentioned them."""
+        cited = {e for raw in self.raw_findings for e in (raw.get("evidence_ids") or [])}
+        note = "Found by Verdict's automatic baseline checks (code, no AI)."
+        raws = []
+        for b in baseline:
+            if not b["valid"] or b["evidence_id"] in cited:
+                continue
+            r = b["result"]
+            if b["kind"] == "static_diff_check" and any(f.get("type") in ("install_script", "outbound_host", "secret")
+                                                         for f in r.get("flags", [])):
+                raws.append({"category": "supply_chain_risk", "title": "risky change in the diff"})
+            elif b["kind"] == "api_diff" and r.get("breaking"):
+                raws.append({"category": "undeclared_behaviour_change", "title": "public API changed"})
+            elif b["kind"] == "run_old_tests_on_new" and r.get("failing"):
+                raws.append({"category": "undeclared_behaviour_change", "title": "existing tests fail on the new code"})
+            elif b["kind"] == "mutate" and r.get("survived"):
+                raws.append({"category": "weak_tests", "title": "planted bugs not caught by the tests"})
+            else:
+                continue
+            raws[-1].update(evidence_ids=[b["evidence_id"]], assessment=note, confidence=0.7, source_agent="baseline")
+        return raws
 
     def _lead_goal(self) -> str:
         return {

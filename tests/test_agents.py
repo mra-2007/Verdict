@@ -217,7 +217,7 @@ def test_works_without_ai(mini_repo, tmp_path):
     case = Case(case_id="pr-9", type="pr", base_ref=s["c1"], head_ref=s["f1"], title="Lower threshold", body="Small tweak.")
     v = run_case(case, DownLLM(), judge=Judge(repo), traces_dir=str(tmp_path))
     cats = {f.category: f for f in v.findings}
-    assert cats[C.WEAK_TESTS].verdict == V.PROVEN and "AI assessment unavailable" in cats[C.WEAK_TESTS].assessment
+    assert cats[C.WEAK_TESTS].verdict == V.PROVEN and "code" in cats[C.WEAK_TESTS].assessment
 
 
 def _deps(case, judge, llm, trace):
