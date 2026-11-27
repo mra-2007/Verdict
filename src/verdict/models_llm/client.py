@@ -72,6 +72,7 @@ class LiteLLMClient:
     def complete(self, messages: list[dict[str, str]], tier: str = "strong", json_mode: bool = True,
                  max_tokens: int = 1500) -> LLMReply:
         import litellm  # imported lazily so mock mode needs no provider setup
+        litellm.suppress_debug_info = True
 
         key = sha256_text(json.dumps([tier, json_mode, max_tokens, messages], sort_keys=True))
         if self.cache_enabled and key in self._cache:
@@ -91,12 +92,12 @@ class LiteLLMClient:
                     resp = litellm.completion(**kwargs)
                     reply = self._to_reply(resp, model)
                     if not reply.text.strip():
-                        raise ValueError("empty reply")
+                        raise ValueError("empty reply (reasoning models may need a larger max_tokens)")
                     self._remember(key, reply, tier, messages)
                     return reply
                 except Exception as exc:  # classify by class name to stay provider/version independent
                     name = _err_name(exc)
-                    msg = str(exc)[:200].replace("\n", " ")
+                    msg = str(exc)[:400].replace("\n", " ")
                     if name == "BadRequestError" and use_json and ("response_format" in msg or "json" in msg.lower()):
                         use_json = False          # provider rejects JSON mode: same model, plain text
                         continue
