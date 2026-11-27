@@ -64,3 +64,14 @@ def test_incident_end_to_end(mini_repo, tmp_path):
     assert v.actions[0].kind == "open_issue"
     tools = [e.data["tool"] for e in trace.of_type(TraceType.TOOL_CALL)]
     assert tools == ["write_test", "run_tests", "list_recent_commits", "bisect", "verify_revert"]
+
+
+def test_incident_demo_scenario_runs_offline(tmp_path, monkeypatch):
+    """`verdict demo incident` wiring, with a scripted model (no keys)."""
+    from verdict.agents.livecheck import run_scenario
+    monkeypatch.chdir(tmp_path)
+
+    # the scripted model cannot know the throwaway repo's SHAs, so only check the run completes safely
+    assert run_scenario("incident", ScriptedLLM(fn=lambda m, t: {"finish": {"summary": "s", "findings": []}}),
+                        case_id="inc-demo") == 0
+    assert (tmp_path / "traces" / "inc-demo.evidence.json").exists()

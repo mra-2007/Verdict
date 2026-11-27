@@ -16,7 +16,7 @@ import time
 from ..policy import VerdictPolicy
 from ..trace import TraceWriter
 from ..judge import Judge
-from ..models import Case, TraceType
+from ..models import Alert, Case, TraceType
 from ..models_llm import ConfigError, from_env
 from .runner import run_case
 
@@ -183,8 +183,8 @@ class LiveTrace(TraceWriter):
 
 def main() -> int:
     scenario = sys.argv[1] if len(sys.argv) > 1 else "build"
-    if scenario not in ("build", "pr"):
-        print("usage: python -m verdict.agents.livecheck [build|pr]")
+    if scenario not in ("build", "pr", "incident"):
+        print("usage: python -m verdict.agents.livecheck [build|pr|incident]")
         return 2
     try:
         llm = from_env(".env")
@@ -205,6 +205,14 @@ def run_scenario(scenario: str, llm, case_id: str | None = None, outbox: str = "
                     title=PR_TITLE, body=PR_BODY,
                     meta={"linked_issue": ISSUE_12, "author": "ai-coding-agent[bot]"})
         print(f"Reviewing an AI-written pull request in a throwaway repo ({repo}) ...\n")
+    elif scenario == "incident":
+        repo, good, head = build_repo()
+        case = Case(case_id=case_id, type="incident", repo=repo, head_ref=head, meta={"last_green": good},
+                    title="Alert: checkout ZeroDivisionError",
+                    alert=Alert(service="checkout", severity="high", error_type="ZeroDivisionError",
+                                message="division by zero", first_seen="2026-11-27T12:05:00Z", count_5m=143,
+                                stack=["calc.py:2 in average", "api.py:22 in checkout_summary"]))
+        print(f"First response to a production alert, on a throwaway repo ({repo}) ...\n")
     else:
         repo, good, head = build_repo()
         case = Case(case_id=case_id, type="build_failure", repo=repo, head_ref=head, ci_log=LOG,
@@ -233,8 +241,9 @@ def run_scenario(scenario: str, llm, case_id: str | None = None, outbox: str = "
         if drafts:
             print(f"Draft PR with verified tests: {list(drafts[0].payload.get('files', {}))}")
     else:
+        what = "caused the alert; reverting it fixes the crash" if scenario == "incident" else "broke test_average_empty"
         print(f"\nExpected answer: commit {_git(repo, 'log', '--format=%h', '-1', '--grep=simplify average')} "
-              f"('perf: simplify average') broke test_average_empty.")
+              f"('perf: simplify average') {what}.")
     print(f"Trace: traces/{case_id}.jsonl   Evidence: {verdict.evidence_file}")
     print("Outbox (what would be posted on GitHub): " + ", ".join(
         f"{p['kind']}{'' if p['allowed'] else ' [BLOCKED: ' + p['rule'] + ']'}" for p in published)

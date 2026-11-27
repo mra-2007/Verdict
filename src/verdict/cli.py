@@ -179,7 +179,7 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="verdict", description="Verdict: an AI engineer that only states facts it has proven.")
     sub = p.add_subparsers(dest="cmd", required=True)
     d = sub.add_parser("demo", help="run a demo scenario on a throwaway repo")
-    d.add_argument("scenario", nargs="?", default="pr", choices=["pr", "build"])
+    d.add_argument("scenario", nargs="?", default="pr", choices=["pr", "build", "incident"])
     d.add_argument("--mock", action="store_true", help="replay recorded AI replies (no keys needed)")
     d.add_argument("--record", action="store_true", help="record AI replies for mock mode")
     d.set_defaults(fn=cmd_demo)
