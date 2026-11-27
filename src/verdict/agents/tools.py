@@ -15,8 +15,9 @@ from ..judge import gitops
 from .untrusted import clean
 
 ROLE_TOOLS: dict[str, list[str]] = {
-    "lead": ["update_hypotheses", "dispatch_subagent", "rerun", "mutate", "write_test", "check_vaccine", "get_diff",
-             "read_file", "recall_precedent", "get_evidence", "finish"],
+    "lead": ["update_hypotheses", "dispatch_subagent", "write_test", "compare_before_after", "rerun", "mutate",
+             "check_vaccine", "api_diff", "run_old_tests_on_new", "static_diff_check", "get_diff", "read_file",
+             "recall_precedent", "get_evidence", "finish"],
     "polygraph": ["update_hypotheses", "get_pr", "get_issue", "get_diff", "read_file", "search_code",
                   "static_diff_check", "write_test", "compare_before_after", "run_old_tests_on_new", "api_diff",
                   "mutate", "check_vaccine", "get_evidence", "finish"],

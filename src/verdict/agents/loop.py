@@ -133,6 +133,8 @@ class AgentLoop:
                 break
             if self.step_no >= self.max_steps:
                 out.stop_reason = "max_steps"
+                if self.role != "skeptic" and not self.d.budget.exceeded():
+                    self._final_finish(messages, out)
                 break
             self.step_no += 1
 
@@ -178,6 +180,10 @@ class AgentLoop:
                 break
 
             tool = action.get("tool")
+            if tool == "update_hypotheses" and "update_hypotheses" in self.allowed:
+                # tolerate the common mistake of calling the board update as a tool
+                observation_parts.append("hypotheses: " + self._apply_updates(action.get("args") or {}))
+                tool = None
             if tool:
                 observation_parts.append(self._run_tool(str(tool), action.get("args") or {},
                                                         action.get("hypothesis_id"), reasoning, out))
@@ -191,6 +197,27 @@ class AgentLoop:
                              + wrap(obs, f"tool:{tool or 'none'}", limit=6000) + "\n\n" + self._board_text()})
         out.steps = self.step_no
         return out
+
+    def _final_finish(self, messages: list[dict[str, str]], out: AgentOutcome) -> None:
+        """Out of steps: one last call asking the agent to report what it has PROVEN so far."""
+        msgs = messages[:2] + messages[2:][-2 * HISTORY_TURNS:] + [{"role": "user", "content":
+               "You are out of steps. Reply now with a finish object only: report the findings your evidence "
+               "already proves (cite evidence ids). No more tool calls.\n" + self._board_text()}]
+        try:
+            reply = self.d.llm.complete(msgs, tier=self.tier, json_mode=True)
+        except Exception as exc:
+            self._emit(TraceType.ERROR, {"llm_error": str(exc)[:300], "during": "final_finish"})
+            return
+        self.d.budget.add(reply)
+        self._emit(TraceType.LLM_CALL, {"model": reply.model, "tier": self.tier, "tokens_in": reply.tokens_in,
+                                        "tokens_out": reply.tokens_out, "final_finish": True,
+                                        "response": clean(reply.text, 2000)})
+        action = parse_action(reply.text) or {}
+        fin = action.get("finish")
+        if isinstance(fin, dict):
+            out.findings = [dict(f, source_agent=self.role) for f in fin.get("findings") or [] if isinstance(f, dict)]
+            out.summary = clean(str(fin.get("summary", "")), 800)
+            out.stop_reason = "max_steps_finished"
 
     def _run_tool(self, tool: str, args: dict[str, Any], hypothesis_id: Any, reasoning: str,
                   out: AgentOutcome) -> str:

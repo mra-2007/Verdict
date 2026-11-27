@@ -1,4 +1,5 @@
-RESPONSE FORMAT - reply with ONE JSON object and nothing else.
+RESPONSE FORMAT - reply with ONE JSON object as plain text and nothing else. Never use native function calling:
+"tools" here are names you write inside the JSON object.
 To use a tool:
 {"reasoning": "<one or two sentences: why this step>", "hypothesis_id": "H1", "tool": "<tool name>", "args": {...}}
 To add or re-score hypotheses (can be combined with a tool call by adding the key):

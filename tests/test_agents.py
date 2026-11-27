@@ -295,3 +295,17 @@ def test_weak_tests_produce_verified_vaccine_pr(mini_repo, tmp_path):
     assert weak.verdict == V.PROVEN and weak.vaccine and "verified vaccine" in weak.fact
     pr = next(a for a in v.actions if a.kind == "open_draft_pr")
     assert pr.payload["branch"] == "agent/verdict-pr-v" and list(pr.payload["files"].values()) == [vaccine]
+
+
+def test_out_of_steps_forces_a_final_finish(mini_repo):
+    repo, s = mini_repo
+    case = Case(case_id="f", type="build_failure", base_ref=s["c1"], head_ref=s["c3"], meta={"last_green": s["c1"]})
+    replies = [{"reasoning": "h", "update_hypotheses": {"add": [{"text": "regression"}]}, "hypothesis_id": "H1",
+                "tool": "rerun", "args": {"test": T, "n": 2}},
+               {"reasoning": "board as tool", "tool": "update_hypotheses", "args": {"add": [{"text": "second"}]}},
+               {"reasoning": "final", "finish": {"summary": "s", "findings": [
+                   {"category": "flaky_test", "title": T, "evidence_ids": ["E1"]}]}}]
+    board = HypothesisBoard()
+    out = AgentLoop("build_doctor", "g", "ctx", _deps(case, Judge(repo), ScriptedLLM(replies), ListTrace()),
+                    board, max_steps=2).run()
+    assert "H2" in board.items and out.stop_reason == "max_steps_finished" and out.findings[0]["category"] == "flaky_test"

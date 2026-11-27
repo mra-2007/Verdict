@@ -117,7 +117,7 @@ class LiteLLMClient:
                 try:
                     kwargs: dict[str, Any] = dict(model=model, messages=messages, max_tokens=out_tokens,
                                                   timeout=self.timeout_s, num_retries=0)
-                    if self.temperature is not None:
+                    if self.temperature is not None and not model.startswith("gemini/gemini-3"):
                         kwargs["temperature"] = self.temperature
                     effort = self.reasoning_effort.get(tier)
                     if effort and effort != "off":
@@ -143,6 +143,12 @@ class LiteLLMClient:
                         use_json = False          # provider rejects JSON mode: same model, plain text
                         continue
                     low = msg.lower()
+                    if name == "BadRequestError" and ("called a tool" in low or "tool_use_failed" in low
+                                                      or "tool choice" in low) and attempt < self.retries_per_model:
+                        attempt += 1     # model emitted a native tool call instead of JSON text: random, retry
+                        messages = list(messages) + [{"role": "user", "content":
+                                    "Reply with ONE JSON object as plain text. Do not call functions."}]
+                        continue
                     if not shrunk and ("too large" in low or "tokens per minute" in low or "tpm" in low
                                        or "413" in low or "max_tokens" in low):
                         shrunk = True        # free tiers count max_tokens against the per-minute budget

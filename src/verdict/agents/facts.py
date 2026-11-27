@@ -135,6 +135,9 @@ def decide(cat: C, evs: list[Evidence], raw: dict[str, Any], case: Case) -> tupl
         if cat == C.CLAIM_VERIFIED and t == "fail->pass":
             if not expected or _has_error(e, "base", expected):
                 return V.PROVEN, facts
+    if cat == C.UNDECLARED_BEHAVIOUR_CHANGE and (any(e.result.get("breaking") for e in by(EvidenceKind.API_DIFF))
+                                                 or any(e.result.get("failing") for e in by(EvidenceKind.RUN_OLD_TESTS_ON_NEW))):
+        return V.PROVEN, facts
     if cat == C.CLAIM_FALSE:
         if any(e.result.get("breaking") for e in by(EvidenceKind.API_DIFF)) or any(
                 e.result.get("failing") for e in by(EvidenceKind.RUN_OLD_TESTS_ON_NEW)):

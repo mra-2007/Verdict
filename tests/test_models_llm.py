@@ -166,3 +166,17 @@ def test_request_too_large_shrinks_max_tokens(fake_litellm, monkeypatch):
     behaviour["groq/x"] = tpm
     r = LiteLLMClient(cheap=["groq/x"], strong=["groq/x"]).complete(MSG, max_tokens=1500)
     assert json.loads(r.text) == {"ok": 5} and calls[-1]["max_tokens"] == 750
+
+
+def test_native_tool_call_error_is_retried(fake_litellm):
+    calls, behaviour = fake_litellm
+    state = {"n": 0}
+
+    def sometimes_tool(kw):
+        state["n"] += 1
+        if state["n"] == 1:
+            raise BadRequestError('GroqException - {"error":{"message":"Tool choice is none, but model called a tool"}}')
+        return resp('{"ok": 6}')
+    behaviour["groq/oss"] = sometimes_tool
+    r = LiteLLMClient(cheap=["groq/oss"], strong=["groq/oss", "never/used"]).complete(MSG)
+    assert json.loads(r.text) == {"ok": 6} and all(c["model"] == "groq/oss" for c in calls)
