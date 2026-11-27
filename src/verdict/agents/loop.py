@@ -147,7 +147,7 @@ class AgentLoop:
             try:
                 reply = self.d.llm.complete(prompt_msgs, tier=self.tier, json_mode=True)
             except Exception as exc:          # model layer failure -> stop this agent, keep facts
-                self._emit(TraceType.ERROR, {"llm_error": str(exc)[:300]})
+                self._emit(TraceType.ERROR, {"llm_error": str(exc)[:2000]})
                 out.stop_reason = "llm_unavailable"
                 break
             self.d.budget.add(reply)

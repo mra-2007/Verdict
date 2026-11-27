@@ -92,6 +92,7 @@ class LiteLLMClient:
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
     _seq: int = 0
     failures: list[dict[str, str]] = field(default_factory=list)
+    exhausted: set[str] = field(default_factory=set)   # models that hit a daily quota in this process
 
     def chain(self, tier: str) -> list[str]:
         models = self.cheap if tier == "cheap" else self.strong
@@ -109,6 +110,9 @@ class LiteLLMClient:
             return LLMReply(hit.text, hit.model, 0, 0, 0.0, cached=True)
         errors: list[str] = []
         for model in self.chain(tier):
+            if model in self.exhausted:
+                errors.append(f"{model}: skipped (daily quota reached earlier)")
+                continue
             use_json = json_mode
             out_tokens = max_tokens
             shrunk = False
@@ -132,7 +136,7 @@ class LiteLLMClient:
                     return reply
                 except Exception as exc:  # classify by class name to stay provider/version independent
                     name = _err_name(exc)
-                    msg = str(exc)[:400].replace("\n", " ")
+                    msg = str(exc)[:1200].replace("\n", " ")
                     if name == "BadRequestError" and "reasoning" in msg and self.reasoning_effort.get(tier):
                         self.reasoning_effort[tier] = "off"   # model has no reasoning control: send without it
                         continue
@@ -143,6 +147,12 @@ class LiteLLMClient:
                         use_json = False          # provider rejects JSON mode: same model, plain text
                         continue
                     low = msg.lower()
+                    if name == "RateLimitError" and any(k in low for k in ("per day", "tpd", "rpd", "daily",
+                                                                           "quota exceeded", "exceeded your current quota")):
+                        self.exhausted.add(model)   # cannot be waited out: skip this model from now on
+                        errors.append(f"{model}: daily quota reached ({_redact(msg)[:200]})")
+                        self.failures.append({"model": model, "error": "DailyQuota", "detail": msg})
+                        break
                     if name == "ValueError" and "empty reply" in low and not shrunk:
                         shrunk = True        # reasoning used the whole budget: same model, bigger budget
                         out_tokens = min(4000, out_tokens * 2)
@@ -160,7 +170,7 @@ class LiteLLMClient:
                         wait = retry_after_seconds(msg)
                         time.sleep(min(self.max_wait_s, (wait + 0.5) if wait else self.backoff_s))
                         continue
-                    errors.append(f"{model}: {name} ({_redact(msg)[:120]})")
+                    errors.append(f"{model}: {name} ({_redact(msg)[:300]})")
                     self.failures.append({"model": model, "error": name, "detail": msg})
                     if name in SKIP_MODEL or name == "BadRequestError" or name == "ValueError":
                         break

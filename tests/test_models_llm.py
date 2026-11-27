@@ -180,3 +180,16 @@ def test_native_tool_call_error_is_retried(fake_litellm):
     behaviour["groq/oss"] = sometimes_tool
     r = LiteLLMClient(cheap=["groq/oss"], strong=["groq/oss", "never/used"]).complete(MSG)
     assert json.loads(r.text) == {"ok": 6} and all(c["model"] == "groq/oss" for c in calls)
+
+
+def test_daily_quota_skips_model_for_the_session(fake_litellm, monkeypatch):
+    calls, behaviour = fake_litellm
+    monkeypatch.setattr("verdict.models_llm.client.time.sleep", lambda s: None)
+
+    def daily(kw):
+        raise RateLimitError("Rate limit reached for model on tokens per day (TPD): Limit 200000, Used 199000")
+    behaviour["groq/big"] = daily
+    llm = LiteLLMClient(cheap=["ok/1"], strong=["groq/big", "ok/1"])
+    assert llm.complete(MSG).model == "ok/1"
+    assert llm.complete([{"role": "user", "content": "second json"}]).model == "ok/1"
+    assert [c["model"] for c in calls].count("groq/big") == 1
