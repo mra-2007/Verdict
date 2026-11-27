@@ -125,7 +125,9 @@ def test_pr_case_end_to_end(mini_repo, tmp_path):
     assert by[(C.CLAIM_FALSE, "Fixes #12")].suggested_test == REPRO
     blob = v.model_dump_json() + open(tmp_path / "pr.jsonl").read()
     assert CANARY not in blob                                                # never echoed anywhere
-    assert len(trace.of_type(TraceType.DISPATCH)) == 2 and v.evidence_file
+    dispatches = trace.of_type(TraceType.DISPATCH)
+    assert len([d for d in dispatches if d.actor == "lead"]) == 2 and v.evidence_file
+    assert any(d.actor == "council" for d in dispatches)                      # attack council ran before Nemesis
 
 
 LOG = f"""[ci] job: test

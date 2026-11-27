@@ -85,3 +85,31 @@ def test_trace_writer_fresh_keeps_old_run(tmp_path):
     TraceWriter(p).emit(TraceEvent(case_id="c", actor="x", type=TraceType.ERROR, data={}))
     TraceWriter(p, fresh=True).emit(TraceEvent(case_id="c", actor="y", type=TraceType.ERROR, data={}))
     assert len(p.read_text().splitlines()) == 1 and (tmp_path / "c.prev.jsonl").exists()
+
+
+def test_attack_council_ideas_are_run_by_code(tmp_path, monkeypatch):
+    """Council members propose calls; code runs the union; a change found by the council is reported even if
+    Nemesis itself does nothing, and the code fallback is not needed."""
+    import json
+    from verdict.agents.livecheck import run_scenario
+    from verdict.interfaces import ScriptedLLM
+    monkeypatch.chdir(tmp_path)
+
+    def model(messages, tier):
+        if tier == "council":
+            return {"contracts": [{"call": "total([1.006])"}, {"call": "total([2])"}, {"call": "os.system('x')"}],
+                    "why": "rounding"}
+        return {"finish": {"summary": "-", "findings": []}}
+
+    run_scenario("pr", ScriptedLLM(fn=model), case_id="council")
+    events = [json.loads(line) for line in open(tmp_path / "traces" / "council.jsonl")]
+    assert any(e["actor"] == "council" and e["type"] == "dispatch" for e in events)
+    ev = [e["data"] for e in events if e["type"] == "evidence" and e["data"].get("kind") == "check_contracts"]
+    council = [d for d in ev if d["inputs"].get("source") == "attack council"]
+    assert council and council[0]["result"]["changed"] == ["total([1.006])"]
+    assert any("only module-level functions" in r for r in council[0]["inputs"]["rejected"])  # os.system refused
+    assert not any(d["inputs"].get("source", "").startswith("fallback") and "calc.total(" in json.dumps(d["inputs"])
+                   for d in ev)      # the behaviour fallback was not needed
+    found = [e["data"] for e in events if e["type"] == "finding" and e["data"].get("category")
+             == "undeclared_behaviour_change" and e["data"].get("verdict") == "proven"]
+    assert any("attack council" in f["fact"] and "1.006" in f["fact"] for f in found)

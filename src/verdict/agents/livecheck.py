@@ -167,7 +167,9 @@ class LiveTrace(TraceWriter):
         super().emit(ev)
         d = ev.data
         if ev.type == TraceType.DISPATCH:
-            print(f"  [{ev.actor}] sends sub-agent -> {d.get('subagent')}", flush=True)
+            extra = f" (models: {', '.join(d['models'])})" if d.get("models") else (
+                " (guaranteed by code)" if d.get("guaranteed") else "")
+            print(f"  [{ev.actor}] sends sub-agent -> {d.get('subagent')}{extra}", flush=True)
         elif ev.type == TraceType.TOOL_CALL:
             print(f"  [{ev.actor}] {d.get('tool')} ({ev.hypothesis_id}): {(ev.reasoning or '')[:90]}", flush=True)
         elif ev.type == TraceType.LLM_CALL:

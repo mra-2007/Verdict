@@ -373,7 +373,7 @@ class Judge:
                 for k in sorted(set(fb) & set(fh)) if fb[k][0] != fh[k][0]]
 
     def check_contracts(self, base: str, head: str, raw: list[Any], source: str = "agent",
-                        limit: int = 12) -> Evidence:
+                        limit: int = 12, meta: dict[str, Any] | None = None) -> Evidence:
         """Run AI-written one-line contracts (or fallback calls) on base and head; code decides if they hold."""
         from . import contracts as K
         from .adapters.python import top_functions
@@ -385,7 +385,7 @@ class Judge:
             except K.ContractError as exc:
                 rejected.append(str(exc)[:160])
         inputs = {"base": base, "head": head, "source": source, "rejected": rejected,
-                  "contracts": [{"call": c.call, "expect": c.expect} for c in parsed]}
+                  "contracts": [{"call": c.call, "expect": c.expect} for c in parsed], **(meta or {})}
         if self.adapter.name != "python":
             return self._record(EvidenceKind.CHECK_CONTRACTS, inputs, {"contracts": []}, valid=False,
                                 reason="contracts are supported for Python repositories")

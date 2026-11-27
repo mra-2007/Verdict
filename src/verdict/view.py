@@ -185,7 +185,7 @@ function describe(e){const d=e.data||{}, t=e.type;
   if(t==="llm_call") return ["thinking", `${d.model||""} (${d.tokens_in||0}+${d.tokens_out||0} tokens)`];
   if(t==="tool_call") return [d.tool||"tool", short(e.reasoning||JSON.stringify(d.args||{}),220)];
   if(t==="evidence") return ["evidence "+(d.evidence_id||""), `${d.kind} valid=${d.valid}` + (d.invalid_reason? " ("+d.invalid_reason+")":"")];
-  if(t==="dispatch") return ["sends sub-agent", `${d.subagent}${d.guaranteed?" (guaranteed by code)":""}: ${short(d.goal||d.reason||"",160)}`];
+  if(t==="dispatch") return ["sends sub-agent", `${d.subagent}${d.guaranteed?" (guaranteed by code)":""}${d.models?" ["+d.models.join(", ")+"]":""}: ${short(d.goal||d.reason||"",160)}`];
   if(t==="finding") return d.category? [d.verdict||"finding", `${d.category}: ${short(d.title,120)}`] : ["reports", `${d.raw_findings??""} finding(s)`];
   if(t==="policy_decision") return [d.allowed===false? "BLOCKED":"policy", `${d.tool||""} ${d.rule||""} ${short(d.finish_review||d.detail||"",140)}`];
   if(t==="hypothesis_update") return ["hypotheses", (d.notes||[]).join(", ")];

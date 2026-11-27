@@ -98,18 +98,30 @@ class LiteLLMClient:
         models = self.cheap if tier == "cheap" else self.strong
         return list(dict.fromkeys(models))
 
+    def council_models(self, n: int = 3) -> list[str]:
+        """Up to n models from DIFFERENT providers (strong first), for independent attack ideas."""
+        seen: set[str] = set()
+        out: list[str] = []
+        for m in list(self.strong) + list(self.cheap):
+            provider = m.split("/", 1)[0]
+            if m in self.exhausted or provider in seen:
+                continue
+            seen.add(provider)
+            out.append(m)
+        return out[:n]
+
     def complete(self, messages: list[dict[str, str]], tier: str = "strong", json_mode: bool = True,
-                 max_tokens: int = 1500) -> LLMReply:
+                 max_tokens: int = 1500, only: list[str] | None = None) -> LLMReply:
         import litellm  # imported lazily so mock mode needs no provider setup
         litellm.suppress_debug_info = True
         litellm.drop_params = True   # e.g. newer Gemini models reject `temperature`: drop unsupported params
 
-        key = sha256_text(json.dumps([tier, json_mode, max_tokens, messages], sort_keys=True))
+        key = sha256_text(json.dumps([tier, json_mode, max_tokens, messages, only or []], sort_keys=True))
         if self.cache_enabled and key in self._cache:
             hit = self._cache[key]
             return LLMReply(hit.text, hit.model, 0, 0, 0.0, cached=True)
         errors: list[str] = []
-        for model in self.chain(tier):
+        for model in (list(only) if only else self.chain(tier)):
             if model in self.exhausted:
                 errors.append(f"{model}: skipped (daily quota reached earlier)")
                 continue
@@ -123,7 +135,7 @@ class LiteLLMClient:
                                                   timeout=self.timeout_s, num_retries=0)
                     if self.temperature is not None and not model.startswith("gemini/gemini-3"):
                         kwargs["temperature"] = self.temperature
-                    effort = self.reasoning_effort.get(tier)
+                    effort = self.reasoning_effort.get(tier, self.reasoning_effort.get("cheap"))
                     if effort and effort != "off":
                         kwargs["reasoning_effort"] = effort
                     if use_json:
@@ -137,7 +149,7 @@ class LiteLLMClient:
                 except Exception as exc:  # classify by class name to stay provider/version independent
                     name = _err_name(exc)
                     msg = str(exc)[:1200].replace("\n", " ")
-                    if name == "BadRequestError" and "reasoning" in msg and self.reasoning_effort.get(tier):
+                    if name == "BadRequestError" and "reasoning" in msg and kwargs.get("reasoning_effort"):
                         self.reasoning_effort[tier] = "off"   # model has no reasoning control: send without it
                         continue
                     if name == "BadRequestError" and "temperature" in msg and kwargs.get("temperature") is not None:
@@ -226,7 +238,11 @@ class MockReplayClient:
             self.items = [json.loads(line) for line in fh if line.strip()]
         self.used: set[int] = set()
 
-    def complete(self, messages, tier="strong", json_mode=True, max_tokens=1500) -> LLMReply:
+    def council_models(self, n: int = 3) -> list[str]:
+        models = list(dict.fromkeys(it.get("model", "?") for it in self.items if it.get("tier") == "council"))
+        return models[:n]
+
+    def complete(self, messages, tier="strong", json_mode=True, max_tokens=1500, only=None) -> LLMReply:
         sha = sha256_text(json.dumps(messages, sort_keys=True))
         pick = next((i for i, it in enumerate(self.items) if i not in self.used and it.get("prompt_sha256") == sha), None)
         if pick is None:

@@ -107,7 +107,13 @@ class CaseRunner:
             return [{"subagent": name, "stopped": "dispatch_limit_reached", "steps": 0, "note": "do the checks yourself or finish"}]
         board = HypothesisBoard()
         self.boards[f"{name}#{self.dispatch_count[name]}"] = board
-        loop = AgentLoop(name, clean(goal, 500) or f"Investigate as {name}.", self._case_context(name), self.deps,
+        context = self._case_context(name)
+        if name == "nemesis" and not getattr(self, "_council_done", False):
+            self._council_done = True
+            council = self._attack_council()
+            if council:
+                context += "\n\n" + council
+        loop = AgentLoop(name, clean(goal, 500) or f"Investigate as {name}.", context, self.deps,
                          board, max_steps=SUBAGENT_STEPS.get(name, 12))
         outcome = loop.run()
         self.stop_reasons.append(f"{name}:{outcome.stop_reason}")
@@ -139,6 +145,88 @@ class CaseRunner:
                 self._dispatch(name, "Try to break this change: write contracts (same_as_base) for edge cases of the "
                                      "changed functions, then report proven behaviour changes.")
 
+    # ------------------------------------------------------------------ attack council
+    def _attack_council(self) -> str:
+        """Several DIFFERENT models each propose attack calls independently (one call each). Code runs the union on
+        base and head. A wrong idea costs nothing (code checks it); diversity finds what one weak model misses.
+        Returns a short report for Nemesis, who interprets the results (declared or not) and attacks further."""
+        from ..judge import contracts as K
+        c, j = self.case, self.judge
+        if c.type != CaseType.PR or j is None or not c.base_ref or getattr(j.adapter, "name", "") != "python":
+            return ""
+        if self.policy.kill_switch_active(c.case_id):
+            return ""
+        base, head = c.base_ref, c.head_ref or "HEAD"
+        try:
+            changed = j.changed_functions(base, head)
+        except Exception:
+            changed = []
+        if not changed:
+            return ""
+        try:
+            with gitops_worktree(j.repo, head) as wt:
+                api = j.adapter.public_api(wt)
+        except Exception:
+            api = {}
+        names = [f"{m}.{n}{api.get(f'{m}.{n}', '')}" for m, n, _ in changed]
+        try:
+            diff = self.toolbox.call("get_diff", {}).get("diff", "")[:3000]
+        except Exception:
+            diff = ""
+        user = ("Changed functions (found by code): " + ", ".join(names) + "\n\nPR text:\n"
+                + wrap(f"{c.title}\n{c.body}", "pr_body", 800) + "\n\nDiff:\n" + wrap(diff, "diff", 3000))
+        msgs = [{"role": "system", "content": prompts.load("council") + "\n\n" + prompts.load("safety")},
+                {"role": "user", "content": user}]
+        members = (self.llm.council_models() if hasattr(self.llm, "council_models") else []) or [None]
+        tracker = self.deps.budget
+        self.trace.emit(TraceEvent(case_id=c.case_id, actor="council", type=TraceType.DISPATCH,
+                                   data={"subagent": "attack council", "models": [m or "default" for m in members],
+                                         "goal": "independent attack ideas from different models; code runs all of them"}))
+        proposed: dict[str, list[str]] = {}
+        order: list[K.Contract] = []
+        for model in members:
+            if tracker.exceeded() or self.policy.kill_switch_active(c.case_id):
+                break
+            try:
+                kwargs = {"only": [model]} if model else {}
+                reply = self.llm.complete(msgs, tier="council", json_mode=True, max_tokens=900, **kwargs)
+            except Exception as exc:
+                self.trace.emit(TraceEvent(case_id=c.case_id, actor="council", type=TraceType.ERROR,
+                                           data={"model": model, "llm_error": clean(str(exc), 300)}))
+                continue
+            tracker.add(reply)
+            self.trace.emit(TraceEvent(case_id=c.case_id, actor="council", type=TraceType.LLM_CALL,
+                                       data={"model": reply.model, "tier": "council", "tokens_in": reply.tokens_in,
+                                             "tokens_out": reply.tokens_out, "cached": reply.cached,
+                                             "response": clean(reply.text, 1500)}))
+            action = parse_action(reply.text) or {}
+            items = action.get("contracts") if isinstance(action.get("contracts"), list) else []
+            for raw in items[:8]:
+                try:
+                    ct = K.parse(dict(raw, expect="same_as_base") if isinstance(raw, dict) else raw)
+                except K.ContractError:
+                    continue
+                key = "".join(ct.call.split())
+                if key not in proposed:
+                    proposed[key] = []
+                    order.append(ct)
+                who = reply.model or str(model)
+                if who not in proposed[key]:
+                    proposed[key].append(who)
+        if not order:
+            return ""
+        order.sort(key=lambda ct: -len(proposed["".join(ct.call.split())]))   # most-agreed ideas first
+        ev = j.check_contracts(base, head, order[:16], source="attack council", limit=16,
+                               meta={"proposed_by": {ct.call: proposed["".join(ct.call.split())] for ct in order[:16]}})
+        if not ev.valid:
+            return ""
+        from .facts import describe
+        models = sorted({m for v in proposed.values() for m in v})
+        return (f"ATTACK COUNCIL RESULT ({len(models)} model(s): {', '.join(models)}; evidence {ev.evidence_id}): "
+                f"{describe(ev)}\nCHANGED rows are proven behaviour changes. Decide for each whether the PR text "
+                f"declares it (report undeclared_behaviour_change citing {ev.evidence_id} if not), then attack what "
+                "the council missed.")
+
     def _salvage(self) -> list[dict[str, Any]]:
         """No proven fact is dropped: if an agent's own contract showed a behaviour change but no finding reports
         it (e.g. the model ran out of quota before the agent could finish), code reports it from that evidence."""
@@ -146,13 +234,17 @@ class CaseRunner:
                  for e in r.get("evidence_ids") or []}
         raws = []
         for ev in self.toolbox.all_evidence():
-            if ev.kind != EvidenceKind.CHECK_CONTRACTS or ev.inputs.get("source") != "agent" or not ev.valid:
+            if ev.kind != EvidenceKind.CHECK_CONTRACTS or not ev.valid or \
+                    ev.inputs.get("source") not in ("agent", "attack council"):
                 continue
             if ev.result.get("changed") and ev.evidence_id not in cited:
                 raws.append({"category": "undeclared_behaviour_change", "evidence_ids": [ev.evidence_id],
                              "title": "behaviour change shown by an agent's contract",
-                             "assessment": "An agent chose these inputs, but stopped before reporting the result "
-                                           "(model unavailable or out of steps); code reports what its evidence proves. "
+                             "assessment": ("The attack council (several AI models) chose these inputs; "
+                                            if ev.inputs.get("source") == "attack council" else
+                                            "An agent chose these inputs, but stopped before reporting the result "
+                                            "(model unavailable or out of steps); ")
+                                           + "code reports what the evidence proves. "
                                            "Check whether the PR description declares this change.",
                              "confidence": 0.7, "source_agent": "salvage"})
         return raws
@@ -166,7 +258,8 @@ class CaseRunner:
         if c.type != CaseType.PR or self.judge is None or not c.base_ref or getattr(self.judge.adapter, "name", "") != "python":
             return []
         agent_rows = [x for e in self.toolbox.all_evidence() if e.kind == EvidenceKind.CHECK_CONTRACTS
-                      and e.inputs.get("source") == "agent" for x in e.result.get("contracts", []) if x.get("ran")]
+                      and e.inputs.get("source") in ("agent", "attack council")
+                      for x in e.result.get("contracts", []) if x.get("ran")]
         raws: list[dict[str, Any]] = []
         label = "fallback (code, no AI)"
         note = "Fallback check written by code because no agent ran this kind of contract; code chose the inputs."

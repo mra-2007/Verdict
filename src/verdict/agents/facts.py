@@ -81,10 +81,15 @@ def describe(ev: Evidence) -> str:
         hot = [x for x in rows if verdict(x) in ("CHANGED", "BROKEN on head")]
         shown = (hot + [x for x in rows if x not in hot])[:4]
         src = i.get("source") or "agent"
+        if src == "agent":
+            src = "written by an agent"
+        elif src == "attack council":
+            who = {m for v in (i.get("proposed_by") or {}).values() for m in v}
+            src = f"proposed by the attack council, {len(who)} model(s)" if who else "proposed by the attack council"
         text = "; ".join(f"`{clean(x['call'], 70)}` ({want(x)}): base {clean(x['base'], 50)}, head "
                          f"{clean(x['head'], 50)} -> {verdict(x)}" for x in shown)
         more = f" (+{len(rows) - len(shown)} more, {len(hot)} changed/broken in total)" if len(rows) > len(shown) else ""
-        return f"Contracts run by code on base and head ({'written by ' + src if src == 'agent' else src}): {text}{more}."
+        return f"Contracts run by code on base and head ({src}): {text}{more}."
     if k == EvidenceKind.STATIC_DIFF_CHECK:
         flags = r.get("flags", [])
         if not flags:
