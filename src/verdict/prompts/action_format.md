@@ -15,3 +15,12 @@ Categories: claim_verified, claim_false, claim_unverifiable, undeclared_behaviou
 culprit_commit, dependency_break, infra_failure, injection_attempt, incident_cause, supply_chain_risk,
 secret_exposure, environment_dependent_failure, real_bug.
 Only report findings you checked. Findings without valid evidence are downgraded automatically.
+Evidence each category needs (cite these evidence ids, or the finding is marked cannot_verify):
+- culprit_commit / incident_cause: bisect (and verify_revert for incidents)
+- real_bug: propose_patch with verified=true, or compare_before_after pass->fail
+- flaky_test: rerun; environment_dependent_failure: reruns/run_tests with different env
+- undeclared_behaviour_change: compare_before_after pass->fail (your own test)
+- claim_false / claim_verified: compare_before_after, api_diff, run_old_tests_on_new, static_diff_check or mutate
+- weak_tests: mutate with survivors (plus check_vaccine if you wrote a new test)
+- supply_chain_risk: static_diff_check; injection_attempt / secret_exposure: an exact short quote
+Report each problem once, citing all evidence ids that support it.

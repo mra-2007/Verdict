@@ -56,7 +56,7 @@ def test_fallback_after_rate_limit_and_auth(fake_litellm):
     r = llm.complete(MSG, tier="strong")
     assert r.model == "c/three" and r.tokens_in == 10 and r.est_usd == 0.0001
     models = [c["model"] for c in calls]
-    assert models.count("a/one") == 3 and models.count("b/two") == 1     # retried rate limit, skipped bad key
+    assert models.count("a/one") == 4 and models.count("b/two") == 1     # retried rate limit, skipped bad key
 
 
 def test_json_mode_rejected_retries_plain(fake_litellm):
@@ -107,7 +107,7 @@ def test_from_env_errors_are_clear(tmp_path, monkeypatch):
     monkeypatch.setenv("GROQ_API_KEY", "x")
     monkeypatch.setenv("GEMINI_API_KEY", "y")
     llm = from_env(None)
-    assert llm.chain("cheap") == ["gemini/other"] and llm.chain("strong")[0] == "groq/some-model"
+    assert llm.chain("cheap") == ["gemini/other"] and llm.chain("strong") == ["groq/some-model"]
 
 
 def test_temperature_rejected_is_dropped(fake_litellm):
@@ -133,3 +133,23 @@ def test_reasoning_effort_sent_and_dropped_when_rejected(fake_litellm):
     llm = LiteLLMClient(cheap=["r/x"], strong=["r/x"])
     assert json.loads(llm.complete(MSG).text) == {"ok": 3}
     assert calls[0]["reasoning_effort"] == "low" and "reasoning_effort" not in calls[-1]
+
+
+def test_rate_limit_waits_then_succeeds_on_same_model(fake_litellm, monkeypatch):
+    from verdict.models_llm.client import retry_after_seconds
+    assert retry_after_seconds("Rate limit reached. Please try again in 7.2s.") == 7.2
+    assert retry_after_seconds("Please try again in 1m3.5s") == 63.5
+    assert retry_after_seconds('"retryDelay": "17s"') == 17.0
+    calls, behaviour = fake_litellm
+    slept = []
+    monkeypatch.setattr("verdict.models_llm.client.time.sleep", lambda s: slept.append(s))
+    state = {"n": 0}
+
+    def flaky_limit(kw):
+        state["n"] += 1
+        if state["n"] == 1:
+            raise RateLimitError("Please try again in 3s")
+        return resp('{"ok": 4}', "fast/model")
+    behaviour["fast/model"] = flaky_limit
+    r = LiteLLMClient(cheap=["fast/model"], strong=["fast/model", "slow/other"]).complete(MSG)
+    assert r.model == "fast/model" and slept == [3.5]

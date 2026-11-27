@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import threading
 import time
 from dataclasses import dataclass, field
@@ -46,6 +47,23 @@ def _err_name(exc: Exception) -> str:
     return type(exc).__name__
 
 
+_RETRY_AFTER = [re.compile(r"try again in\s+(?:(\d+)m)?\s*([\d.]+)\s*s", re.I),
+                re.compile(r"retry[_ ]?delay\W+(\d+(?:\.\d+)?)s", re.I),
+                re.compile(r"retry[- ]after\W+(\d+(?:\.\d+)?)", re.I)]
+
+
+def retry_after_seconds(message: str) -> float | None:
+    """Parse 'Please try again in 7.2s' / 'retryDelay: 17s' / 'Retry-After: 5' from provider errors."""
+    m = _RETRY_AFTER[0].search(message)
+    if m:
+        return float(m.group(1) or 0) * 60 + float(m.group(2))
+    for pat in _RETRY_AFTER[1:]:
+        m = pat.search(message)
+        if m:
+            return float(m.group(1))
+    return None
+
+
 def _split(value: str | None) -> list[str]:
     return [m.strip() for m in (value or "").split(",") if m.strip()]
 
@@ -55,8 +73,9 @@ class LiteLLMClient:
     cheap: list[str]
     strong: list[str]
     timeout_s: int = 90
-    retries_per_model: int = 2
+    retries_per_model: int = 3
     backoff_s: float = 2.0
+    max_wait_s: float = 30.0
     temperature: float | None = 0.2
     reasoning_effort: dict[str, str] = field(default_factory=lambda: {"cheap": "low", "strong": "low"})
     record_path: str | None = None
@@ -119,7 +138,9 @@ class LiteLLMClient:
                         break
                     attempt += 1
                     if attempt <= self.retries_per_model:
-                        time.sleep(self.backoff_s * attempt)
+                        wait = retry_after_seconds(str(exc)) if name == "RateLimitError" else None
+                        # wait out the provider's limit instead of dropping to a weaker model
+                        time.sleep(min(self.max_wait_s, (wait + 0.5) if wait else self.backoff_s * attempt))
         raise AllModelsFailed(f"all models failed for tier '{tier}': {'; '.join(errors) or 'no models configured'}")
 
     def _to_reply(self, resp: Any, model: str) -> LLMReply:
@@ -185,7 +206,9 @@ def describe_config(env: dict[str, str] | None = None) -> dict[str, Any]:
     cheap, strong, fb = (_split(env.get(k)) for k in ("VERDICT_MODEL_CHEAP", "VERDICT_MODEL_STRONG",
                                                       "VERDICT_MODEL_FALLBACK"))
     keys = {name: bool(env.get(name)) for names in KEY_FOR_PREFIX.values() for name in names}
-    return {"cheap": cheap + fb, "strong": strong + fb + cheap, "keys_present": {k: v for k, v in keys.items() if v}}
+    # The strong tier never falls back to the cheap model: a weak model doing investigation work produces
+    # unproven claims. If all strong models fail, the agents stop and Verdict posts a facts-only report.
+    return {"cheap": cheap + fb, "strong": strong + fb, "keys_present": {k: v for k, v in keys.items() if v}}
 
 
 def from_env(env_file: str | None = ".env", **overrides: Any):
