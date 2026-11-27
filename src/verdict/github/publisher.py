@@ -1,0 +1,202 @@
+"""Policy-protected GitHub publishing."""
+
+from ..policy import VerdictPolicy
+from ..agents.untrusted import redact_secrets
+
+
+class GitHubPublisher:
+    def __init__(self, client, policy, live=False):
+        if not isinstance(policy, VerdictPolicy):
+            raise TypeError("VerdictPolicy is required")
+
+        self.client = client
+        self.repo = client.repo
+        self.policy = policy
+        if self.policy.repo_stop_check is None:
+            self.policy.repo_stop_check = client.stop_active
+        self.live = live
+        self._owned_comments = {}
+
+    def _authorize(self, case, kind, payload):
+        if self.live is not True:
+            raise PermissionError("Live publishing disabled")
+
+        source = getattr(case.source, "value", case.source)
+
+        if source != "github":
+            raise PermissionError("Use FileOutbox for non-GitHub cases")
+
+        self.client.check_scope(case.repo)
+
+        if case != self.policy.case:
+            raise PermissionError("Case scope mismatch")
+
+        decision = self.policy.check_output(kind, payload)
+
+        if not decision.allowed:
+            raise PermissionError(decision.rule)
+
+    def _target(self, case):
+        number = case.pr_number or case.issue_number
+
+        if not number:
+            raise ValueError("No PR or issue target")
+
+        return self.repo.get_issue(number)
+
+    def post_comment(self, case, body):
+        self._authorize(
+            case, "post_comment", {"body": body}
+        )
+
+        comment = self._target(case).create_comment(body)
+
+        comment_id = str(comment.id)
+
+        self._owned_comments[comment_id] = case.case_id
+        self.policy.owned_comment_ids.add(comment_id)
+
+        return comment.html_url
+
+    def edit_comment(self, case, comment_id, body):
+        comment_id = str(comment_id)
+
+        self._authorize(
+            case, "edit_comment",
+            {"comment_id": comment_id, "body": body}
+        )
+
+        if self._owned_comments.get(comment_id) != case.case_id:
+            raise PermissionError("Comment ownership not verified")
+
+        comment = self._target(case).get_comment(int(comment_id))
+
+        comment.edit(body)
+
+        return comment.html_url
+
+    def add_labels(self, case, labels):
+        self._authorize(
+            case, "add_labels", {"labels": labels}
+        )
+
+        target = self._target(case)
+
+        if labels:
+            target.add_to_labels(*labels)
+
+        return target.html_url
+
+    def open_issue(self, case, title, body):
+        self._authorize(
+            case, "open_issue",
+            {"title": title, "body": body}
+        )
+
+        issue = self.repo.create_issue(
+            title=title,
+            body=body
+        )
+
+        return issue.html_url
+
+    def open_draft_pr(self, case, branch, base, title, body, files):
+        import re
+        from github import GithubException
+        from ..judge.anticheat import check_patch
+
+        payload = {
+            "branch": branch,
+            "base": base,
+            "title": title,
+            "body": body,
+            "files": files,
+            "draft": True,
+        }
+
+        self._authorize(case, "open_draft_pr", payload)
+
+        if not case.head_ref:
+            raise ValueError("Missing case head reference")
+
+        if base != case.head_ref:
+            raise PermissionError("Base reference mismatch")
+
+        if not re.fullmatch(r"agent/verdict-[A-Za-z0-9_-]+", branch):
+            raise PermissionError("Invalid agent branch")
+
+        if branch == self.repo.default_branch:
+            raise PermissionError("Default branch is protected")
+
+        if len(files) > 10:
+            raise ValueError("Too many test files")
+
+        commit = self.repo.get_commit(base)
+
+        for path, content in files.items():
+            if not re.fullmatch(r"[A-Za-z0-9_./-]+", path):
+                raise PermissionError("Invalid test path")
+
+            if len(content.encode("utf-8")) > 50000:
+                raise ValueError("Test file too large")
+
+            try:
+                self.repo.get_contents(path, ref=commit.sha)
+            except GithubException as exc:
+                if exc.status != 404:
+                    raise
+            else:
+                raise PermissionError("Existing files cannot be overwritten")
+
+            patch = (
+                f"diff --git a/{path} b/{path}\n"
+                "new file mode 100644\n"
+                "--- /dev/null\n"
+                f"+++ b/{path}\n"
+                + "\n".join("+" + line for line in content.splitlines())
+            )
+
+            if check_patch(patch):
+                raise PermissionError("Anti-cheat check failed")
+
+        if not case.pr_number:
+            raise PermissionError("Draft requires an original PR")
+
+        original = self.repo.get_pull(case.pr_number)
+
+        if original.head.repo.full_name.lower() != self.client.repo_name.lower():
+            raise PermissionError("Fork publishing is disabled")
+
+        target_branch = original.head.ref
+
+        if original.head.sha != commit.sha:
+            raise PermissionError("Original PR has changed")
+
+        self._authorize(case, "open_draft_pr", payload)
+
+        self.repo.create_git_ref(
+            ref=f"refs/heads/{branch}",
+            sha=commit.sha
+        )
+
+        for path, content in files.items():
+            self._authorize(case, "open_draft_pr", payload)
+
+            self.repo.create_file(
+                path=path,
+                message="[verdict] Add verified regression test",
+                content=content,
+                branch=branch
+            )
+
+        self._authorize(case, "open_draft_pr", payload)
+
+        pr = self.repo.create_pull(
+            title=title,
+            body=body,
+            head=branch,
+            base=target_branch,
+            draft=True
+        )
+
+        return pr.html_url

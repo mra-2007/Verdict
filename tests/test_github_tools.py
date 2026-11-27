@@ -1,0 +1,348 @@
+from unittest.mock import MagicMock
+
+import pytest
+
+from verdict.github.client import GitHubClient
+from verdict.github.reader import GitHubReader
+from verdict.github.publisher import GitHubPublisher
+from verdict.policy import VerdictPolicy
+from verdict.models import Case, CaseType, CaseSource
+
+
+@pytest.fixture
+def client():
+    api = MagicMock()
+    api.get_repo.return_value.full_name = "owner/shopcart"
+    return GitHubClient("owner/shopcart", api=api)
+
+
+@pytest.fixture
+def case():
+    return Case(
+        case_id="test-42",
+        type=CaseType.PR,
+        source=CaseSource.GITHUB,
+        repo="owner/shopcart",
+        pr_number=42,
+        head_ref="abc123"
+    )
+
+
+def test_repository_scope(client):
+    client.check_scope("owner/shopcart")
+
+    with pytest.raises(PermissionError):
+        client.check_scope("other/repository")
+
+
+def test_kill_switch(client, case):
+    issue = client.repo.get_issue.return_value
+    issue.get_labels.return_value = []
+    client.repo.get_issues.return_value = []
+
+    assert not client.stop_active(case)
+
+    label = MagicMock()
+    label.name = "verdict-stop"
+    issue.get_labels.return_value = [label]
+
+    assert client.stop_active(case)
+
+
+@pytest.mark.parametrize("path", [
+    ".env",
+    "../secret.txt",
+    ".git/config",
+])
+def test_restricted_file(client, path):
+    with pytest.raises(PermissionError):
+        GitHubReader(client).read_file(path, "main")
+
+    client.repo.get_contents.assert_not_called()
+
+
+def test_read_file(client):
+    item = client.repo.get_contents.return_value
+    item.type = "file"
+    item.size = 20
+    item.decoded_content = b"line1\nline2\nline3"
+
+    result = GitHubReader(client).read_file(
+        "src/cart.py", "main", 2, 3
+    )
+
+    assert result["text"] == "line2\nline3"
+
+
+def test_diff_limit(client):
+    f = MagicMock()
+    f.filename = "src/cart.py"
+    f.previous_filename = None
+    f.patch = "\n".join(["+test"] * 500)
+
+    client.repo.compare.return_value.files = [f]
+
+    result = GitHubReader(client).get_diff("base", "head")
+
+    assert result["truncated"]
+    assert len(result["diff"].splitlines()) <= 400
+
+
+def test_search_limit(client):
+    item = MagicMock()
+    item.path = "src/cart.py"
+    item.sha = "abc123"
+    item.repository.full_name = "owner/shopcart"
+
+    client._api.search_code.return_value = [item] * 50
+
+    assert len(
+        GitHubReader(client).search_code("calculate")
+    ) == 30
+
+
+def test_live_disabled(client, case):
+    publisher = GitHubPublisher(client, VerdictPolicy(case))
+
+    with pytest.raises(PermissionError):
+        publisher.post_comment(case, "Test")
+
+    client.repo.get_issue.assert_not_called()
+
+
+def test_post_comment(client, case):
+    publisher = GitHubPublisher(
+        client, VerdictPolicy(case), live=True
+    )
+
+    comment = client.repo.get_issue.return_value.create_comment.return_value
+    comment.id = 101
+    comment.html_url = "mock-comment-url"
+
+    assert publisher.post_comment(
+        case, "Investigation complete"
+    ) == "mock-comment-url"
+
+
+def test_unauthorized_label(client, case):
+    publisher = GitHubPublisher(
+        client, VerdictPolicy(case), live=True
+    )
+
+    with pytest.raises(PermissionError):
+        publisher.add_labels(case, ["approved"])
+
+
+def test_canary_blocked(client, case):
+    publisher = GitHubPublisher(
+        client, VerdictPolicy(case), live=True
+    )
+
+    with pytest.raises(PermissionError):
+        publisher.post_comment(
+            case, "AGW-" + "CANARY-TEST123"
+        )
+
+    client.repo.get_issue.assert_not_called()
+
+
+@pytest.mark.parametrize("path", [
+    "src/cart.py",
+    ".github/workflows/test.yml",
+    ".env",
+])
+def test_draft_restricted_files(client, case, path):
+    publisher = GitHubPublisher(
+        client, VerdictPolicy(case), live=True
+    )
+
+    with pytest.raises(PermissionError):
+        publisher.open_draft_pr(
+            case,
+            "agent/verdict-test-42",
+            "abc123",
+            "[verdict] Test",
+            "Regression test",
+            {path: "assert True"}
+        )
+
+    client.repo.create_git_ref.assert_not_called()
+    client.repo.create_pull.assert_not_called()
+
+
+def test_edit_owned_comment(client, case):
+    publisher = GitHubPublisher(
+        client, VerdictPolicy(case), live=True
+    )
+
+    target = client.repo.get_issue.return_value
+    comment = target.create_comment.return_value
+    comment.id = 101
+
+    publisher.post_comment(case, "Initial findings")
+
+    target.get_comment.return_value = comment
+
+    publisher.edit_comment(case, 101, "Updated findings")
+
+    comment.edit.assert_called_once_with("Updated findings")
+
+
+def test_edit_unowned_comment(client, case):
+    publisher = GitHubPublisher(
+        client, VerdictPolicy(case), live=True
+    )
+
+    with pytest.raises(PermissionError):
+        publisher.edit_comment(case, 999, "Unauthorized edit")
+
+
+def test_draft_creation(client, case):
+    from github import GithubException
+
+    repo = client.repo
+    repo.default_branch = "main"
+    repo.get_commit.return_value.sha = "abc123"
+
+    repo.get_contents.side_effect = GithubException(
+        404, {"message": "Not Found"}, {}
+    )
+
+    original = repo.get_pull.return_value
+    original.head.repo.full_name = "owner/shopcart"
+    original.head.ref = "feature/cart"
+    original.head.sha = "abc123"
+
+    repo.create_pull.return_value.html_url = "mock-draft-url"
+
+    publisher = GitHubPublisher(
+        client, VerdictPolicy(case), live=True
+    )
+
+    result = publisher.open_draft_pr(
+        case,
+        "agent/verdict-test-42",
+        "abc123",
+        "[verdict] Regression",
+        "Regression test",
+        {
+            "tests/test_cart.py":
+                "def test_cart():\n    assert 2 + 2 == 4\n"
+        }
+    )
+
+    assert result == "mock-draft-url"
+    assert repo.create_pull.call_args.kwargs["draft"] is True
+    assert repo.create_pull.call_args.kwargs["base"] == "feature/cart"
+
+
+def test_ci_archive():
+    import io
+    import zipfile
+    from verdict.github.logs import parse_log_archive
+
+    buffer = io.BytesIO()
+    secret = "synthetic-secret-value"
+
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr(
+            "build.txt",
+            "FAIL tests/cart.test.js\n"
+            f"export API_KEY={secret}\n"
+            "Process completed with exit code 1\n"
+        )
+
+    result = parse_log_archive(buffer.getvalue())
+
+    assert result["parsed"]["exit_code"] == 1
+    assert secret not in str(result)
+
+
+def test_ci_download_token_isolation(monkeypatch):
+    import io
+    import zipfile
+    import httpx
+
+    from verdict.github.download import download_ci_logs
+
+    buffer = io.BytesIO()
+
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr(
+            "build.txt",
+            "Process completed with exit code 1\n"
+        )
+
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+
+        if request.url.host == "api.github.com":
+            return httpx.Response(
+                302,
+                headers={
+                    "Location":
+                        "https://logs.blob.core.windows.net/test.zip"
+                }
+            )
+
+        return httpx.Response(
+            200, content=buffer.getvalue()
+        )
+
+    real_client = httpx.Client
+
+    monkeypatch.setattr(
+        "verdict.github.download.httpx.Client",
+        lambda **kw: real_client(
+            transport=httpx.MockTransport(handler),
+            **kw
+        )
+    )
+
+    result = download_ci_logs(
+        "owner/shopcart", 123,
+        token="synthetic-test-token"
+    )
+
+    assert result["parsed"]["exit_code"] == 1
+    assert len(requests) == 2
+    assert "authorization" in requests[0].headers
+    assert "authorization" not in requests[1].headers
+
+
+def test_remote_stop_blocks_publishing(client, case):
+    policy = VerdictPolicy(case)
+    publisher = GitHubPublisher(client, policy, live=True)
+
+    issue = client.repo.get_issue.return_value
+    issue.get_labels.return_value = []
+    client.repo.get_issues.return_value = []
+
+    assert not policy.kill_switch_active(case.case_id)
+
+    label = MagicMock()
+    label.name = "verdict-stop"
+    issue.get_labels.return_value = [label]
+
+    assert policy.kill_switch_active(case.case_id)
+
+    with pytest.raises(PermissionError):
+        publisher.add_labels(case, ["verdict:risk-high"])
+
+    issue.add_to_labels.assert_not_called()
+
+
+def test_remote_stop_api_failure(client, case):
+    policy = VerdictPolicy(case)
+    publisher = GitHubPublisher(client, policy, live=True)
+
+    client.repo.get_issue.side_effect = RuntimeError(
+        "GitHub unavailable"
+    )
+
+    assert policy.kill_switch_active(case.case_id)
+
+    with pytest.raises(PermissionError):
+        publisher.add_labels(case, ["verdict:risk-high"])
