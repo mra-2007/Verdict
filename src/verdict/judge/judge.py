@@ -1,0 +1,317 @@
+"""The Judge: runs experiments and returns Evidence. The ONLY source of facts in Verdict.
+
+Every method returns an `Evidence` record. Nothing here calls a model.
+"""
+from __future__ import annotations
+
+import os
+import shutil
+import tempfile
+import time
+from contextlib import ExitStack
+from typing import Any
+
+from ..interfaces import TraceSink
+from ..models import Evidence, EvidenceKind, TraceEvent, TraceType, sha256_text
+from . import gitops
+from .adapters import LanguageAdapter, TestRun, get_adapter
+from .anticheat import check_patch
+from .sandbox import LocalSandbox
+
+EXCERPT_CHARS = 1500
+
+
+class Judge:
+    def __init__(self, repo_path: str, language: str | None = None, sandbox=None,
+                 trace: TraceSink | None = None, case_id: str = "", timeout_s: int = 120):
+        self.repo = os.path.abspath(repo_path)
+        self.adapter: LanguageAdapter = get_adapter(language, self.repo)
+        self.sandbox = sandbox or LocalSandbox(timeout_s=timeout_s)
+        self.trace = trace
+        self.case_id = case_id
+        self.probes: dict[str, str] = {}
+        self.evidence: dict[str, Evidence] = {}
+        self._n = 0
+        self._report_dir = tempfile.mkdtemp(prefix="verdict-reports-")
+
+    # ------------------------------------------------------------ basics
+    def _next_id(self) -> str:
+        self._n += 1
+        return f"E{self._n}"
+
+    def _record(self, kind: EvidenceKind, inputs: dict[str, Any], result: dict[str, Any],
+                output: str = "", command: str | None = None, duration: float = 0.0,
+                valid: bool = True, reason: str | None = None) -> Evidence:
+        ev = Evidence(evidence_id=self._next_id(), kind=kind, inputs=inputs, command=command, result=result,
+                      output_excerpt=output[-EXCERPT_CHARS:], output_sha256=sha256_text(output),
+                      duration_s=round(duration, 2), valid=valid, invalid_reason=reason)
+        self.evidence[ev.evidence_id] = ev
+        if self.trace:
+            self.trace.emit(TraceEvent(case_id=self.case_id, actor="judge", type=TraceType.EVIDENCE,
+                                       data=ev.model_dump(mode="json")))
+        return ev
+
+    def get_evidence(self, evidence_id: str) -> Evidence | None:
+        return self.evidence.get(evidence_id)
+
+    def write_test(self, content: str, name: str | None = None) -> str:
+        probe_id = name or f"P{len(self.probes) + 1}"
+        self.probes[probe_id] = content
+        return probe_id
+
+    def resolve(self, ref: str) -> str:
+        return gitops.resolve(self.repo, ref)
+
+    def _selector(self, wt: str, test: str | None) -> str | None:
+        """Place a probe file in the worktree if `test` is 'probe:<id>'; return the pytest selector."""
+        if test and test.startswith("probe:"):
+            pid = test.split(":", 1)[1]
+            content = self.probes.get(pid)
+            if content is None:
+                raise KeyError(f"unknown probe {pid}")
+            rel = self.adapter.probe_filename(pid)
+            dest = os.path.join(wt, rel)
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            with open(dest, "w", encoding="utf-8") as fh:
+                fh.write(content)
+            return rel
+        return test
+
+    def _run(self, wt: str, test: str | None, env: dict[str, str] | None = None) -> TestRun:
+        selector = self._selector(wt, test)
+        report = os.path.join(self._report_dir, f"r{time.monotonic_ns()}.xml")
+        cmd = self.adapter.test_cmd(selector, report)
+        res = self.sandbox.run(cmd, cwd=wt, env=env)
+        tr = self.adapter.parse(res.exit_code, res.output, report)
+        tr.duration_s, tr.timed_out, tr.command = res.duration_s, res.timed_out, res.command
+        if res.timed_out:
+            tr.status = "error"
+        return tr
+
+    @staticmethod
+    def _first_message(tr: TestRun) -> str:
+        return next(iter(tr.failure_messages.values()), "")
+
+    # ------------------------------------------------------------ experiments
+    def run_tests(self, ref: str, test: str | None = None, env: dict[str, str] | None = None) -> Evidence:
+        with gitops.worktree(self.repo, ref) as wt:
+            tr = self._run(wt, test, env)
+        return self._record(EvidenceKind.RUN_TESTS, {"ref": ref, "test": test, "env": env or {}},
+                            {"status": tr.status, "ran": tr.ran, "passed": tr.passed, "failed": tr.failed,
+                             "errors": tr.errors, "failing": [k for k, v in tr.tests.items() if v != "pass"][:30],
+                             "first_failure": self._first_message(tr)},
+                            tr.output, tr.command, tr.duration_s, valid=tr.status != "error" or tr.ran > 0,
+                            reason=None if tr.status != "error" else "tests could not run (collection/setup error)")
+
+    def compare_before_after(self, test: str, base: str, head: str, confirm_runs: int = 2,
+                             env: dict[str, str] | None = None) -> Evidence:
+        outs_b, outs_h, msgs = [], [], {}
+        out_text, dur = "", 0.0
+        with ExitStack() as stack:
+            wb = stack.enter_context(gitops.worktree(self.repo, base))
+            wh = stack.enter_context(gitops.worktree(self.repo, head))
+            rb, rh = self._run(wb, test, env), self._run(wh, test, env)
+            outs_b.append(rb.status), outs_h.append(rh.status)
+            msgs = {"base": self._first_message(rb), "head": self._first_message(rh)}
+            out_text = f"--- base ---\n{rb.output[-700:]}\n--- head ---\n{rh.output[-700:]}"
+            dur = rb.duration_s + rh.duration_s
+            if rb.status != rh.status:
+                for _ in range(confirm_runs):
+                    outs_b.append(self._run(wb, test, env).status)
+                    outs_h.append(self._run(wh, test, env).status)
+        stable = len(set(outs_b)) == 1 and len(set(outs_h)) == 1
+        base_o, head_o = outs_b[0], outs_h[0]
+        valid, reason = True, None
+        if base_o == "error" and head_o == "error":
+            valid, reason = False, "test errors on both versions (bad test)"
+        elif base_o == "error":
+            valid, reason = False, "test errors on base (cannot compare)"
+        elif not stable:
+            valid, reason = False, "results not stable across repeat runs (possibly flaky)"
+        return self._record(EvidenceKind.COMPARE_BEFORE_AFTER,
+                            {"test": test, "base": base, "head": head, "env": env or {}},
+                            {"base": base_o, "head": head_o, "transition": f"{base_o}->{head_o}",
+                             "stable": stable, "stable_runs": len(outs_b), "base_runs": outs_b,
+                             "head_runs": outs_h, "messages": msgs},
+                            out_text, f"{self.adapter.name} test {test}", dur, valid, reason)
+
+    def rerun(self, test: str, ref: str, n: int = 10, env: dict[str, str] | None = None) -> Evidence:
+        n = max(1, min(n, 30))
+        outcomes, last = [], None
+        with gitops.worktree(self.repo, ref) as wt:
+            for _ in range(n):
+                last = self._run(wt, test, env)
+                outcomes.append(last.status)
+        passes = outcomes.count("pass")
+        fails = outcomes.count("fail")
+        errors = outcomes.count("error")
+        return self._record(EvidenceKind.RERUN, {"test": test, "ref": ref, "n": n, "env": env or {}},
+                            {"passes": passes, "fails": fails, "errors": errors, "n": n,
+                             "flaky": 0 < passes < n and errors == 0, "outcomes": outcomes,
+                             "first_failure": self._first_message(last) if last else ""},
+                            last.output if last else "", last.command if last else None,
+                            valid=errors < n, reason=None if errors < n else "test could not run")
+
+    def bisect(self, test: str, good: str, bad: str, env: dict[str, str] | None = None) -> Evidence:
+        commits = gitops.commits_between(self.repo, good, bad)
+        tested: dict[str, str] = {}
+        with gitops.worktree(self.repo, good) as wt:
+            def outcome(sha: str) -> str:
+                gitops.git(wt, "checkout", "--detach", "-f", sha)
+                gitops.git(wt, "clean", "-fdq")
+                tested[sha] = self._run(wt, test, env).status
+                return tested[sha]
+            if outcome(self.resolve(good)) != "pass":
+                return self._record(EvidenceKind.BISECT, {"test": test, "good": good, "bad": bad},
+                                    {"first_bad": None, "tested": tested}, valid=False,
+                                    reason="test does not pass on the 'good' commit")
+            if not commits or outcome(commits[-1]) != "fail":
+                return self._record(EvidenceKind.BISECT, {"test": test, "good": good, "bad": bad},
+                                    {"first_bad": None, "tested": tested}, valid=False,
+                                    reason="test does not fail on the 'bad' commit")
+            lo, hi = 0, len(commits) - 1          # commits[hi] is known bad
+            while lo < hi:
+                mid = (lo + hi) // 2
+                if outcome(commits[mid]) == "fail":
+                    hi = mid
+                else:
+                    lo = mid + 1
+            first_bad = commits[hi]
+        subject = gitops.git(self.repo, "log", "-1", "--format=%s", first_bad).strip()
+        return self._record(EvidenceKind.BISECT, {"test": test, "good": good, "bad": bad},
+                            {"first_bad": first_bad, "first_bad_subject": subject, "steps": len(tested),
+                             "tested": tested, "candidates": len(commits)})
+
+    def changed_source_lines(self, base: str, head: str) -> dict[str, list[int]]:
+        lines = gitops.changed_lines(self.repo, base, head)
+        ext = ".py" if self.adapter.name == "python" else ""
+        return {f: ls for f, ls in lines.items()
+                if (not ext or f.endswith(ext)) and not self.adapter.is_test_file(f)}
+
+    def mutate(self, ref: str, files_lines: dict[str, list[int]] | None = None, base: str | None = None,
+               max_mutants: int = 10, test: str | None = None) -> Evidence:
+        if files_lines is None:
+            if base is None:
+                raise ValueError("mutate needs files_lines or base")
+            files_lines = self.changed_source_lines(base, ref)
+        results: list[dict[str, Any]] = []
+        with gitops.worktree(self.repo, ref) as wt:
+            baseline = self._run(wt, test)
+            if baseline.status != "pass":
+                return self._record(EvidenceKind.MUTATE, {"ref": ref, "files_lines": files_lines},
+                                    {"mutants": [], "baseline": baseline.status}, baseline.output,
+                                    valid=False, reason="tests do not pass before mutation")
+            budget = max_mutants
+            for file, lines in files_lines.items():
+                path = os.path.join(wt, file)
+                if budget <= 0 or not os.path.exists(path):
+                    continue
+                with open(path, encoding="utf-8", errors="replace") as fh:
+                    original = fh.read()
+                for m in self.adapter.mutants(original, file, lines, limit=budget):
+                    src_lines = original.splitlines(keepends=True)
+                    ln = src_lines[m.line - 1]
+                    src_lines[m.line - 1] = ln[:m.col_start] + m.replacement + ln[m.col_end:]
+                    with open(path, "w", encoding="utf-8") as fh:
+                        fh.write("".join(src_lines))
+                    tr = self._run(wt, test)
+                    outcome = {"fail": "killed", "pass": "survived"}.get(tr.status, "invalid")
+                    if tr.status == "fail" and tr.ran == 0:
+                        outcome = "invalid"
+                    results.append({"mutant": m.label(), "file": m.file, "line": m.line,
+                                    "original": m.original, "replacement": m.replacement, "outcome": outcome,
+                                    "killed_by": [k for k, v in tr.tests.items() if v == "fail"][:5]})
+                    budget -= 1
+                with open(path, "w", encoding="utf-8") as fh:
+                    fh.write(original)
+        killed = sum(r["outcome"] == "killed" for r in results)
+        survived = [r for r in results if r["outcome"] == "survived"]
+        return self._record(EvidenceKind.MUTATE, {"ref": ref, "files_lines": files_lines, "test": test},
+                            {"mutants": results, "killed": killed, "survived": len(survived),
+                             "invalid": sum(r["outcome"] == "invalid" for r in results),
+                             "survivors": [r["mutant"] for r in survived]},
+                            valid=bool(results), reason=None if results else "no mutable lines found")
+
+    def run_old_tests_on_new(self, base: str, head: str) -> Evidence:
+        with ExitStack() as stack:
+            wb = stack.enter_context(gitops.worktree(self.repo, base))
+            wh = stack.enter_context(gitops.worktree(self.repo, head))
+            base_tests = _files(wb, self.adapter.is_test_file)
+            for rel in _files(wh, self.adapter.is_test_file):
+                if rel not in base_tests:
+                    os.remove(os.path.join(wh, rel))
+            for rel in base_tests:
+                dest = os.path.join(wh, rel)
+                os.makedirs(os.path.dirname(dest), exist_ok=True)
+                shutil.copy2(os.path.join(wb, rel), dest)
+            tr = self._run(wh, None)
+        failing = [k for k, v in tr.tests.items() if v in ("fail", "error")]
+        return self._record(EvidenceKind.RUN_OLD_TESTS_ON_NEW, {"base": base, "head": head},
+                            {"status": tr.status, "ran": tr.ran, "failing": failing[:30],
+                             "messages": dict(list(tr.failure_messages.items())[:5])},
+                            tr.output, tr.command, tr.duration_s,
+                            valid=tr.ran > 0, reason=None if tr.ran > 0 else "old tests could not run")
+
+    def verify_patch(self, patch: str, ref: str, target: str | None = None) -> Evidence:
+        violations = check_patch(patch)
+        if violations:
+            return self._record(EvidenceKind.VERIFY_PATCH, {"ref": ref, "target": target},
+                                {"applied": False, "anti_cheat": violations, "verified": False},
+                                valid=False, reason="patch weakens tests or edits protected files")
+        with gitops.worktree(self.repo, ref) as wt:
+            check = gitops.git(wt, "apply", "--check", "-", check=False, input_text=patch)
+            try:
+                gitops.git(wt, "apply", "-", input_text=patch)
+            except gitops.GitError as exc:
+                return self._record(EvidenceKind.VERIFY_PATCH, {"ref": ref, "target": target},
+                                    {"applied": False, "verified": False}, str(exc) + check,
+                                    valid=False, reason="patch does not apply")
+            tgt = self._run(wt, target) if target else None
+            suite = self._run(wt, None)
+        verified = (tgt is None or tgt.status == "pass") and suite.status == "pass"
+        return self._record(EvidenceKind.VERIFY_PATCH, {"ref": ref, "target": target},
+                            {"applied": True, "target": tgt.status if tgt else None, "suite": suite.status,
+                             "suite_failing": [k for k, v in suite.tests.items() if v != "pass"][:20],
+                             "verified": verified, "anti_cheat": []},
+                            suite.output, suite.command, suite.duration_s)
+
+    def verify_revert(self, commit: str, ref: str, test: str) -> Evidence:
+        with gitops.worktree(self.repo, ref) as wt:
+            before = self._run(wt, test)
+            try:
+                gitops.git(wt, "revert", "--no-edit", commit)
+            except gitops.GitError as exc:
+                return self._record(EvidenceKind.VERIFY_REVERT, {"commit": commit, "ref": ref, "test": test},
+                                    {"before": before.status, "reverted": False}, str(exc),
+                                    valid=False, reason="revert does not apply cleanly")
+            after = self._run(wt, test)
+            suite = self._run(wt, None)
+        fixed = before.status == "fail" and after.status == "pass"
+        return self._record(EvidenceKind.VERIFY_REVERT, {"commit": commit, "ref": ref, "test": test},
+                            {"before": before.status, "after": after.status, "suite_after": suite.status,
+                             "reverted": True, "revert_fixes": fixed},
+                            after.output, after.command, after.duration_s,
+                            valid=before.status != "error", reason=None if before.status != "error" else
+                            "reproduction errors before revert")
+
+    def api_diff(self, base: str, head: str) -> Evidence:
+        with ExitStack() as stack:
+            api_b = self.adapter.public_api(stack.enter_context(gitops.worktree(self.repo, base)))
+            api_h = self.adapter.public_api(stack.enter_context(gitops.worktree(self.repo, head)))
+        removed = sorted(set(api_b) - set(api_h))
+        changed = sorted(k for k in set(api_b) & set(api_h) if api_b[k] != api_h[k])
+        added = sorted(set(api_h) - set(api_b))
+        return self._record(EvidenceKind.API_DIFF, {"base": base, "head": head},
+                            {"removed": removed, "changed": {k: [api_b[k], api_h[k]] for k in changed},
+                             "added": added, "breaking": bool(removed or changed)})
+
+
+def _files(root: str, pred) -> list[str]:
+    out = []
+    for r, dirs, files in os.walk(root):
+        dirs[:] = [d for d in dirs if not d.startswith(".") and d not in ("node_modules", "__pycache__")]
+        for f in files:
+            rel = os.path.relpath(os.path.join(r, f), root).replace(os.sep, "/")
+            if pred(rel):
+                out.append(rel)
+    return out

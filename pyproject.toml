@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "verdict"
+version = "0.1.0"
+description = "Verdict: a multi-agent AI for developer workflows that only states facts it has proven by running code."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = [
+    "pydantic>=2.6",
+    "litellm>=1.40",
+    "PyGithub>=2.3",
+    "pytest>=8.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest-timeout>=2.3"]
+
+[project.scripts]
+verdict = "verdict.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"verdict.prompts" = ["*.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
