@@ -64,6 +64,9 @@ class CaseRunner:
             parts.append("CI log excerpt:\n" + wrap(c.ci_log[-4000:], "ci_log", 4000))
         if c.alert and role in ("lead", "incident_responder"):
             parts.append("Alert:\n" + wrap(c.alert.model_dump_json(), "alert", 2000))
+        if getattr(self, "baseline_text", "") and role in ("lead", "polygraph", "nemesis", "skeptic"):
+            parts.append("BASELINE CHECKS ALREADY RUN BY CODE (cite these evidence ids; do not repeat them):\n"
+                         + self.baseline_text)
         if role == "lead":
             depth_key = c.depth.value if c.type == CaseType.PR else "*"
             allowed = SUBAGENTS_FOR.get(c.type, {}).get(depth_key, [])
@@ -174,10 +177,8 @@ class CaseRunner:
         baseline = self._baseline_checks()
         lead_board = HypothesisBoard()
         self.boards["lead"] = lead_board
+        self.baseline_text = "\n".join(f"- {b['evidence_id']} {b['kind']}: {b['summary']}" for b in baseline)
         context = self._case_context("lead")
-        if baseline:
-            context += "\n\nBASELINE CHECKS ALREADY RUN BY CODE (cite these evidence ids; do not repeat them):\n" + \
-                "\n".join(f"- {b['evidence_id']} {b['kind']}: {b['summary']}" for b in baseline)
         lead = AgentLoop("lead", self._lead_goal(), context, self.deps, lead_board,
                          max_steps=14, dispatcher=self._dispatch)
         outcome = lead.run()

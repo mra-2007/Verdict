@@ -7,6 +7,7 @@ here: the model chooses each action; code only validates and executes it.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -21,6 +22,9 @@ from .untrusted import clean, redact_obj, wrap
 ROLE_TIER = {"lead": "strong", "polygraph": "strong", "nemesis": "strong", "build_doctor": "strong",
              "incident_responder": "strong", "skeptic": "cheap"}
 HISTORY_TURNS = 5
+MAX_PUSHBACKS = 2
+CHECKABLE_CLAIM = re.compile(r"(?i)\bfix(?:es|ed)?\b|#\d+|\badds?\b.*\btests?\b|\btests? (?:added|for)\b|"
+                             r"breaking|backward|compatib|housekeeping|no functional|refactor only|crash")
 MAX_FORMAT_ERRORS = 3
 
 
@@ -121,6 +125,7 @@ class AgentLoop:
                     {"role": "user", "content": f"GOAL: {self.goal}\n\nCASE CONTEXT:\n{self.context}\n\n"
                                                 f"{self._board_text()}"}]
         format_errors = 0
+        pushbacks = 0
         while True:
             if self.d.policy.kill_switch_active(self.d.case_id):
                 self._emit(TraceType.KILL_SWITCH, {"agent": self.role})
@@ -168,6 +173,14 @@ class AgentLoop:
             if "update_hypotheses" in action and "update_hypotheses" in self.allowed:
                 observation_parts.append("hypotheses: " + self._apply_updates(action["update_hypotheses"]))
 
+            if isinstance(action.get("finish"), dict) and pushbacks < MAX_PUSHBACKS:
+                objection = self._review_finish(action["finish"], out)
+                if objection:
+                    pushbacks += 1
+                    self._emit(TraceType.POLICY_DECISION, {"finish_review": objection[:300], "pushback": pushbacks})
+                    messages.append({"role": "user", "content": "REVIEW OF YOUR FINISH (not accepted yet): " + objection
+                                     + "\n" + self._board_text()})
+                    continue
             if isinstance(action.get("finish"), dict):
                 fin = action["finish"]
                 out.findings = [dict(f, source_agent=self.role) for f in fin.get("findings") or [] if isinstance(f, dict)]
@@ -197,6 +210,24 @@ class AgentLoop:
                              + wrap(obs, f"tool:{tool or 'none'}", limit=3500) + "\n\n" + self._board_text()})
         out.steps = self.step_no
         return out
+
+    def _review_finish(self, fin: dict[str, Any], out: AgentOutcome) -> str:
+        """Push back (once or twice) on finishes that skip checks a sub-agent can actually run."""
+        if self.role not in ("polygraph", "nemesis", "build_doctor", "incident_responder"):
+            return ""
+        findings = [f for f in fin.get("findings") or [] if isinstance(f, dict)]
+        if not out.tools_used:
+            return ("You finished without running any check. Use your tools to test at least the most important "
+                    "hypothesis, then finish.")
+        lazy = [str(f.get("title", "")) for f in findings
+                if f.get("category") == "claim_unverifiable" and not f.get("evidence_ids")
+                and CHECKABLE_CLAIM.search(str(f.get("title", "")))]
+        if lazy:
+            return ("These claims ARE checkable, so 'claim_unverifiable' is not acceptable: " + "; ".join(lazy[:3]) +
+                    ". Bug-fix claim: write_test a reproduction from the issue, then compare_before_after. "
+                    "Tests claim: cite the mutate evidence. Breaking-change claim: cite api_diff / run_old_tests_on_new "
+                    "evidence (baseline ids are in your context). Then finish with claim_false or claim_verified.")
+        return ""
 
     def _final_finish(self, messages: list[dict[str, str]], out: AgentOutcome) -> None:
         """Out of steps: one last call asking the agent to report what it has PROVEN so far."""
