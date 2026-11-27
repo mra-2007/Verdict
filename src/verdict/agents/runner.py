@@ -43,6 +43,9 @@ class CaseRunner:
         self.trace = trace or ListTrace()
         if judge is not None and judge.trace is None:
             judge.trace = self.trace
+        if judge is not None and hasattr(judge.sandbox, "stop_check"):
+            # kill switch reaches into running tests, not just between agent steps
+            judge.sandbox.stop_check = lambda: self.policy.kill_switch_active(case.case_id)
         self.toolbox = Toolbox(case, judge=judge, trace=self.trace, clerk=clerk)
         self.traces_dir = traces_dir
         self.raw_findings: list[dict[str, Any]] = []

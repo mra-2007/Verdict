@@ -106,7 +106,7 @@ class Judge:
         res = self.sandbox.run(cmd, cwd=wt, env=env, network=False)
         tr = self.adapter.parse(res.exit_code, res.output, report)
         tr.duration_s, tr.timed_out, tr.command = res.duration_s, res.timed_out, res.command
-        if res.timed_out:
+        if res.timed_out or res.stopped:
             tr.status = "error"
         return tr
 

@@ -20,12 +20,15 @@ def test_local_sandbox_timeout(tmp_path):
 def test_docker_command_has_no_network_and_no_secrets(monkeypatch, tmp_path):
     captured = {}
 
-    def fake_run(cmd, **kw):
-        captured["cmd"] = cmd
-        class R: returncode, stdout, stderr = 0, "", ""
-        return R()
+    class FakePopen:
+        def __init__(self, cmd, **kw):
+            captured["cmd"] = cmd
+            self.returncode = 0
+
+        def communicate(self, timeout=None):
+            return "", None
     monkeypatch.setenv("GITHUB_TOKEN", "ghp_secretsecret")
-    monkeypatch.setattr("verdict.judge.sandbox.subprocess.run", fake_run)
+    monkeypatch.setattr("verdict.judge.sandbox.subprocess.Popen", FakePopen)
     DockerSandbox().run(["python", "-m", "pytest"], cwd=str(tmp_path))
     cmd = " ".join(captured["cmd"])
     assert "--network none" in cmd and "ghp_" not in cmd and "GITHUB_TOKEN" not in cmd
