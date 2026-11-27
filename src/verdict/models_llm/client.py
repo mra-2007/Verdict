@@ -57,7 +57,7 @@ class LiteLLMClient:
     timeout_s: int = 90
     retries_per_model: int = 2
     backoff_s: float = 2.0
-    temperature: float = 0.2
+    temperature: float | None = 0.2
     record_path: str | None = None
     cache_enabled: bool = True
     _cache: dict[str, LLMReply] = field(default_factory=dict, repr=False)
@@ -73,6 +73,7 @@ class LiteLLMClient:
                  max_tokens: int = 1500) -> LLMReply:
         import litellm  # imported lazily so mock mode needs no provider setup
         litellm.suppress_debug_info = True
+        litellm.drop_params = True   # e.g. newer Gemini models reject `temperature`: drop unsupported params
 
         key = sha256_text(json.dumps([tier, json_mode, max_tokens, messages], sort_keys=True))
         if self.cache_enabled and key in self._cache:
@@ -85,8 +86,9 @@ class LiteLLMClient:
             while attempt <= self.retries_per_model:
                 try:
                     kwargs: dict[str, Any] = dict(model=model, messages=messages, max_tokens=max_tokens,
-                                                  temperature=self.temperature, timeout=self.timeout_s,
-                                                  num_retries=0)
+                                                  timeout=self.timeout_s, num_retries=0)
+                    if self.temperature is not None:
+                        kwargs["temperature"] = self.temperature
                     if use_json:
                         kwargs["response_format"] = {"type": "json_object"}
                     resp = litellm.completion(**kwargs)
@@ -98,6 +100,9 @@ class LiteLLMClient:
                 except Exception as exc:  # classify by class name to stay provider/version independent
                     name = _err_name(exc)
                     msg = str(exc)[:400].replace("\n", " ")
+                    if name == "BadRequestError" and "temperature" in msg and kwargs.get("temperature") is not None:
+                        self.temperature = None   # provider rejects temperature even after dropping: send without it
+                        continue
                     if name == "BadRequestError" and use_json and ("response_format" in msg or "json" in msg.lower()):
                         use_json = False          # provider rejects JSON mode: same model, plain text
                         continue
