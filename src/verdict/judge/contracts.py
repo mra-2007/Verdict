@@ -208,6 +208,7 @@ def rows_for(contracts: list[Contract], base_res: list[dict], head_res: list[dic
     for c, b, h in zip(contracts, base_res, head_res):
         ran = b.get("status") != "import_error" and h.get("status") != "import_error"
         row = {"call": c.call, "expect": c.expect, "base": show(b), "head": show(h), "ran": ran,
+               "module": c.module, "func": c.func,
                "head_error": h.get("value") if h.get("status") == "raised" else None,
                "base_error": b.get("value") if b.get("status") == "raised" else None}
         if ran:

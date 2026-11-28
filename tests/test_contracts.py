@@ -198,3 +198,28 @@ def test_fuzz_specs_are_validated():
         K.parse({"call": "total(lists(ints(0, 5)))", "expect": "equals:3"})
     c = K.parse({"call": "total(lists(floats(0, 1)), code=one_of('TEN', None))", "runs": 9999})
     assert c.fuzz and c.runs == 300
+
+
+def test_proven_contracts_become_verified_tests_and_one_liners(tmp_path, monkeypatch):
+    """Proof -> protection: a proven claim_false and a proven behaviour change become pytest tests that code ran
+    (bug test fail->fail, regression test pass->fail) plus commands anyone can run."""
+    import json
+    from verdict.agents.livecheck import run_scenario
+    from verdict.interfaces import ScriptedLLM
+    monkeypatch.chdir(tmp_path)
+
+    def model(messages, tier):
+        if tier == "council":
+            return {"contracts": [{"call": "total([1.006])"}], "why": "rounding"}
+        return {"finish": {"summary": "-", "findings": []}}
+
+    run_scenario("pr", ScriptedLLM(fn=model), case_id="prot")
+    events = [json.loads(line) for line in open(tmp_path / "traces" / "prot.jsonl")]
+    regs = [e["data"] for e in events if e["type"] == "tool_call" and e["data"].get("tool") == "regression_test"]
+    kinds = {r["kind"]: r["transition"] for r in regs}
+    assert kinds.get("regression") == "pass->fail" and kinds.get("bug") == "fail->fail"
+    comment = (tmp_path / "outbox" / "prot" / "01-comment.md").read_text()
+    assert 'python -c "from calc import average; print(repr(average([])))"' in comment
+    pr = json.loads((tmp_path / "outbox" / "prot" / "03-draft-pr.json").read_text())
+    body = json.dumps(pr)
+    assert "assert total([1.006]) == 1.01" in body

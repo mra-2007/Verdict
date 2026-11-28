@@ -736,6 +736,18 @@ class CaseRunner:
         c = self.case
         labels = self._labels(findings)
         summary = self._summary(findings, status, tracker, note)
+        regression_tests: list[dict[str, Any]] = []
+        if status != VerdictStatus.STOPPED and not self.policy.kill_switch_active(c.case_id):
+            try:
+                from .regress import protect
+                regression_tests = protect(findings, self.toolbox, self.judge, c)
+            except Exception as exc:
+                self.trace.emit(TraceEvent(case_id=c.case_id, actor="regress", type=TraceType.ERROR,
+                                           data={"regression_tests": clean(str(exc), 300)}))
+            for t in regression_tests:
+                self.trace.emit(TraceEvent(case_id=c.case_id, actor="regress", type=TraceType.TOOL_CALL,
+                                           data={"tool": "regression_test", "path": t["path"], "kind": t["kind"],
+                                                 "transition": t["transition"], "evidence_id": t["evidence_id"]}))
         evidence = [e.model_dump(mode="json") for e in self.toolbox.all_evidence()]
         # evidence files never contain secrets or tracking tokens (masked value by value, before dumping)
         blob = json.dumps(redact_obj({"case_id": c.case_id, "format": "verdict-evidence/1",
@@ -755,17 +767,20 @@ class CaseRunner:
         if c.type == CaseType.INCIDENT:
             actions.insert(0, OutputAction(kind="open_issue", payload={"title": f"[verdict] incident {c.case_id}"}))
         vaccines = [f for f in findings if f.vaccine and f.verdict == V.PROVEN]
-        if vaccines and self.judge is not None:
+        if (vaccines or regression_tests) and self.judge is not None and c.type == CaseType.PR:
             files = {}
             for n, f in enumerate(vaccines, 1):
                 path = self.judge.adapter.probe_filename(f"vaccine_{c.case_id}_{n}".replace("-", "_"))
                 f.vaccine["path"] = path
                 files[path] = f.vaccine["content"]
+            for t in regression_tests:
+                files[t["path"]] = t["content"]
             actions.append(OutputAction(kind="open_draft_pr", payload={
                 "branch": f"agent/verdict-{c.case_id}", "base": c.head_ref, "draft": True,
-                "title": f"[verdict] {len(files)} verified test(s) for gaps found in {c.case_id}",
+                "title": f"[verdict] {len(files)} verified test(s) for problems found in {c.case_id}",
                 "files": files,
-                "evidence_ids": [f.vaccine["evidence_id"] for f in vaccines]}))
+                "evidence_ids": [f.vaccine["evidence_id"] for f in vaccines] +
+                                [t["evidence_id"] for t in regression_tests]}))
         self._remember(c, findings, ev_path)
         hyps = [h for b in self.boards.values() for h in b.snapshot()]
         verdict = Verdict(case_id=c.case_id, status=status, summary=summary, findings=findings, labels=labels,
