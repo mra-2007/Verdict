@@ -180,10 +180,17 @@ class GitHubPublisher:
 
         self._authorize(case, "open_draft_pr", payload)
 
-        self.repo.create_git_ref(
-            ref=f"refs/heads/{branch}",
-            sha=commit.sha
-        )
+        # a re-run of the same case finds its earlier branch: use the next free agent/verdict-<case>-N name
+        for attempt in range(1, 6):
+            candidate = branch if attempt == 1 else f"{branch}-{attempt}"
+            try:
+                self.repo.create_git_ref(ref=f"refs/heads/{candidate}", sha=commit.sha)
+            except GithubException as exc:
+                if exc.status == 422 and attempt < 5:
+                    continue
+                raise
+            branch = candidate
+            break
 
         for path, content in files.items():
             self._authorize(case, "open_draft_pr", payload)
