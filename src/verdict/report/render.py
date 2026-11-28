@@ -142,17 +142,23 @@ def render_incident_issue(verdict: Verdict, case: Case | None = None) -> tuple[s
 def render_draft_pr(verdict: Verdict, files: dict[str, str]) -> tuple[str, str]:
     fix = verdict.fix or {}
     tests = len(files) - len(fix.get("paths", []))
-    title = (f"[verdict] verified fix + {tests} test(s) for {verdict.case_id}" if fix else
+    title = ((f"[verdict] verified fix + {tests} test(s) for {verdict.case_id}" if tests else
+              f"[verdict] verified fix for {verdict.case_id}") if fix else
              f"[verdict] {len(files)} verified test(s) for gaps found in {verdict.case_id}")
     lines = ["Tests written by Verdict and verified by running them. Vaccine tests pass on the reviewed code and "
              "catch planted bugs the existing tests missed; contract tests turn proven findings into checks. "
              "Review before merging; Verdict never merges.", ""]
     if fix:
         from ..agents.fixit import describe
-        lines = ["**Fix (written by AI, proved by code)** - " + _cell(describe({**fix, "files": {p: "" for p in
-                                                                                         fix.get("paths", [])}}), 600),
-                 "", "The AI wrote the change; Verdict then applied it on top of this PR, re-ran every expectation "
-                 "and the test suite, and rejected edits to tests. Review before merging; Verdict never merges.", ""]
+        how = {"verify_fix": ("**Fix (written by AI, proved by code)**", "The AI wrote the change; Verdict then applied "
+                              "it on top of the PR, re-ran every expectation and the test suite, and rejected edits to tests."),
+               "verify_patch": ("**Fix (written by the Build Doctor, proved by code)**", "Verdict applied the patch: the "
+                                "failing test and the test suite pass with it, and no test was weakened."),
+               "verify_revert": ("**Revert (proved by code)**", "A git revert of the culprit commit: Verdict checked that "
+                                 "the failing check passes and the test suite passes after it.")}
+        head, why = how.get(fix.get("kind"), how["verify_fix"])
+        lines = [head + " - " + _cell(describe({**fix, "files": {p: "" for p in fix.get("paths", [])}}), 600),
+                 "", why + " Review before merging; Verdict never merges.", ""]
     for f in verdict.findings:
         if f.vaccine and f.vaccine.get("path"):
             lines.append(f"- `{f.vaccine['path']}` — {_cell(f.fact, 250)} (evidence {f.vaccine.get('evidence_id')})")
