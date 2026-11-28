@@ -51,7 +51,9 @@ class PythonAdapter:
     def test_cmd(self, selector: str | None, report_path: str) -> list[str]:
         cmd = [self.python, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-o", "junit_family=xunit2",
                f"--junitxml={report_path}", "--rootdir=."]
-        if selector:
+        if isinstance(selector, (list, tuple)):
+            cmd.extend(selector)
+        elif selector:
             cmd.append(selector)
         return cmd
 

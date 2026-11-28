@@ -94,6 +94,9 @@ class Judge:
         if install_error:
             return TestRun(status="error", exit_code=1, output="[verdict] dependency install failed\n" + install_error)
         selector = self._selector(wt, test)
+        scope = getattr(self, "test_scope", None)
+        if selector is None and scope:          # big repo: "the suite" = the test files the change can reach
+            selector = [f for f in scope if os.path.exists(os.path.join(wt, f))] or None
         if self.in_container:
             report = os.path.join(wt, ".verdict-report.xml")
             cmd = self.adapter.test_cmd(selector, ".verdict-report.xml")
@@ -109,6 +112,9 @@ class Judge:
         if res.timed_out or res.stopped:
             tr.status = "error"
         return tr
+
+    def suite_label(self) -> str:
+        return getattr(self, "scope_note", "") or "full suite"
 
     @staticmethod
     def _first_message(tr: TestRun) -> str:
@@ -293,7 +299,7 @@ class Judge:
             tr = self._run(wh, None)
         failing = [k for k, v in tr.tests.items() if v in ("fail", "error")]
         return self._record(EvidenceKind.RUN_OLD_TESTS_ON_NEW, {"base": base, "head": head},
-                            {"status": tr.status, "ran": tr.ran, "failing": failing[:30],
+                            {"status": tr.status, "ran": tr.ran, "failing": failing[:30], "suite_scope": self.suite_label(),
                              "messages": dict(list(tr.failure_messages.items())[:5])},
                             tr.output, tr.command, tr.duration_s,
                             valid=tr.ran > 0, reason=None if tr.ran > 0 else "old tests could not run")
@@ -326,6 +332,7 @@ class Judge:
         return self._record(EvidenceKind.VERIFY_PATCH, {"ref": ref, "target": target, "patch": patch[:20000]},
                             {"applied": True, "target": tgt.status if tgt else None, "suite": suite.status,
                              "suite_failing": [k for k, v in suite.tests.items() if v != "pass"][:20],
+                             "suite_scope": self.suite_label(),
                              "verified": verified, "anti_cheat": []},
                             suite.output, suite.command, suite.duration_s)
 
@@ -343,6 +350,7 @@ class Judge:
         fixed = before.status == "fail" and after.status == "pass"
         return self._record(EvidenceKind.VERIFY_REVERT, {"commit": commit, "ref": ref, "test": test},
                             {"before": before.status, "after": after.status, "suite_after": suite.status,
+                             "suite_scope": self.suite_label(),
                              "reverted": True, "revert_fixes": fixed},
                             after.output, after.command, after.duration_s,
                             valid=before.status != "error", reason=None if before.status != "error" else

@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 
 SKIP_DIRS = {".git", ".venv", "venv", "node_modules", "__pycache__", "build", "dist", ".tox", ".verdict",
              "site-packages"}
-MAX_FILES = 3000
+MAX_FILES = 10000
 
 
 def _is_test(rel: str) -> bool:

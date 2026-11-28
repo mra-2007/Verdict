@@ -58,11 +58,12 @@ def describe(ev: Evidence) -> str:
     if k == EvidenceKind.VERIFY_PATCH:
         if r.get("anti_cheat"):
             return f"Patch rejected: {'; '.join(r['anti_cheat'][:2])}."
-        return (f"Patch applied={r.get('applied')}; target test: {r.get('target')}; full suite: {r.get('suite')}"
+        return (f"Patch applied={r.get('applied')}; target test: {r.get('target')}; "
+                f"{r.get('suite_scope') or 'full suite'}: {r.get('suite')}"
                 f" -> {'verified' if r.get('verified') else 'not verified'}.")
     if k == EvidenceKind.VERIFY_REVERT:
         return (f"Reverting {_short(i.get('commit'))}: `{_test_name(i.get('test'))}` {r.get('before')} -> "
-                f"{r.get('after')} (suite after revert: {r.get('suite_after')}).")
+                f"{r.get('after')} ({r.get('suite_scope') or 'full suite'} after revert: {r.get('suite_after')}).")
     if k == EvidenceKind.VERIFY_VACCINE:
         return (f"New test `{_test_name(i.get('test'))}` {r.get('head')} on head and caught {r.get('killed')} of "
                 f"{r.get('total')} planted bugs -> {'verified vaccine' if r.get('verified') else 'not a vaccine'}.")

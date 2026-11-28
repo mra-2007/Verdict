@@ -78,6 +78,7 @@ All written from scratch in Python (no scikit-learn, nothing extra to install); 
 | Part | Algorithm | Used for | Quality (measured) |
 |---|---|---|---|
 | Code graph (`judge/codegraph.py`) | AST call graph; BFS over callers; PageRank | blast radius of a change, callers to attack, tests that reach it; GraphRAG-style context so agents on big repos read the right code | exact for static calls; dynamic calls are not seen |
+| Test selection (`runner._set_test_scope`) | code graph: tests that reach the changed functions | on repositories with 40+ test files, experiments run only the affected test files instead of the whole suite; every result names its scope | Django-sized repo: graph in 6.5 s (2,786 files, 28,880 functions) |
 | CI-log classifier (`ml/tree.py`) | CART decision tree (gini) on 11 yes/no log features | first guess for Build Doctor: flaky / real bug / dependency / infra / environment, shown with its rule path | 84% leave-one-out on 37 hand-labelled logs |
 | PR risk (`ml/logreg.py`) | logistic regression (gradient descent, L2) on code-measured diff metrics | risk hint for triage, with the factors that raised it; can raise risk, never lower it | 90% leave-one-out on 31 labelled PRs |
 | Clerk memory recall (`ml/knn.py`) | k-nearest neighbours, TF-IDF vectors, cosine similarity | finds the most similar past *proven* failure even when worded differently | — |

@@ -102,6 +102,12 @@ Run the Trap Pack yourself (needs a model key): `python -m trap_harness --run 3`
 | `verdict stop` / `verdict resume` | kill switch on / off |
 | `verdict doctor` | check the setup |
 
+## Big repositories
+
+The code graph is built from the AST in seconds (Django: 2,786 files, 28,880 functions in 6.5 s). Agents get only
+the changed functions, their callers and the tests that reach them, and on repositories with 40+ test files every
+experiment runs only those affected test files instead of the whole suite (each result says which scope it used).
+
 ## Languages
 
 Python: full (tests, mutation testing, contracts, bisect, verified patches). Other languages: static diff checks,

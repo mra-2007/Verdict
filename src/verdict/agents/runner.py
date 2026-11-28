@@ -29,6 +29,7 @@ SUBAGENTS_FOR = {
     CaseType.BUILD_FAILURE: {"*": ["build_doctor"]},
     CaseType.INCIDENT: {"*": ["incident_responder"]},
 }
+TEST_SCOPE_MIN_FILES = 40          # fewer test files than this: always run the full suite
 SUBAGENT_STEPS = {"polygraph": 14, "nemesis": 14, "build_doctor": 14, "incident_responder": 14}
 MAX_DISPATCH_PER_AGENT = 2
 
@@ -149,6 +150,34 @@ class CaseRunner:
                                                  "reason": f"required for {c.depth.value} PR reviews; the Lead did not send it"}))
                 self._dispatch(name, "Try to break this change: write contracts (same_as_base) for edge cases of the "
                                      "changed functions, then report proven behaviour changes.")
+
+    def _set_test_scope(self) -> None:
+        """Big repositories: run only the test files the change can reach (code graph) wherever an experiment
+        would run the whole suite. Small repositories keep the full suite. Every result says which it used."""
+        j = self.judge
+        if j is None or getattr(j.adapter, "name", "") != "python":
+            return
+        try:
+            imp = self.toolbox.impact_report()
+            g = self.toolbox.graph("head")
+        except Exception:
+            return
+        test_files = {f.file for f in g.funcs.values() if f.is_test}
+        if len(test_files) < TEST_SCOPE_MIN_FILES or not imp.get("tests"):
+            return
+        chosen = sorted({g.funcs[t].file for t in imp["tests"] if t in g.funcs})
+        base = self.case.base_ref or self.case.meta.get("last_green")
+        try:
+            chosen += [f for f in j.changed_source_lines(base, self.case.head_ref or "HEAD")
+                       if f in test_files and f not in chosen] if base else []
+        except Exception:
+            pass
+        if not chosen:
+            return
+        j.test_scope = chosen
+        j.scope_note = f"affected test files ({len(chosen)} of {len(test_files)}, chosen by the code graph)"
+        self.trace.emit(TraceEvent(case_id=self.case.case_id, actor="codegraph", type=TraceType.TOOL_CALL,
+                                   data={"tool": "test_selection", "files": chosen[:30], "of": len(test_files)}))
 
     def _graph_text(self) -> str:
         """Code graph around the change (code, no AI), computed once per case: GraphRAG-style context so agents
@@ -520,6 +549,7 @@ class CaseRunner:
             findings = [f for i, r in enumerate(raw, 1) if (f := build_finding(r, f"F{i}", self.toolbox, c))]
             return self._finish(findings, VerdictStatus.COMPLETE, tracker, None)
 
+        self._set_test_scope()
         baseline = self._baseline_checks()
         lead_board = HypothesisBoard()
         self.boards["lead"] = lead_board
