@@ -94,15 +94,15 @@ def test_record_then_replay(fake_litellm, tmp_path):
 
 def test_from_env_errors_are_clear(tmp_path, monkeypatch):
     for k in ("VERDICT_MODEL_CHEAP", "VERDICT_MODEL_STRONG", "VERDICT_MODEL_FALLBACK", "GROQ_API_KEY",
-              "GEMINI_API_KEY", "VERDICT_MOCK_REPLAY"):
+              "GEMINI_API_KEY", "VERDICT_MOCK_REPLAY", "NVIDIA_NIM_API_KEY", "OPENROUTER_API_KEY"):
         monkeypatch.delenv(k, raising=False)
-    with pytest.raises(ConfigError, match="No models configured"):
+    with pytest.raises(ConfigError, match="No usable model"):
         from_env(None)
     env = tmp_path / ".env"
     env.write_text("VERDICT_MODEL_STRONG=groq/some-model\nVERDICT_MODEL_CHEAP=gemini/other # comment\n")
     loaded = load_dotenv(str(env))
     assert "VERDICT_MODEL_STRONG" in loaded
-    with pytest.raises(ConfigError, match="GROQ_API_KEY"):
+    with pytest.raises(ConfigError, match="GROQ_API_KEY"):     # no key for any configured model
         from_env(None)
     monkeypatch.setenv("GROQ_API_KEY", "x")
     monkeypatch.setenv("GEMINI_API_KEY", "y")
@@ -193,3 +193,11 @@ def test_daily_quota_skips_model_for_the_session(fake_litellm, monkeypatch):
     assert llm.complete(MSG).model == "ok/1"
     assert llm.complete([{"role": "user", "content": "second json"}]).model == "ok/1"
     assert [c["model"] for c in calls].count("groq/big") == 1
+
+
+def test_default_models_from_keys(monkeypatch):
+    from verdict.models_llm.client import describe_config
+    cfg = describe_config({"GROQ_API_KEY": "x"})
+    assert cfg["defaulted"] and cfg["strong"] == ["groq/openai/gpt-oss-120b"]
+    cfg = describe_config({"VERDICT_MODEL_STRONG": "nvidia_nim/a,groq/b", "GROQ_API_KEY": "x"})
+    assert cfg["strong"] == ["groq/b"] and cfg["skipped_no_key"] == ["nvidia_nim/a"]

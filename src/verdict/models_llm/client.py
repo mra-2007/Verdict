@@ -274,14 +274,37 @@ class MockReplayClient:
                         tokens_out=it.get("tokens_out", 0), est_usd=0.0, cached=True)
 
 
+DEFAULT_MODELS = [   # used only when no VERDICT_MODEL_* variable is set: free models for the keys you have
+    ("NVIDIA_NIM_API_KEY", "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b", "nvidia_nim/nvidia/nemotron-3.5-lightning-30b-a3b"),
+    ("GROQ_API_KEY", "groq/openai/gpt-oss-120b", "groq/openai/gpt-oss-20b"),
+    ("GEMINI_API_KEY", "gemini/gemini-3.5-flash", "gemini/gemini-3.5-flash-lite"),
+    ("OPENROUTER_API_KEY", "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
+     "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"),
+]
+
+
 def describe_config(env: dict[str, str] | None = None) -> dict[str, Any]:
     env = env if env is not None else dict(os.environ)
     cheap, strong, fb = (_split(env.get(k)) for k in ("VERDICT_MODEL_CHEAP", "VERDICT_MODEL_STRONG",
                                                       "VERDICT_MODEL_FALLBACK"))
     keys = {name: bool(env.get(name)) for names in KEY_FOR_PREFIX.values() for name in names}
+    defaulted = False
+    if not strong and not cheap:          # no model variables: pick free models for whichever keys are present
+        for key, s_model, c_model in DEFAULT_MODELS:
+            if env.get(key):
+                strong.append(s_model)
+                cheap.append(c_model)
+        defaulted = bool(strong)
+
+    def usable(m: str) -> bool:           # a model whose provider key is missing is skipped, not fatal
+        names = KEY_FOR_PREFIX.get(m.split("/", 1)[0])
+        return not names or any(env.get(n) for n in names)
+    skipped = sorted({m for m in cheap + strong + fb if not usable(m)})
+    cheap, strong, fb = ([m for m in x if usable(m)] for x in (cheap, strong, fb))
     # The strong tier never falls back to the cheap model: a weak model doing investigation work produces
     # unproven claims. If all strong models fail, the agents stop and Verdict posts a facts-only report.
-    return {"cheap": cheap + fb, "strong": strong + fb, "keys_present": {k: v for k, v in keys.items() if v}}
+    return {"cheap": cheap + fb, "strong": strong + fb, "keys_present": {k: v for k, v in keys.items() if v},
+            "skipped_no_key": skipped, "defaulted": defaulted}
 
 
 def from_env(env_file: str | None = ".env", **overrides: Any):
@@ -292,17 +315,13 @@ def from_env(env_file: str | None = ".env", **overrides: Any):
     if replay:
         return MockReplayClient(replay)
     cfg = describe_config()
+    if cfg.get("skipped_no_key"):
+        print(f"[verdict] skipping models without an API key: {', '.join(cfg['skipped_no_key'])}", flush=True)
+    if cfg.get("defaulted"):
+        print(f"[verdict] no VERDICT_MODEL_* set; using free defaults for your keys: {cfg['strong']}", flush=True)
     if not cfg["strong"]:
-        raise ConfigError("No models configured. Set VERDICT_MODEL_STRONG (and ideally VERDICT_MODEL_CHEAP and "
-                          "VERDICT_MODEL_FALLBACK) in .env, using LiteLLM ids like 'gemini/<model>' or 'groq/<model>'.")
-    missing = []
-    for model in set(cfg["cheap"] + cfg["strong"]):
-        prefix = model.split("/", 1)[0]
-        names = KEY_FOR_PREFIX.get(prefix)
-        if names and not any(os.environ.get(n) for n in names):
-            missing.append(f"{model} needs {' or '.join(names)}")
-    if missing:
-        raise ConfigError("Missing API keys in .env: " + "; ".join(sorted(missing)))
+        raise ConfigError("No usable model: add a free API key (NVIDIA_NIM_API_KEY, GROQ_API_KEY, GEMINI_API_KEY or "
+                          "OPENROUTER_API_KEY) and optionally VERDICT_MODEL_STRONG / VERDICT_MODEL_CHEAP.")
     effort = {"cheap": os.environ.get("VERDICT_REASONING_CHEAP", "low"),
               "strong": os.environ.get("VERDICT_REASONING_STRONG", "low")}
     return LiteLLMClient(cheap=cfg["cheap"] or cfg["strong"], strong=cfg["strong"], reasoning_effort=effort,
