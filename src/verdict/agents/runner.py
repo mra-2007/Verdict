@@ -23,7 +23,7 @@ from .loop import AgentDeps, AgentLoop, parse_action
 from .skeptic import run_skeptic
 from .tools import Toolbox
 from .triage import budget_for, triage_issue, triage_pr
-from .untrusted import clean, find_injections, redact_obj, wrap
+from .untrusted import clean, find_injections, redact_obj, redact_secrets, wrap
 
 SUBAGENTS_FOR = {
     CaseType.PR: {"quick": ["polygraph"], "standard": ["polygraph", "nemesis"], "deep": ["polygraph", "nemesis"]},
@@ -691,6 +691,8 @@ class CaseRunner:
                             "assessment": "Reported, not followed.", "confidence": 0.8, "source_agent": "triage"})
             if not self.triage.get("injection_verified"):
                 raw.extend(self._baseline_findings([]))
+            if self.triage.get("type") == "docs" and self.judge is not None:
+                self._docs_fix(c, tracker)
             findings = [f for i, r in enumerate(raw, 1) if (f := build_finding(r, f"F{i}", self.toolbox, c))]
             return self._finish(findings, VerdictStatus.COMPLETE, tracker, None)
 
@@ -831,6 +833,58 @@ class CaseRunner:
                                        data=f.model_dump(mode="json")))
         return built
 
+    # ------------------------------------------------------------------ docs issues
+    DOCS_FILE = re.compile(r"(?<![\w/.-])((?:[\w-]+/)*[\w.-]+\.(?:md|rst|txt|adoc))\b")
+    DOCS_MAX_CHANGED_LINES = 12
+    DOCS_MAX_REMOVED_LINES = 4     # a docs issue asks for a small edit, not for deleting sections
+
+    def _docs_fix(self, c: Case, tracker) -> None:
+        """A maintainer asked for a docs change: the AI writes the edit, code checks it, a draft PR carries it."""
+        ref = c.head_ref or c.base_ref or "HEAD"
+        files: dict[str, str] = {}
+        for path in dict.fromkeys(self.DOCS_FILE.findall(f"{c.title}\n{c.body}")):
+            try:
+                files[path] = gitops.git(self.judge.repo, "show", f"{ref}:{path}")
+            except gitops.GitError:
+                continue
+        if not files:
+            return
+        try:
+            shown = "\n\n".join(f"--- {p}\n{wrap(t, 'repository_file', 4000)}" for p, t in files.items())
+            reply = self.llm.complete([{"role": "system", "content": prompts.load("docs_fixer")},
+                                       {"role": "user", "content": wrap(f"{c.title}\n\n{c.body}", "issue_body", 4000)
+                                        + "\n\n" + shown}], tier="cheap")
+            tracker.add(reply)
+            edits = (parse_action(reply.text) or {}).get("edits") or []
+            edits = [e for e in edits if isinstance(e, dict) and str(e.get("path", "")).lstrip("/") in files]
+            if not edits:
+                return
+            diff = self.toolbox._diff_from_edits(ref, edits)
+        except Exception as exc:
+            self.trace.emit(TraceEvent(case_id=c.case_id, actor="docs", type=TraceType.ERROR,
+                                       data={"docs_fix": clean(str(exc), 300)}))
+            return
+        changed = [l for l in diff.splitlines() if l[:1] in "+-" and not l.startswith(("+++", "---"))]
+        added = "\n".join(l[1:] for l in changed if l.startswith("+"))
+        removed = sum(l.startswith("-") for l in changed)
+        reason = ("too_large" if len(changed) > self.DOCS_MAX_CHANGED_LINES else
+                  "deletes_too_much" if removed > self.DOCS_MAX_REMOVED_LINES else
+                  "adds_secret_or_token" if redact_secrets(added) != added else "")
+        self.trace.emit(TraceEvent(case_id=c.case_id, actor="docs", type=TraceType.TOOL_CALL,
+                                   data={"tool": "docs_fix", "files": sorted({e["path"] for e in edits}),
+                                         "changed_lines": len(changed), "rejected": reason or None,
+                                         "diff": clean(diff, 1500)}))
+        if reason:
+            return
+        new = {}
+        for p in {str(e["path"]).lstrip("/") for e in edits}:
+            text = files[p]
+            for e in edits:
+                if str(e["path"]).lstrip("/") == p:
+                    text = text.replace(str(e["find"]), str(e["replace"]), 1)
+            new[p] = text
+        self.docs_change = {"files": new, "diff": diff, "base": ref}
+
     # ------------------------------------------------------------------ verdict
     def _labels(self, findings: list[Finding]) -> list[str]:
         labels: set[str] = set()
@@ -936,6 +990,12 @@ class CaseRunner:
                 "files": files,
                 "evidence_ids": [f.vaccine["evidence_id"] for f in vaccines] +
                                 [t["evidence_id"] for t in regression_tests]}))
+        docs = getattr(self, "docs_change", None)
+        if docs and c.type == CaseType.ISSUE and status != VerdictStatus.STOPPED:
+            actions.append(OutputAction(kind="open_draft_pr", payload={
+                "branch": f"agent/verdict-{c.case_id}", "base": docs["base"], "draft": True,
+                "title": f"[verdict] docs change requested in issue #{c.issue_number or c.case_id}",
+                "files": docs["files"], "docs_only": True, "evidence_ids": []}))
         if c.type == CaseType.PR and c.head_ref and status != VerdictStatus.STOPPED:
             actions.append(OutputAction(kind="set_status", payload=self._merge_gate(findings)))
         self._remember(c, findings, ev_path)

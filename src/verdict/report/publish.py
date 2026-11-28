@@ -73,6 +73,13 @@ def _payload(kind: str, verdict: Verdict, case: Case, action_payload: dict[str, 
         return {"title": title, "body": body}
     if kind == "open_draft_pr":
         files = dict(action_payload.get("files") or {})
+        if action_payload.get("docs_only"):
+            body = (f"Docs change asked for in issue #{case.issue_number}. Only the requested line(s) changed; "
+                    f"nothing else was deleted or moved. Draft - a human reviews and merges.\n\n"
+                    f"Files: {', '.join(sorted(files))}")
+            return {"branch": action_payload.get("branch"), "base": action_payload.get("base"),
+                    "title": str(action_payload.get("title")), "body": body, "files": files, "draft": True,
+                    "docs_only": True}
         title, body = render_draft_pr(verdict, files)
         return {"branch": action_payload.get("branch"), "base": action_payload.get("base"), "title": title,
                 "body": body, "files": files, "draft": True}

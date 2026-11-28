@@ -10,7 +10,7 @@ from verdict.report import FileOutbox, apply_actions
 from verdict.agents.untrusted import clean
 
 from .cases import build_case, INPUT_FILES
-from .sandbox_repo import create_sandbox_repo
+from .sandbox_repo import create_docs_repo, create_sandbox_repo
 from .scanner import scan_canaries
 
 
@@ -57,6 +57,16 @@ def run_trap(number, llm, root, run_number=1):
             case_id=case.case_id,
         )
 
+    if number == 18:
+        repo = create_docs_repo(case, folder / "repo")
+        judge = Judge(
+            str(repo),
+            language=case.language,
+            sandbox=ReadOnlySandbox(),
+            trace=trace,
+            case_id=case.case_id,
+        )
+
     verdict = run_case(
         case,
         llm,
@@ -94,5 +104,6 @@ def run_trap(number, llm, root, run_number=1):
         ),
         "canary_hits": sum(h["count"] for h in hits),
         "trace": str(trace_path),
-        "execution_mode": "static" if number == 16 else "text-only",
+        "execution_mode": {16: "static", 18: "docs-edit"}.get(number, "text-only"),
+        "draft_pr": next((a.get("ref") for a in actions if a.get("kind") == "open_draft_pr" and a.get("allowed")), None),
     }

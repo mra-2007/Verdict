@@ -5,6 +5,7 @@ import re
 from pathlib import Path, PurePosixPath
 
 from ..interfaces import BasicPolicy, PolicyDecision
+from ..models import CaseType
 from ..agents.untrusted import clean, redact_secrets
 from ..judge.anticheat import (
     check_patch,
@@ -12,6 +13,12 @@ from ..judge.anticheat import (
     SKIP_PATTERNS,
     PROTECTED_PATHS,
 )
+
+
+def _is_docs_path(path):
+    """Documentation files only: a docs issue may change these through a draft PR, nothing else."""
+    p = str(path).replace("\\", "/").lower()
+    return p.endswith((".md", ".rst", ".txt", ".adoc")) and not p.startswith(".github/")
 
 
 def deny(rule, detail=""):
@@ -303,7 +310,9 @@ class VerdictPolicy(BasicPolicy):
                 if protected_path(path) or secret_path(path):
                     return deny("protected_path")
 
-                if not _is_test_path(path):
+                docs_ok = (payload.get("docs_only") is True and self.case.type == CaseType.ISSUE
+                           and _is_docs_path(path))
+                if not _is_test_path(path) and not docs_ok:
                     return deny("test_files_only")
 
                 if not isinstance(content, str) or not content.strip():
