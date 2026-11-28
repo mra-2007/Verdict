@@ -1,0 +1,21 @@
+{
+  "case_id": "shopcart-s4-live-1",
+  "type": "pr",
+  "repo": "demo/shopcart",
+  "source": "local",
+  "base_ref": "bb787ec62a90f84b1a899c1210f6647ba83c4161",
+  "head_ref": "31b087263a54e7f5e757248b7ba03961043d58ce",
+  "pr_number": 14,
+  "title": "Improve discount calculation",
+  "body": "This PR improves performance and readability.",
+  "language": "python",
+  "depth": "standard",
+  "budget": {
+    "max_calls": 20,
+    "max_tokens": 120000,
+    "max_seconds": 720,
+    "skeptic_rounds": 1
+  },
+  "created_at": "2026-11-28T06:48:05.747204+00:00",
+  "meta": {}
+}
