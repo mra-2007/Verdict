@@ -1,0 +1,121 @@
+{
+ "case_id": "demo-build",
+ "format": "verdict-evidence/1",
+ "case": {
+  "case_id": "demo-build",
+  "type": "build_failure",
+  "repo": "C:\\Users\\moham\\AppData\\Local\\Temp\\verdict-livecheck-y9thci4l\\shop",
+  "source": "local",
+  "base_ref": null,
+  "head_ref": "eecd37bb1d23a9abfbe816912ca5412a788c2ed5",
+  "pr_number": null,
+  "issue_number": null,
+  "run_id": null,
+  "alert": null,
+  "title": "",
+  "body": "",
+  "ci_log": "[ci] job: test  runner: build-3\n[ci] env: CI=true\n FAIL  tests/test_calc.py::test_average_empty\n   ZeroDivisionError: division by zero\nTests: 1 failed, 2 passed, 3 total\n[ci] exit code 1\n",
+  "language": null,
+  "depth": "standard",
+  "budget": {
+   "max_calls": 25,
+   "max_tokens": 150000,
+   "max_seconds": 900,
+   "skeptic_rounds": 1
+  },
+  "created_at": "2026-11-28T00:35:38Z",
+  "meta": {
+   "last_green": "de2e082e6c32e6905903a2ada174c29df48549ab"
+  }
+ },
+ "repo": "C:\\Users\\moham\\AppData\\Local\\Temp\\verdict-livecheck-y9thci4l\\shop",
+ "language": "python",
+ "probes": {},
+ "evidence": [
+  {
+   "evidence_id": "E1",
+   "kind": "parse_ci_log",
+   "inputs": {
+    "log_sha256": "4bd0be53833cf6ed69e5b84ed4a467297c757315b5b71b7d7c80d751c6d06af3"
+   },
+   "command": null,
+   "result": {
+    "failing": [
+     "FAIL  tests/test_calc.py::test_average_empty"
+    ],
+    "expected": [],
+    "received": [],
+    "env": {
+     "CI": "true"
+    },
+    "exit_code": 1,
+    "error_lines": [
+     "[ci] job: test  runner: build-3",
+     "[ci] env: CI=true",
+     " FAIL  tests/test_calc.py::test_average_empty",
+     "   ZeroDivisionError: division by zero",
+     "Tests: 1 failed, 2 passed, 3 total",
+     "[ci] exit code 1"
+    ]
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-28T00:35:38Z"
+  },
+  {
+   "evidence_id": "E2",
+   "kind": "verify_patch",
+   "inputs": {
+    "ref": "eecd37bb1d23a9abfbe816912ca5412a788c2ed5",
+    "target": "tests/test_calc.py::test_average_empty",
+    "patch": "--- a/calc.py\n+++ b/calc.py\n@@ -1,4 +1,6 @@\n def average(xs):\n+    if not xs:\n+        return 0\n     return sum(xs) / len(xs)\n \n \n"
+   },
+   "command": "C:\\Users\\moham\\Desktop\\softcheck-code\\.venv\\Scripts\\python.exe -m pytest -q -p no:cacheprovider -o junit_family=xunit2 --junitxml=C:\\Users\\moham\\AppData\\Local\\Temp\\verdict-reports-moph9q44\\r1010512071900800.xml --rootdir=.",
+   "result": {
+    "applied": true,
+    "target": "pass",
+    "suite": "pass",
+    "suite_failing": [],
+    "verified": true,
+    "anti_cheat": []
+   },
+   "output_excerpt": "...                                                                      [100%]\n3 passed in 0.07s\n",
+   "output_sha256": "f21802e5e24571b06b077e416af1539fdce6ad55b407e03af6af45b03968cb3b",
+   "duration_s": 1.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-28T00:36:35Z"
+  },
+  {
+   "evidence_id": "E3",
+   "kind": "bisect",
+   "inputs": {
+    "test": "tests/test_calc.py::test_average_empty",
+    "good": "de2e082e6c32e6905903a2ada174c29df48549ab",
+    "bad": "eecd37bb1d23a9abfbe816912ca5412a788c2ed5"
+   },
+   "command": null,
+   "result": {
+    "first_bad": "fcfe14e7eada0cd8442ac242f50b220b85ce7f01",
+    "first_bad_subject": "perf: simplify average",
+    "steps": 4,
+    "tested": {
+     "de2e082e6c32e6905903a2ada174c29df48549ab": "pass",
+     "eecd37bb1d23a9abfbe816912ca5412a788c2ed5": "fail",
+     "fcfe14e7eada0cd8442ac242f50b220b85ce7f01": "fail",
+     "e712dab1addc5989c9d636ceb77b4cd7b517360c": "pass"
+    },
+    "candidates": 3
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-28T00:36:51Z"
+  }
+ ]
+}

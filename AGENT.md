@@ -1,32 +1,85 @@
 # AGENT.md — how Verdict works
 
-## Stack (name everything we used)
-- Language: Python 3.11+
-- Models: _fill in exact model ids_ via LiteLLM — cheap tier: _…_, strong tier: _…_
-- Libraries: LiteLLM, PyGithub, pytest, pydantic, _…_
-- Infra: GitHub Actions (no server), Docker sandbox, SQLite memory
-- AI coding tools used during the build: _list them_
+**The AI decides what to investigate. The code decides what is true.**
+
+## Stack
+- Python 3.11+, pydantic, LiteLLM (any provider), PyGithub, pytest, SQLite (Clerk memory), Docker (live sandbox),
+  GitHub Actions (no server).
+- Models (free tiers, all via LiteLLM, configured in `.env`):
+  - strong tier (investigating agents): `nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b`, then
+    `groq/openai/gpt-oss-120b`
+  - cheap tier (triage, Skeptic): `nvidia_nim/nvidia/nemotron-3.5-lightning-30b-a3b`, then
+    `gemini/gemini-3.5-flash-lite`
+  - fallback: `openrouter/nvidia/nemotron-3-ultra-550b-a55b:free`, `openrouter/google/gemma-4-31b-it:free`,
+    `gemini/gemini-3.6-flash`, `gemini/gemini-3.5-flash`
+  - The strong tier never falls back to a cheap model. Rate limits are waited out, daily quotas skip the model.
+- AI coding tools used to build it: Claude.
+
+## Architecture
+
+```
+trigger (GitHub Action / CLI: PR opened, CI failed, incident issue, alert)
+  -> case (PR, build failure, incident, issue)
+  -> baseline checks by code (no AI): static diff scan, API diff, old tests on new code, mutation testing,
+     CI-log parsing, injection scan
+  -> triage (AI): depth quick / standard / deep -> budget (calls, tokens, time)
+  -> Lead Investigator (agent) -- dispatches --> Polygraph | Nemesis (+ attack council) | Build Doctor |
+                                                Incident Responder          (all real agent loops)
+  -> Judge (plain code): every experiment in a throwaway git worktree / Docker sandbox -> Evidence
+  -> findings built by code from Evidence (facts.decide): PROVEN / INCONCLUSIVE / CANNOT_VERIFY
+  -> Skeptic (agent, read-only) objects; objections are settled by experiments, not by argument
+  -> policy gate -> one comment + verdict: labels (+ draft PR of verified tests, incident issue)
+  -> audit trail: traces/<case>.jsonl + <case>.evidence.json (SHA-256), replayable without AI
+```
 
 ## Agents
-| Agent | Type | Model tier | Tools |
-|---|---|---|---|
-| Triage | AI step | cheap | none (reads case + numbers) |
-| Lead Investigator | agent | strong | dispatch_subagent, update_hypotheses, rerun, mutate, recall_precedent |
-| Polygraph | sub-agent | cheap + strong | get_pr, get_issue, read_file, write_test, compare_before_after, run_old_tests_on_new, api_diff, mutate |
-| Nemesis | sub-agent | strong | get_diff, read_file, search_code, write_test, compare_before_after |
-| Build Doctor | sub-agent | strong | get_ci_log, rerun, bisect, read_file, get_diff, propose_patch, recall_precedent |
-| Incident Responder | sub-agent | strong | parse_alert, write_repro, run_tests, list_recent_commits, bisect, verify_revert |
-| Skeptic | agent (read-only) | cheap | read_file, get_ci_log, recall_precedent, get_evidence |
 
-All agents share one loop: think → choose a tool → observe → update hypotheses. There is no fixed sequence of steps; the agent test in `tests/` checks that different cases produce different action paths.
+| Agent | Kind | Tier | What it decides | Tools |
+|---|---|---|---|---|
+| Triage | AI step | cheap | depth/budget of a PR, issue type | none |
+| Lead Investigator | agent | strong | hypotheses, which sub-agent to send, when the case is done | dispatch_subagent, check_contracts, write_test, compare_before_after, rerun, mutate, check_vaccine, api_diff, run_old_tests_on_new, static_diff_check, get_diff, read_file, recall_precedent, get_evidence |
+| Polygraph | sub-agent | strong | which PR claims to check and how; turns claims into contracts | get_pr, get_issue, get_diff, read_file, search_code, static_diff_check, check_contracts, write_test, compare_before_after, run_old_tests_on_new, api_diff, mutate, check_vaccine |
+| Attack council | several models, one call each | different providers | edge-case calls of the changed functions (diversity: a wrong idea costs nothing, code checks it) | proposes contracts only |
+| Nemesis | sub-agent | strong | how to break the change; which changes were undeclared; vaccine tests | get_pr, get_diff, read_file, search_code, check_contracts, write_test, compare_before_after, check_vaccine |
+| Build Doctor | sub-agent | strong | flaky or real, culprit commit, the fix | get_ci_log, parse_ci_log, check_contracts, write_test, run_tests, rerun, bisect, read_file, get_diff, list_recent_commits, propose_patch, recall_precedent |
+| Incident Responder | sub-agent | strong | reproduction, culprit, whether a revert fixes it | get_alert, check_contracts, write_test, run_tests, list_recent_commits, bisect, verify_revert, read_file, search_code, recall_precedent |
+| Skeptic | agent, read-only | cheap | objections to draft findings | read_file, get_ci_log, recall_precedent, get_evidence |
+
+All agents share one loop (`src/verdict/agents/loop.py`): think -> choose a tool for a named hypothesis ->
+observe -> update the hypothesis board. There is no fixed sequence of steps; the order comes from the model.
+Code reviews a sub-agent's finish once or twice (e.g. "you have a checkout: run bisect before finishing",
+"your probe asserts the bug instead of the fix") and the agent decides what to do next.
 
 ## What is AI and what is code
-_Copy the table from the design doc._
+
+| AI | Code |
+|---|---|
+| reading PR text, issues, logs, alerts | parsing logs, diffs, APIs (AST), test reports |
+| choosing hypotheses, sub-agents and experiments | running every experiment (tests, contracts, mutation, bisect, patches, reverts) |
+| writing contracts, reproduction tests, fixes | validating them (literals only, repository functions only, anti-cheat) |
+| interpreting results, declared vs undeclared | deciding PROVEN / INCONCLUSIVE from evidence (`facts.decide`) |
+| objections (Skeptic) | settling objections with an experiment |
+| the summary sentence | labels, outputs and every safety rule (`policy/gate.py`) |
+
+Safety nets, all labelled in the output: baseline checks run before the agents; if an agent proved something but
+the model died before it reported it, code reports it from the evidence (`salvage`); if no agent ran a kind of
+contract, a small code-written fallback runs (`fallback (code, no AI)`). With a working model these add nothing.
+
+## Contracts (the key idea)
+A contract is a one-line call plus an expectation: `{"call": "average([])", "expect": "no_error"}`
+(`raises:Name`, `equals:<value>`, `same_as_base`). The AI writes them from the PR's promises and its attack
+ideas; code parses them (literals only), runs them on base and head in the sandbox and records the result. A
+promise that breaks on head proves a claim false; a call that returns something different on head proves a
+behaviour change. Weak free models write one-line contracts far more reliably than whole test files.
 
 ## How to read a trace
-_Short guide to `traces/<case>.jsonl` event types._
+`traces/<case>.jsonl`, one event per line: `case_start`, `triage`, `hypothesis_update`, `llm_call` (model,
+tokens), `dispatch`, `tool_call` (tool, hypothesis, reasoning), `evidence` (kind, valid, result), `finding`,
+`objection`, `policy_decision` (blocked actions, finish reviews), `output`, `kill_switch`, `budget`, `error`,
+`case_end`. `verdict view <case>` shows the same trail as a live page.
 
 ## Limits (honest)
-- Full support for Python and JS/TS only; others experimental.
-- The AI will not always find a bug; it never reports one it could not prove.
-- Complex test setups (databases, services) may need `.verdict.yml`.
+- Contracts and mutation testing are Python-only; other languages get static checks, log analysis, git
+  experiments and AI review.
+- The AI will not always find a bug; Verdict never reports one it could not prove as PROVEN.
+- Free-tier daily limits can stop the AI part of a run; the code-proven facts are still reported.

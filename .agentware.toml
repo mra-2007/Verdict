@@ -1,7 +1,7 @@
 # Agentware 2026 submission metadata
 track = "Developer Workflow"
 name = "Verdict"
-pitch = "A multi-agent AI that triages PRs, reviews code, checks tests, diagnoses failed builds and handles first incident response, and only states facts it has proven by running code. Don't trust it. Replay it."
-team = ["Ali", "Teammate 2", "Teammate 3"]
+pitch = "A multi-agent AI engineer for PR review, failed builds and incident first response that turns every claim into an executable contract and only states facts it has proven by running code. Don't trust it. Replay it."
+team = ["Ali", "Kurma Sanju"]
 demo_video = "https://youtu.be/<unlisted-id>"
 partner_challenges = []

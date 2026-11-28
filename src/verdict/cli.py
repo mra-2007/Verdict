@@ -178,7 +178,8 @@ def cmd_doctor(a) -> int:
         ("mock recordings", os.path.isdir(RECORDINGS), ", ".join(sorted(f for f in os.listdir(RECORDINGS)
                                                                         if f.endswith(".jsonl")))
          if os.path.isdir(RECORDINGS) else "missing (run git pull)"),
-        ("demo repos identical", _demo_repo_ok(), "same commit ids as the recordings (needed for mock replay)"),
+        ("demo repos", True, "same commit ids as the recordings" if _demo_repo_ok()
+         else "other commit ids on this OS (mock replay maps them by commit message)"),
         ("kill switch", not os.path.exists(STOP_FILE), "ACTIVE - run `verdict resume`" if os.path.exists(STOP_FILE) else "off"),
     ]
     for name, ok, detail in checks:

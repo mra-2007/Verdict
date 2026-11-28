@@ -238,8 +238,24 @@ class MockReplayClient:
 
     def __init__(self, path: str):
         with open(path, encoding="utf-8") as fh:
-            self.items = [json.loads(line) for line in fh if line.strip()]
+            rows = [json.loads(line) for line in fh if line.strip()]
+        self.items = [r for r in rows if "meta" not in r]
+        self.recorded_commits: dict[str, str] = next((r.get("commits", {}) for r in rows if r.get("meta") == "commits"), {})
         self.used: set[int] = set()
+        self.sha_map: dict[str, str] = {}
+
+    def set_commits(self, current: dict[str, str]) -> None:
+        """Demo repos can get other commit ids on another machine: map recorded ids to today's by commit message,
+        so recorded replies that name a commit still point at the right one."""
+        for msg, old in self.recorded_commits.items():
+            new = current.get(msg)
+            if new and new != old:
+                self.sha_map[old] = new
+
+    def _remap(self, text: str) -> str:
+        for old, new in self.sha_map.items():
+            text = text.replace(old, new).replace(old[:7], new[:7])
+        return text
 
     def council_models(self, n: int = 3) -> list[str]:
         models = list(dict.fromkeys(it.get("model", "?") for it in self.items if it.get("tier") == "council"))
@@ -254,7 +270,7 @@ class MockReplayClient:
             raise MockExhausted("no more recorded replies for this tier")
         self.used.add(pick)
         it = self.items[pick]
-        return LLMReply(text=it["text"], model=f"replay:{it.get('model', '?')}", tokens_in=it.get("tokens_in", 0),
+        return LLMReply(text=self._remap(it["text"]), model=f"replay:{it.get('model', '?')}", tokens_in=it.get("tokens_in", 0),
                         tokens_out=it.get("tokens_out", 0), est_usd=0.0, cached=True)
 
 

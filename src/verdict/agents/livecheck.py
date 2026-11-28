@@ -222,6 +222,17 @@ def run_scenario(scenario: str, llm, case_id: str | None = None, outbox: str = "
         case = Case(case_id=case_id, type="build_failure", repo=repo, head_ref=head, ci_log=LOG,
                     meta={"last_green": good})
         print(f"Investigating a failed CI run in a throwaway repo ({repo}) ...\n")
+    commits = {}
+    for line in _git(repo, "log", "--all", "--format=%H %s").splitlines():
+        sha, _, subject = line.partition(" ")
+        commits[subject] = sha
+    rec = os.environ.get("VERDICT_RECORD")
+    if rec:                                   # recordings remember the demo commit ids they talk about
+        os.makedirs(os.path.dirname(rec) or ".", exist_ok=True)
+        with open(rec, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"meta": "commits", "commits": commits}) + "\n")
+    if hasattr(llm, "set_commits"):
+        llm.set_commits(commits)              # mock replay on another machine: same commits, maybe other ids
     start = time.monotonic()
     # demo repos are our own trusted throwaway repos, so the local sandbox is allowed
     policy = VerdictPolicy(case, sandbox_enabled=True)

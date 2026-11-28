@@ -148,8 +148,10 @@ class VerdictPolicy(BasicPolicy):
             return deny("sandbox_required")
 
         for key in ("path", "file", "filename"):
-            if key in args:
+            if key in args and args[key] not in (None, ""):      # empty = "whole diff / no path": not a path
                 path = args[key]
+                if isinstance(path, str) and path.startswith("./"):
+                    path = path[2:]
 
                 if not safe_path(path):
                     return deny("unsafe_path")

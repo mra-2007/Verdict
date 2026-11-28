@@ -148,3 +148,27 @@ def test_dedupe_same_culprit_short_and_full_sha():
                 title='fcfe14e ("perf: simplify average") introduced the regression', fact="suite pass")
     out = dedupe([a, b])
     assert len(out) == 1 and out[0].verdict == V.PROVEN
+
+
+def test_mock_replay_maps_recorded_commit_ids(tmp_path):
+    import json
+    from verdict.models_llm.client import MockReplayClient
+    rec = tmp_path / "r.jsonl"
+    old = "fcfe14e7eada0cd8442ac242f50b220b85ce7f01"
+    rec.write_text(json.dumps({"meta": "commits", "commits": {"perf: simplify average": old}}) + "\n" +
+                   json.dumps({"tier": "strong", "prompt_sha256": "x", "model": "m",
+                               "text": f'{{"tool": "bisect", "args": {{"bad": "{old}"}}, "note": "{old[:7]}"}}'}) + "\n")
+    c = MockReplayClient(str(rec))
+    new = "7897b18" + "0" * 33
+    c.set_commits({"perf: simplify average": new})
+    out = c.complete([{"role": "user", "content": "q"}]).text
+    assert new in out and old not in out and "fcfe14e" not in out and len(c.items) == 1
+
+
+def test_policy_ignores_empty_path():
+    from verdict.models import Case
+    from verdict.policy import VerdictPolicy
+    p = VerdictPolicy(Case(case_id="c", type="build_failure", repo="/r", head_ref="HEAD"), sandbox_enabled=True)
+    assert p.check_tool("build_doctor", "get_diff", {"path": ""}).allowed
+    assert p.check_tool("build_doctor", "get_diff", {"path": None}).allowed
+    assert not p.check_tool("build_doctor", "read_file", {"path": "../etc/passwd"}).allowed
