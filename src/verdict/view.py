@@ -151,7 +151,7 @@ section h2{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:va
 .t{color:var(--dim);font-variant-numeric:tabular-nums}.a{font-weight:600;overflow:hidden;text-overflow:ellipsis}
 .x{overflow-wrap:anywhere}.k{color:var(--dim);font-size:12px}
 .a.judge{color:var(--ok)}.a.lead,.a.polygraph,.a.nemesis,.a.skeptic,.a.build_doctor,.a.incident_responder,.a.triage{color:var(--ai)}
-.a.runner,.a.baseline,.a.fallback,.a.salvage,.a.reporter{color:var(--info)}
+.a.runner,.a.baseline,.a.fallback,.a.salvage,.a.reporter,.a.codegraph{color:var(--info)}
 .blocked{color:var(--bad)}.proven{color:var(--ok);font-weight:700}.inconclusive,.cannot_verify{color:var(--warn)}.disproven{color:var(--bad)}
 .f{padding:6px 0;border-bottom:1px solid var(--line)}.f .fact{color:var(--dim);font-size:12.5px}
 .h{display:flex;gap:8px;padding:3px 0}.h span:first-child{min-width:34px;color:var(--dim)}

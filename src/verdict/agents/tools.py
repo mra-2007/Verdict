@@ -15,21 +15,25 @@ from ..judge import gitops
 from .untrusted import clean
 
 ROLE_TOOLS: dict[str, list[str]] = {
-    "lead": ["update_hypotheses", "dispatch_subagent", "check_contracts", "write_test", "compare_before_after", "rerun", "mutate",
+    "lead": ["update_hypotheses", "dispatch_subagent", "impact", "who_calls", "check_contracts", "write_test", "compare_before_after", "rerun", "mutate",
              "check_vaccine", "api_diff", "run_old_tests_on_new", "static_diff_check", "get_diff", "read_file",
              "recall_precedent", "get_evidence", "finish"],
-    "polygraph": ["update_hypotheses", "get_pr", "get_issue", "get_diff", "read_file", "search_code",
+    "polygraph": ["update_hypotheses", "get_pr", "get_issue", "get_diff", "read_file", "search_code", "impact",
+                  "who_calls", "related_tests",
                   "static_diff_check", "check_contracts", "write_test", "compare_before_after", "run_old_tests_on_new", "api_diff",
                   "mutate", "check_vaccine", "get_evidence", "finish"],
-    "nemesis": ["update_hypotheses", "get_pr", "get_diff", "read_file", "search_code", "check_contracts", "write_test",
+    "nemesis": ["update_hypotheses", "get_pr", "get_diff", "read_file", "search_code", "impact", "who_calls",
+                "check_contracts", "write_test",
                 "compare_before_after", "check_vaccine", "get_evidence", "finish"],
-    "build_doctor": ["update_hypotheses", "get_ci_log", "parse_ci_log", "check_contracts", "write_test", "run_tests", "rerun", "bisect",
+    "build_doctor": ["update_hypotheses", "get_ci_log", "parse_ci_log", "impact", "who_calls", "related_tests",
+                     "check_contracts", "write_test", "run_tests", "rerun", "bisect",
                      "read_file",
                      "get_diff", "list_recent_commits", "propose_patch", "recall_precedent", "get_evidence", "finish"],
-    "incident_responder": ["update_hypotheses", "get_alert", "check_contracts", "write_test", "run_tests", "list_recent_commits",
+    "incident_responder": ["update_hypotheses", "get_alert", "impact", "who_calls", "related_tests",
+                           "check_contracts", "write_test", "run_tests", "list_recent_commits",
                            "bisect", "verify_revert", "read_file", "search_code", "recall_precedent",
                            "get_evidence", "finish"],
-    "skeptic": ["read_file", "get_ci_log", "recall_precedent", "get_evidence", "finish"],
+    "skeptic": ["read_file", "who_calls", "related_tests", "get_ci_log", "recall_precedent", "get_evidence", "finish"],
 }
 
 TOOL_DOCS: dict[str, str] = {
@@ -52,6 +56,10 @@ TOOL_DOCS: dict[str, str] = {
     "check_vaccine": 'args {"test": "probe:P2", "mutate_evidence_id": "E5"} -> Evidence: new test passes on head AND catches planted bugs (on the lines of that mutate evidence, default: changed lines)',
     "run_old_tests_on_new": "args {} -> Evidence: base tests run against head code",
     "api_diff": "args {} -> Evidence: public functions removed/changed base..head",
+    "impact": ('args {} -> code graph: functions changed base..head (or last green..head), the functions that call '
+               'them (blast radius, ranked) and the tests that reach them. Leads, not facts.'),
+    "who_calls": 'args {"function": "calc.total", "depth": 2} -> code graph: functions/tests that call it',
+    "related_tests": 'args {"function": "calc.total"} -> code graph: tests that call it directly or indirectly',
     "check_contracts": ('args {"contracts": [{"call": "average([])", "expect": "no_error"}, {"call": "total([1.006])", '
                         '"expect": "same_as_base"}]} -> Evidence: code runs each one-line call of a repository function '
                         'on base AND head and says if it holds. expect: no_error | raises:ErrorName | equals:<value> | '
@@ -290,6 +298,50 @@ class Toolbox:
         if not base:
             raise ToolError("this case has no base or last green commit to compare with")
         return self.ev_view(self._need_judge().check_contracts(base, self._ref(a.get("ref")), items))
+
+    # ------------------------------------------------------------------ code graph (leads for the agents)
+    def graph(self, ref: str | None = None):
+        from ..judge import codegraph
+        j = self._need_judge()
+        ref = self._ref(ref)
+        if not hasattr(self, "_graphs"):
+            self._graphs = {}
+        if ref not in self._graphs:
+            with gitops.worktree(j.repo, ref) as wt:
+                self._graphs[ref] = codegraph.build(wt)
+        return self._graphs[ref]
+
+    def impact_report(self) -> dict[str, Any]:
+        j = self._need_judge()
+        base = self.case.base_ref or self.case.meta.get("last_green")
+        if not base:
+            raise ToolError("no base or last green commit to compare with")
+        head = self._ref("head")
+        g = self.graph(head)
+        changed: list[str] = []
+        for path, lines in j.changed_source_lines(base, head).items():
+            for fn in g.functions_at(path, lines):
+                if fn not in changed:
+                    changed.append(fn)
+        return g.impact(changed[:10])
+
+    def t_impact(self, a):
+        return self.impact_report()
+
+    def t_who_calls(self, a):
+        g = self.graph(a.get("ref"))
+        names = g.resolve(str(a.get("function", "")))
+        if not names:
+            raise ToolError(f"no function named {str(a.get('function'))[:60]} in the code graph")
+        depth = max(1, min(4, int(a.get("depth", 2) or 2)))
+        return {n: g.callers(n, depth)[:25] for n in names[:3]}
+
+    def t_related_tests(self, a):
+        g = self.graph(a.get("ref"))
+        names = g.resolve(str(a.get("function", "")))
+        if not names:
+            raise ToolError(f"no function named {str(a.get('function'))[:60]} in the code graph")
+        return {n: g.related_tests(n)[:30] for n in names[:3]}
 
     def t_propose_patch(self, a):
         j = self._need_judge()

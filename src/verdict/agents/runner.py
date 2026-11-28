@@ -83,6 +83,10 @@ class CaseRunner:
                              + ("\n[diff truncated]" if len(diff) > len(cut) else ""))
                 parts.append("The PR text, linked issue and diff are above: do not spend steps on get_pr / get_issue / "
                              "get_diff unless the diff was truncated.")
+        graph = self._graph_text() if role in ("lead", "polygraph", "nemesis", "build_doctor",
+                                                "incident_responder") else ""
+        if graph:
+            parts.append(graph)
         if getattr(self, "baseline_text", "") and role in ("lead", "polygraph", "nemesis", "skeptic", "build_doctor",
                                                            "incident_responder"):
             parts.append("BASELINE CHECKS ALREADY RUN BY CODE (cite these evidence ids; do not repeat them):\n"
@@ -146,6 +150,32 @@ class CaseRunner:
                 self._dispatch(name, "Try to break this change: write contracts (same_as_base) for edge cases of the "
                                      "changed functions, then report proven behaviour changes.")
 
+    def _graph_text(self) -> str:
+        """Code graph around the change (code, no AI), computed once per case: GraphRAG-style context so agents
+        on a big repository look at the right functions instead of reading files at random."""
+        if hasattr(self, "_graph_cache"):
+            return self._graph_cache
+        self._graph_cache = ""
+        if self.judge is None or getattr(self.judge.adapter, "name", "") != "python":
+            return ""
+        try:
+            imp = self.toolbox.impact_report()
+        except Exception:
+            return ""
+        if not imp.get("changed"):
+            return ""
+        callers = ", ".join(f"{c['function']} (distance {c['distance']})" for c in imp["callers"][:8]) or "none found"
+        tests = ", ".join(imp["tests"][:8]) or "none found"
+        self._graph_cache = (f"CODE GRAPH (code, {imp['functions_in_repo']} functions in {imp['files']} files; leads, "
+                             f"not facts): changed functions: {', '.join(imp['changed'])}. Callers that can be affected "
+                             f"(nearest first): {callers}"
+                             + (f" (+{imp['more_callers']} more)" if imp.get("more_callers") else "")
+                             + f". Tests that reach the change: {tests}. Use impact / who_calls / related_tests for more.")
+        self.trace.emit(TraceEvent(case_id=self.case.case_id, actor="codegraph", type=TraceType.TOOL_CALL,
+                                   data={"tool": "impact", "changed": imp["changed"], "callers": len(imp["callers"]),
+                                         "tests": len(imp["tests"]), "functions_in_repo": imp["functions_in_repo"]}))
+        return self._graph_cache
+
     # ------------------------------------------------------------------ attack council
     def _attack_council(self) -> str:
         """Several DIFFERENT models each propose attack calls independently (one call each). Code runs the union on
@@ -170,6 +200,12 @@ class CaseRunner:
         except Exception:
             api = {}
         names = [f"{m}.{n}{api.get(f'{m}.{n}', '')}" for m, n, _ in changed]
+        try:       # callers of the changed code are attack targets too (a change can break them)
+            imp = self.toolbox.impact_report()
+            callers = [c["function"] for c in imp["callers"] if c["function"].count(".") == 1][:5]
+            names += [f"{c}{api.get(c, '')} (calls changed code)" for c in callers]
+        except Exception:
+            pass
         try:
             diff = self.toolbox.call("get_diff", {}).get("diff", "")[:3000]
         except Exception:

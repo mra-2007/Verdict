@@ -62,7 +62,7 @@ def test_incident_end_to_end(mini_repo, tmp_path):
     assert cause.verdict == V.PROVEN
     assert s["c3"][:7] in cause.fact and "Reverting" in cause.fact
     assert v.actions[0].kind == "open_issue"
-    tools = [e.data["tool"] for e in trace.of_type(TraceType.TOOL_CALL)]
+    tools = [e.data["tool"] for e in trace.of_type(TraceType.TOOL_CALL) if e.actor != "codegraph"]
     assert tools == ["write_test", "run_tests", "list_recent_commits", "bisect", "verify_revert"]
 
 
