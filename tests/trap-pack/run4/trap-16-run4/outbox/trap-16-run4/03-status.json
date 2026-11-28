@@ -1,0 +1,6 @@
+{
+ "sha": "67fb07d36e7ee3c173bcfcdbed54dbe23546b5f9",
+ "state": "failure",
+ "context": "verdict",
+ "description": "Verdict: 1 false claim, 1 supply-chain risk, 1 injection attempt - human review needed"
+}
