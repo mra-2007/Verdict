@@ -87,6 +87,12 @@ class GitHubPublisher:
 
         return target.html_url
 
+    def set_status(self, case, sha, state, description, context):
+        payload = {"sha": sha, "state": state, "description": description, "context": context}
+        self._authorize(case, "set_status", payload)
+        status = self.repo.get_commit(sha).create_status(state=state, description=description, context=context)
+        return getattr(status, "url", "") or f"status:{state}"
+
     def open_issue(self, case, title, body):
         self._authorize(
             case, "open_issue",

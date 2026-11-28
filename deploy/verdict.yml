@@ -20,6 +20,7 @@ permissions:
   contents: write                # only agent/* branches for draft PRs (enforced by Verdict's policy gate)
   pull-requests: write
   issues: write
+  statuses: write                # the 'verdict' status check (a branch rule decides; Verdict never merges)
   actions: read                  # read failed CI logs
 
 concurrency:

@@ -490,6 +490,26 @@ class CaseRunner:
         return raws
 
     # ------------------------------------------------------------------ main
+    def _merge_gate(self, findings) -> dict[str, Any]:
+        """A GitHub status check teams can make required. Decided by code from PROVEN findings only; Verdict never
+        merges or blocks anything itself, a branch rule chosen by humans does."""
+        blocking = {C.CLAIM_FALSE: "false claim", C.INJECTION_ATTEMPT: "injection attempt",
+                    C.SUPPLY_CHAIN_RISK: "supply-chain risk", C.SECRET_EXPOSURE: "secret exposure",
+                    C.REAL_BUG: "bug"}
+        notes = {C.UNDECLARED_BEHAVIOUR_CHANGE: "undeclared change", C.WEAK_TESTS: "weak tests"}
+        proven = [f for f in findings if f.verdict == V.PROVEN]
+        counts: dict[str, int] = {}
+        for f in proven:
+            name = blocking.get(f.category) or notes.get(f.category)
+            if name:
+                counts[name] = counts.get(name, 0) + 1
+        bad = any(f.category in blocking for f in proven)
+        parts = [("weak tests" if k == "weak tests" else f"{n} {k}{'s' if n > 1 else ''}") for k, n in counts.items()]
+        desc = ("Verdict: " + ", ".join(parts) + (" - human review needed" if bad else "")) if parts else \
+            "Verdict: no proven problems"
+        return {"sha": self.case.head_ref, "state": "failure" if bad else "success", "context": "verdict",
+                "description": desc[:140]}
+
     # ------------------------------------------------------------------ immune memory
     def _repo_key(self) -> str:
         """The repository's first commit: the same for every clone and fork of the project."""
@@ -875,6 +895,8 @@ class CaseRunner:
                 "files": files,
                 "evidence_ids": [f.vaccine["evidence_id"] for f in vaccines] +
                                 [t["evidence_id"] for t in regression_tests]}))
+        if c.type == CaseType.PR and c.head_ref and status != VerdictStatus.STOPPED:
+            actions.append(OutputAction(kind="set_status", payload=self._merge_gate(findings)))
         self._remember(c, findings, ev_path)
         if status != VerdictStatus.STOPPED:
             try:

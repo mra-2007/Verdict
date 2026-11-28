@@ -211,6 +211,7 @@ class VerdictPolicy(BasicPolicy):
             "add_labels",
             "open_issue",
             "open_draft_pr",
+            "set_status",
         }
 
         if kind not in allowed_outputs:
@@ -237,6 +238,19 @@ class VerdictPolicy(BasicPolicy):
 
         if stopped and kind != "post_comment":
             return deny("kill_switch")
+
+        if kind == "set_status":
+            # a status check informs a human / a branch rule; Verdict itself still never merges anything
+            if getattr(self.case.type, "value", self.case.type) != "pr":
+                return deny("status_only_for_pr")
+            if payload.get("context") != "verdict":
+                return deny("status_context")
+            if payload.get("state") not in {"success", "failure", "pending", "error"}:
+                return deny("status_state")
+            if payload.get("sha") != self.case.head_ref:
+                return deny("status_commit")
+            if not isinstance(payload.get("description", ""), str) or len(payload.get("description", "")) > 140:
+                return deny("status_description")
 
         if kind in {"post_comment", "edit_comment"}:
             if not isinstance(payload.get("body"), str):

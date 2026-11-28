@@ -79,7 +79,8 @@ when it has them). PR code runs only inside Docker with no secrets and no networ
 
 ## What it does / never does
 
-Does: comment, add `verdict:` labels, open incident issues, open **draft** PRs that contain only tests on
+Does: comment, add `verdict:` labels, set a `verdict` **status check** (teams can make it required: a merge gate
+decided by proven facts only), open incident issues, open **draft** PRs that contain only tests on
 `agent/verdict-<case>` branches.
 Never: approve, merge, push to main, force-push, delete, edit CI, deploy, roll back, or post secrets. These are
 blocked in code, not by prompt (see [SAFETY.md](SAFETY.md)).
