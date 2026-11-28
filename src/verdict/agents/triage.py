@@ -68,9 +68,17 @@ def triage_pr(case: Case, repo: str | None, llm: LLMClient, budget: BudgetTracke
     m = pr_metrics(case, repo)
     depth, risk = rule_depth(m)
     result: dict[str, Any] = {"metrics": m, "rule_depth": depth.value, "rule_risk": risk, "llm": None}
+    model_note = ""
+    try:
+        from ..ml import pr_risk
+        result["model"] = pr_risk(m)
+        model_note = (f"\nML risk hint ({result['model']['model']}): {result['model']['risk']}/100, factors: "
+                      f"{', '.join(result['model']['top_factors']) or 'none'}")
+    except Exception:
+        pass
     try:
         reply = llm.complete([{"role": "system", "content": prompts.load("triage_pr")},
-                              {"role": "user", "content": f"Numbers from code: {m}\nTitle and body:\n"
+                              {"role": "user", "content": f"Numbers from code: {m}{model_note}\nTitle and body:\n"
                                + wrap(f"{case.title}\n\n{case.body}", "pr_body", 3000)}], tier="cheap")
         budget.add(reply)
         data = parse_action(reply.text) or {}
@@ -83,6 +91,8 @@ def triage_pr(case: Case, repo: str | None, llm: LLMClient, budget: BudgetTracke
                                                    "injection_suspected")}
     except Exception as exc:  # triage must never block the case
         result["llm_error"] = clean(str(exc), 200)
+    if result.get("model"):
+        risk = max(risk, int(result["model"]["risk"]))    # a hint may raise risk, never lower it
     result.update(depth=depth.value, risk=min(risk, 100))
     trace.emit(TraceEvent(case_id=case.case_id, actor="triage", type=TraceType.TRIAGE, data=result))
     return result

@@ -14,6 +14,8 @@ has proven by running code.
 - **Incident Responder** reproduces an alert, finds the commit and checks that a revert fixes it.
 - **Skeptic** challenges every conclusion before it is posted.
 - **Judge** (plain code, no AI) runs every experiment on the old and new code. Only its results count as facts.
+- **Code graph + small ML models** (call graph with BFS/PageRank, a decision tree for CI logs, logistic regression
+  for PR risk, KNN memory) point the agents at the right place on big repositories. They give hints, never facts.
 
 The AI turns each promise into an executable **contract** — `average([])` *must not raise*, `total([1.006])`
 *must give the same result as before* — and code runs it on both versions:
@@ -106,7 +108,7 @@ CI-log analysis, git experiments and AI review; contracts and mutation testing a
 ## Docs
 
 [AGENT.md](AGENT.md) (architecture, agents, tools, models) · [SAFETY.md](SAFETY.md) (guardrails, kill switch,
-monitoring, audit trail) · `traces/` (real run logs) · `tests/` (185 tests, Trap Pack results)
+monitoring, audit trail) · `traces/` (real run logs) · `tests/` (191 tests, Trap Pack results)
 
 ## Developer setup
 

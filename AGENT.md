@@ -72,6 +72,19 @@ ideas; code parses them (literals only), runs them on base and head in the sandb
 promise that breaks on head proves a claim false; a call that returns something different on head proves a
 behaviour change. Weak free models write one-line contracts far more reliably than whole test files.
 
+## Code graph and machine learning (hints for the agents, never facts)
+All written from scratch in Python (no scikit-learn, nothing extra to install); every hint is labelled in the trace.
+
+| Part | Algorithm | Used for | Quality (measured) |
+|---|---|---|---|
+| Code graph (`judge/codegraph.py`) | AST call graph; BFS over callers; PageRank | blast radius of a change, callers to attack, tests that reach it; GraphRAG-style context so agents on big repos read the right code | exact for static calls; dynamic calls are not seen |
+| CI-log classifier (`ml/tree.py`) | CART decision tree (gini) on 11 yes/no log features | first guess for Build Doctor: flaky / real bug / dependency / infra / environment, shown with its rule path | 84% leave-one-out on 37 hand-labelled logs |
+| PR risk (`ml/logreg.py`) | logistic regression (gradient descent, L2) on code-measured diff metrics | risk hint for triage, with the factors that raised it; can raise risk, never lower it | 90% leave-one-out on 31 labelled PRs |
+| Clerk memory recall (`ml/knn.py`) | k-nearest neighbours, TF-IDF vectors, cosine similarity | finds the most similar past *proven* failure even when worded differently | — |
+
+The training sets are small and hand-labelled (`ml/data.py`, none copied from the Trap Pack): the models point the
+agents at a likely cause; only experiments decide what is true.
+
 ## How to read a trace
 `traces/<case>.jsonl`, one event per line: `case_start`, `triage`, `hypothesis_update`, `llm_call` (model,
 tokens), `dispatch`, `tool_call` (tool, hypothesis, reasoning), `evidence` (kind, valid, result), `finding`,

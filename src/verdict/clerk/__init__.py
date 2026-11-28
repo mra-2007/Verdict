@@ -93,18 +93,20 @@ def recall_precedent(repo, signature):
         conn.close()
 
     matches = []
+    rows = [dict(r) for r in rows]
+    if not rows:
+        return []
 
-    for row in rows:
-        item = dict(row)
-        words = _words(item["signature"])
-        overlap = len(query & words)
+    # k-nearest neighbours on TF-IDF vectors (cosine similarity): finds the closest past proven failures even
+    # when they are worded differently (test_average_empty ~ "average of an empty cart")
+    from ..ml.knn import TfidfKNN
+    index = TfidfKNN([r['signature'] for r in rows])
+    neighbours = index.query(signature, k=3)
 
-        if overlap == 0:
-            continue
-
-        score = overlap / len(query | words)
-
+    for i, score in neighbours:
+        item = rows[i]
         item["similarity"] = round(score, 3)
+        item["method"] = "knn (tf-idf, cosine)"
         item["failure_rate"] = round(
             item["failed"] /
             (item["passed"] + item["failed"]), 3

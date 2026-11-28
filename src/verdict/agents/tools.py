@@ -409,8 +409,14 @@ class Toolbox:
         sig = timezone_signature(result)
         if sig:
             result["timezone_signature"] = sig
-        return self.ev_view(self._record_text(EvidenceKind.PARSE_CI_LOG, {"log_sha256": sha256_text(log)},
+        view = self.ev_view(self._record_text(EvidenceKind.PARSE_CI_LOG, {"log_sha256": sha256_text(log)},
                                               result, ""))
+        try:
+            from ..ml import ci_log_hint
+            view["ml_hint"] = ci_log_hint(log, result)
+        except Exception:
+            pass
+        return view
 
     def t_recall_precedent(self, a):
         fn = _load("verdict.clerk", "recall_precedent")

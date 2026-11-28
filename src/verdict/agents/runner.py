@@ -531,8 +531,16 @@ class CaseRunner:
             try:
                 view = self.toolbox.call(tool, args)
                 ev = self.toolbox.evidence(view["evidence_id"])
+                summary = describe(ev) if ev else ""
+                hint = view.get("ml_hint")
+                if hint:
+                    summary += (f" ML HINT (not a fact; {hint['model']}): looks like {hint['guess']} "
+                                f"({hint['confidence']:.0%} of {hint['leaf_examples']} similar examples; rule path: "
+                                f"{' -> '.join(hint['rule_path'])}). Prove or disprove it with experiments.")
+                    self.trace.emit(TraceEvent(case_id=self.case.case_id, actor="ml", type=TraceType.TOOL_CALL,
+                                               data={"tool": "decision_tree", **hint}))
                 out.append({"evidence_id": view["evidence_id"], "kind": tool, "valid": view["valid"],
-                            "result": view["result"], "summary": describe(ev) if ev else ""})
+                            "result": view["result"], "summary": summary})
             except Exception as exc:
                 self.trace.emit(TraceEvent(case_id=self.case.case_id, actor="baseline", type=TraceType.ERROR,
                                            data={"tool": tool, "error": clean(str(exc), 200)}))
