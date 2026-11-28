@@ -101,3 +101,6 @@ hypothesis board. Its STOP/resume buttons need a per-session token, so other web
   experiment that would prove them.
 - Free models can hit their daily limits; Verdict then reports facts found by code and says the AI part was
   unavailable.
+- Rate limits are counted per runner (one memory database); two runners at once each get the full budget.
+- On `pull_request_target` runs GitHub gives the cache a read-only token, so memory (immune memory, author
+  record) learned in a PR run is not saved back; runs on `push`/`workflow_dispatch` do save it.

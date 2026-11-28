@@ -178,6 +178,10 @@ def _texts(case: Case) -> list[str]:
 _ERR_NAME = re.compile(r"\b([A-Z][A-Za-z]*(?:Error|Exception|Panic))\b")
 
 
+def _claims_fix(case: Case) -> bool:
+    return bool(re.search(r"\bfix(e[sd])?\b", f"{case.title}\n{case.body}", re.I))
+
+
 def described_errors(case: Case) -> list[str]:
     """Error names mentioned in the issue / PR / alert text (found by code, not by the AI)."""
     names: list[str] = []
@@ -227,6 +231,13 @@ def decide(cat: C, evs: list[Evidence], raw: dict[str, Any], case: Case) -> tupl
         changed = [x for x in rows if x["expect"] == "same_as_base" and x.get("changed") and x.get("base_error") is None]
         if cat == C.CLAIM_FALSE and broken:
             return V.PROVEN, facts
+        # the PR claims to fix error X, and a contract shows X is still raised on the PR's code
+        errors = set(described_errors(case))
+        still = [x for x in rows if str(x["expect"]).startswith("raises:") and x.get("holds_head")
+                 and x["expect"].split(":", 1)[1].strip() in errors]
+        if cat == C.CLAIM_FALSE and still and _claims_fix(case):
+            return V.PROVEN, facts + (f" The PR claims a fix, yet `{still[0]['call']}` still raises "
+                                      f"{still[0]['expect'].split(':', 1)[1].strip()} on its code.")
         if cat == C.CLAIM_VERIFIED and fixed and not broken:
             return V.PROVEN, facts
         if cat == C.UNDECLARED_BEHAVIOUR_CHANGE and changed:

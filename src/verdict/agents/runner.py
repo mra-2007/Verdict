@@ -879,7 +879,10 @@ class CaseRunner:
                     return clean(str(data["summary"]), 600)
             except Exception:
                 pass
-        proven = [f for f in findings if f.verdict == V.PROVEN]
+        severity = [C.SECRET_EXPOSURE, C.SUPPLY_CHAIN_RISK, C.CLAIM_FALSE, C.INCIDENT_CAUSE, C.REAL_BUG,
+                    C.CULPRIT_COMMIT, C.INJECTION_ATTEMPT, C.UNDECLARED_BEHAVIOUR_CHANGE, C.WEAK_TESTS]
+        rank = {c: i for i, c in enumerate(severity)}
+        proven = sorted((f for f in findings if f.verdict == V.PROVEN), key=lambda f: rank.get(f.category, 99))
         return (f"{len(proven)} proven finding(s) out of {len(findings)}. "
                 + (f"Most serious: {proven[0].category.value} - {proven[0].title}." if proven else ""))
 

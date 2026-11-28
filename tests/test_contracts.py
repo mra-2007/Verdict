@@ -237,3 +237,17 @@ def test_honesty_ledger_tracks_author_across_prs(tmp_path, monkeypatch):
     assert "Track record of `ai-coding-agent[bot]`" in comment and "1 earlier PR" in comment
     labels = json.loads((tmp_path / "outbox" / "second" / "02-labels.json").read_text())
     assert "verdict:author-poor-track-record" in labels
+
+
+def test_claim_false_from_still_raising_contract(pr_repo):
+    """Seen live: the agent wrote average([]) 'raises ZeroDivisionError' (holds on head) for a PR that claims to
+    fix that crash. That proves the claim false."""
+    from verdict.agents.facts import decide
+    from verdict.models import Case, FindingCategory as C, FindingVerdict as V
+    repo, base, head = pr_repo
+    ev = Judge(repo).check_contracts(base, head, [{"call": "average([])", "expect": "raises:ZeroDivisionError"}])
+    case = Case(case_id="c", type="pr", repo=repo, base_ref=base, head_ref=head, title="Fix empty-cart crash",
+                body="Fixes #1: average() no longer crashes.", meta={"linked_issue": {
+                    "body": "average([]) crashes with ZeroDivisionError"}})
+    verdict, fact = decide(C.CLAIM_FALSE, [ev], {"title": "average() no longer crashes"}, case)
+    assert verdict == V.PROVEN and "still raises ZeroDivisionError" in fact

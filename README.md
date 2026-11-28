@@ -53,6 +53,8 @@ verdict replay demo-pr         # re-run every experiment with no AI and check th
 
 `--mock` replays the AI replies we recorded in a real run (`demo/recordings/`); the Judge still runs every test
 on your machine, so every fact is re-proven, not copied.
+Run `verdict demo pr --mock` once before `verdict replay demo-pr`: replay re-checks the trace of a run made on
+your own machine (the committed traces were made on another machine, so commit ids differ).
 
 ## Run it with real AI (free)
 
