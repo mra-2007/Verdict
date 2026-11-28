@@ -72,6 +72,17 @@ ideas; code parses them (literals only), runs them on base and head in the sandb
 promise that breaks on head proves a claim false; a call that returns something different on head proves a
 behaviour change. Weak free models write one-line contracts far more reliably than whole test files.
 
+## From proof to protection (code, no AI calls)
+- **Property fuzzing:** a contract can describe input *shapes* instead of values, e.g.
+  `total(lists(floats(0, 100, decimals=3), max_size=4))`. Code tries 200 seeded inputs on base and head and shrinks
+  the first difference to the smallest example (`total([1.375])`: 1.38 before, 1.37 after).
+- **Check it yourself:** every proven contract finding carries a one-line command anyone can run without Verdict.
+- **Regression tests:** proven contracts become pytest tests; code runs them on base and head and keeps only those
+  that behave as expected (regression test: pass -> fail; bug test: fail -> fail). They go to the draft PR.
+- **Immune memory:** promises, fixes and reproduction tests that were *proven* are stored per project (keyed by its
+  first commit) and re-run on every later case before any AI step. A returning bug is caught with zero AI calls
+  (`verdict demo incident --mock` then `verdict demo regress --no-ai`). Pinned behaviour changes are never stored.
+
 ## Code graph and machine learning (hints for the agents, never facts)
 All written from scratch in Python (no scikit-learn, nothing extra to install); every hint is labelled in the trace.
 

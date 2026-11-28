@@ -183,7 +183,11 @@ class LiveTrace(TraceWriter):
                 " (guaranteed by code)" if d.get("guaranteed") else "")
             print(f"  [{ev.actor}] sends sub-agent -> {d.get('subagent')}{extra}", flush=True)
         elif ev.type == TraceType.TOOL_CALL:
-            print(f"  [{ev.actor}] {d.get('tool')} ({ev.hypothesis_id}): {(ev.reasoning or '')[:90]}", flush=True)
+            if ev.reasoning or ev.hypothesis_id:
+                print(f"  [{ev.actor}] {d.get('tool')} ({ev.hypothesis_id}): {(ev.reasoning or '')[:90]}", flush=True)
+            else:        # code steps (immune memory, fallback, code graph, tests): show what they did
+                detail = {k: v for k, v in d.items() if k != "tool"}
+                print(f"  [{ev.actor}] {d.get('tool')}: {json.dumps(detail, default=str)[:110]}", flush=True)
         elif ev.type == TraceType.LLM_CALL:
             print(f"  [{ev.actor}] thinking... ({d.get('model')}, {d.get('tokens_in')}+{d.get('tokens_out')} tokens)",
                   flush=True)
@@ -197,8 +201,8 @@ class LiveTrace(TraceWriter):
 
 def main() -> int:
     scenario = sys.argv[1] if len(sys.argv) > 1 else "build"
-    if scenario not in ("build", "pr", "incident"):
-        print("usage: python -m verdict.agents.livecheck [build|pr|incident]")
+    if scenario not in ("build", "pr", "incident", "regress"):
+        print("usage: python -m verdict.agents.livecheck [build|pr|incident|regress]")
         return 2
     try:
         llm = from_env(".env")
@@ -219,6 +223,15 @@ def run_scenario(scenario: str, llm, case_id: str | None = None, outbox: str = "
                     title=PR_TITLE, body=PR_BODY,
                     meta={"linked_issue": ISSUE_12, "author": "ai-coding-agent[bot]"})
         print(f"Reviewing an AI-written pull request in a throwaway repo ({repo}) ...\n")
+    elif scenario == "regress":
+        repo, good, head = build_repo()
+        fixed = _commit(repo, {"calc.py": V1}, "fix: restore the empty-cart guard")
+        _git(repo, "checkout", "-q", "-b", "tidy-average")
+        head = _commit(repo, {"calc.py": V2}, "refactor: tidy average()")
+        case = Case(case_id=case_id, type="pr", repo=repo, base_ref=fixed, head_ref=head, pr_number=21,
+                    title="refactor: tidy average()", body="Small refactor of average(). No behaviour change.",
+                    meta={"author": "ai-coding-agent[bot]"})
+        print(f"A later PR on the same project, weeks after the incident ({repo}) ...\n")
     elif scenario == "incident":
         repo, good, head = build_repo()
         case = Case(case_id=case_id, type="incident", repo=repo, head_ref=head, meta={"last_green": good},
@@ -265,6 +278,9 @@ def run_scenario(scenario: str, llm, case_id: str | None = None, outbox: str = "
         drafts = [a for a in verdict.actions if a.kind == "open_draft_pr"]
         if drafts:
             print(f"Draft PR with verified tests: {list(drafts[0].payload.get('files', {}))}")
+    elif scenario == "regress":
+        print("\nExpected answer: immune memory recognises the incident bug (average([]) crashing) coming back, "
+              "before any AI step. Run `verdict demo incident --mock` first so the memory has learned it.")
     else:
         what = "caused the alert; reverting it fixes the crash" if scenario == "incident" else "broke test_average_empty"
         print(f"\nExpected answer: commit {_git(repo, 'log', '--format=%h', '-1', '--grep=simplify average')} "

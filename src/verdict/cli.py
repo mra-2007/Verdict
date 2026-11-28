@@ -62,7 +62,11 @@ def cmd_view(a) -> int:
 
 def cmd_demo(a) -> int:
     from .agents.livecheck import run_scenario
-    llm = _llm_for_demo(a.scenario, a.mock, a.record)
+    if getattr(a, "no_ai", False):
+        from .interfaces import OfflineLLM
+        llm = OfflineLLM()
+    else:
+        llm = _llm_for_demo(a.scenario, a.mock, a.record)
     case_id = f"demo-{a.scenario}" if (a.mock or a.record) else (
         f"livecheck-{a.scenario}-{time.strftime('%H%M%S')}" if a.view else None)
     server = _start_view(case_id, a.view)
@@ -225,7 +229,8 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="verdict", description="Verdict: an AI engineer that only states facts it has proven.")
     sub = p.add_subparsers(dest="cmd", required=True)
     d = sub.add_parser("demo", help="run a demo scenario on a throwaway repo")
-    d.add_argument("scenario", nargs="?", default="pr", choices=["pr", "build", "incident"])
+    d.add_argument("scenario", nargs="?", default="pr", choices=["pr", "build", "incident", "regress"])
+    d.add_argument("--no-ai", action="store_true", help="run with no AI at all: only what code proves")
     d.add_argument("--mock", action="store_true", help="replay recorded AI replies (no keys needed)")
     d.add_argument("--record", action="store_true", help="record AI replies for mock mode")
     d.add_argument("--view", action="store_true", help="open the live monitor (with STOP button) while it runs")

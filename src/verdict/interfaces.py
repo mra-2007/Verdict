@@ -56,6 +56,14 @@ class LLMClient(Protocol):
                  json_mode: bool = True, max_tokens: int = 1500) -> LLMReply: ...
 
 
+class OfflineLLM:
+    """No AI at all (demos of what code alone does): every call fails like an unavailable model."""
+    model = "offline"
+
+    def complete(self, messages, tier="strong", json_mode=True, max_tokens=1500, **_):
+        raise RuntimeError("no AI in this run (--no-ai)")
+
+
 class ScriptedLLM:
     """Test double: returns pre-written replies in order, or via a function of the prompt."""
 

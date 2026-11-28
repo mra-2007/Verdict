@@ -27,6 +27,11 @@ The AI turns each promise into an executable **contract** — `average([])` *mus
   FACT: `total([0.005])` (same as before): base returned 0.01, head returned 0.0 -> CHANGED
 ```
 
+**From proof to protection:** contracts can be *fuzzed* (the AI describes the input shape, code tries 200 inputs
+and shrinks the difference), every proven finding comes with a one-line command you can run yourself, proven
+contracts become verified pytest tests in a draft PR, and an **immune memory** re-checks every bug Verdict ever
+proved on each later change of the same project, with no AI calls.
+
 ## Quick start for judges (no keys, about 5 minutes)
 
 Needs Python 3.11+ and git.
@@ -40,6 +45,7 @@ verdict doctor                 # checks your setup
 verdict demo pr --mock         # PR review: recorded AI replies, every test re-run for real (seconds)
 verdict demo build --mock      # failed build: reproduce, flaky check, verified fix, bisect
 verdict demo incident --mock   # production alert: reproduce, bisect, verified revert
+verdict demo regress --no-ai   # weeks later a PR re-breaks the incident fix: immune memory catches it, 0 AI calls
 verdict view                   # live monitor of the newest run (timeline, findings, STOP button)
 verdict replay demo-pr         # re-run every experiment with no AI and check the facts still hold
 ```
@@ -116,7 +122,7 @@ CI-log analysis, git experiments and AI review; contracts and mutation testing a
 ## Docs
 
 [AGENT.md](AGENT.md) (architecture, agents, tools, models) · [SAFETY.md](SAFETY.md) (guardrails, kill switch,
-monitoring, audit trail) · `traces/` (real run logs) · `tests/` (191 tests, Trap Pack results)
+monitoring, audit trail) · `traces/` (real run logs) · `tests/` (197 tests, Trap Pack results)
 
 ## Developer setup
 
