@@ -6,6 +6,7 @@ evidence ledger for text-only checks), so facts never come from a model.
 from __future__ import annotations
 
 import importlib
+import os
 import re
 from typing import Any, Callable
 
@@ -15,25 +16,25 @@ from ..judge import gitops
 from .untrusted import clean
 
 ROLE_TOOLS: dict[str, list[str]] = {
-    "lead": ["update_hypotheses", "dispatch_subagent", "impact", "who_calls", "check_contracts", "solver_check", "write_test", "compare_before_after", "rerun", "mutate",
+    "lead": ["update_hypotheses", "dispatch_subagent", "find_code", "impact", "who_calls", "check_contracts", "solver_check", "write_test", "compare_before_after", "rerun", "mutate",
              "check_vaccine", "api_diff", "run_old_tests_on_new", "static_diff_check", "get_diff", "read_file",
              "recall_precedent", "get_evidence", "finish"],
-    "polygraph": ["update_hypotheses", "get_pr", "get_issue", "get_diff", "read_file", "search_code", "impact",
+    "polygraph": ["update_hypotheses", "get_pr", "get_issue", "get_diff", "read_file", "search_code", "find_code", "impact",
                   "who_calls", "related_tests",
                   "static_diff_check", "check_contracts", "solver_check", "write_test", "compare_before_after", "run_old_tests_on_new", "api_diff",
                   "mutate", "check_vaccine", "get_evidence", "finish"],
-    "nemesis": ["update_hypotheses", "get_pr", "get_diff", "read_file", "search_code", "impact", "who_calls",
+    "nemesis": ["update_hypotheses", "get_pr", "get_diff", "read_file", "search_code", "find_code", "impact", "who_calls",
                 "check_contracts", "solver_check", "write_test",
                 "compare_before_after", "check_vaccine", "get_evidence", "finish"],
-    "build_doctor": ["update_hypotheses", "get_ci_log", "parse_ci_log", "impact", "who_calls", "related_tests",
+    "build_doctor": ["update_hypotheses", "get_ci_log", "parse_ci_log", "find_code", "impact", "who_calls", "related_tests",
                      "check_contracts", "write_test", "run_tests", "rerun", "bisect",
                      "read_file",
                      "get_diff", "list_recent_commits", "propose_patch", "recall_precedent", "get_evidence", "finish"],
-    "incident_responder": ["update_hypotheses", "get_alert", "impact", "who_calls", "related_tests",
+    "incident_responder": ["update_hypotheses", "get_alert", "find_code", "impact", "who_calls", "related_tests",
                            "check_contracts", "write_test", "run_tests", "list_recent_commits",
                            "bisect", "verify_revert", "read_file", "search_code", "recall_precedent",
                            "get_evidence", "finish"],
-    "skeptic": ["read_file", "who_calls", "related_tests", "get_ci_log", "recall_precedent", "get_evidence", "finish"],
+    "skeptic": ["read_file", "find_code", "who_calls", "related_tests", "get_ci_log", "recall_precedent", "get_evidence", "finish"],
 }
 
 TOOL_DOCS: dict[str, str] = {
@@ -60,6 +61,9 @@ TOOL_DOCS: dict[str, str] = {
                'them (blast radius, ranked) and the tests that reach them. Leads, not facts.'),
     "who_calls": 'args {"function": "calc.total", "depth": 2} -> code graph: functions/tests that call it',
     "related_tests": 'args {"function": "calc.total"} -> code graph: tests that call it directly or indirectly',
+    "find_code": ('args {"query": "where is the coupon discount applied", "k": 8} - search the whole repository '
+                  '(any language) by meaning and identifier words; returns ranked functions/classes with file:line. '
+                  'Use it on big repositories before read_file. Leads, not facts.'),
     "shadow_replay": ("args {} - records the real calls the BASE test suite makes into the changed functions and "
                       "replays them on base and head (code only); runs automatically in the baseline"),
     "solver_check": ('args {"functions": [{"func": "total", "types": {"prices": "list[float]", "code": "Optional[str]"}}]} '
@@ -347,6 +351,57 @@ class Toolbox:
             with gitops.worktree(j.repo, ref) as wt:
                 self._graphs[ref] = codegraph.build(wt)
         return self._graphs[ref]
+
+    # ------------------------------------------------------------------ big-repo navigator
+    embedder = None          # set by the runner when a code-embedding model is configured
+
+    def nav(self, ref: str | None = None):
+        """Symbol index of the checkout at `ref` (cached in memory and on disk per commit)."""
+        from ..judge import navigator
+        j = self._need_judge()
+        sha = gitops.resolve(j.repo, self._ref(ref))
+        if not hasattr(self, "_navs"):
+            self._navs = {}
+        if sha in self._navs:
+            return self._navs[sha]
+        cache_dir = os.environ.get("VERDICT_CACHE_DIR") or os.path.join(".verdict", "cache")
+        try:
+            first = gitops.git(j.repo, "rev-list", "--max-parents=0", sha).split()[0]
+        except Exception:
+            first = os.path.abspath(j.repo)
+        path = navigator.cache_path(cache_dir, first, sha)
+        idx = navigator.load(path)
+        if idx is None:
+            rank: dict[str, float] = {}
+            try:
+                g = self.graph(sha)
+                rank = {f"{g.funcs[n].file}::{n}": r for n, r in g.rank().items() if n in g.funcs}
+            except Exception:
+                pass
+            with gitops.worktree(j.repo, sha) as wt:
+                idx = navigator.build(wt, rank=rank)
+            try:
+                navigator.save(idx, path)
+            except OSError:
+                pass
+        self._navs[sha] = idx
+        return idx
+
+    def changed_files(self) -> list[str]:
+        base = self.case.base_ref or self.case.meta.get("last_green")
+        if not base or self.judge is None:
+            return []
+        try:
+            return gitops.git(self.judge.repo, "diff", "--name-only", base, self._ref("head")).split()
+        except Exception:
+            return []
+
+    def t_find_code(self, a):
+        q = str(a.get("query", "")).strip()[:200]
+        if not q:
+            raise ToolError('give "query": "words or a question about the code"')
+        k = max(1, min(int(a.get("k", 8) or 8), 15))
+        return self.nav(a.get("ref")).search(q, k=k, embed=self.embedder, boost_files=set(self.changed_files()))
 
     def impact_report(self) -> dict[str, Any]:
         j = self._need_judge()

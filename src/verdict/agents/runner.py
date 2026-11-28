@@ -51,6 +51,8 @@ class CaseRunner:
             # kill switch reaches into running tests, not just between agent steps
             judge.sandbox.stop_check = lambda: self.policy.kill_switch_active(case.case_id)
         self.toolbox = Toolbox(case, judge=judge, trace=self.trace, clerk=clerk)
+        if getattr(llm, "embed_model", None):
+            self.toolbox.embedder = llm.embed      # semantic code search (optional, falls back to BM25)
         self.traces_dir = traces_dir
         self.raw_findings: list[dict[str, Any]] = []
         self.dispatch_count: dict[str, int] = {}
@@ -186,25 +188,48 @@ class CaseRunner:
         if hasattr(self, "_graph_cache"):
             return self._graph_cache
         self._graph_cache = ""
-        if self.judge is None or getattr(self.judge.adapter, "name", "") != "python":
+        if self.judge is None:
             return ""
+        repo_map = self._repo_map_text()
+        if getattr(self.judge.adapter, "name", "") != "python":
+            self._graph_cache = repo_map
+            return self._graph_cache
         try:
             imp = self.toolbox.impact_report()
         except Exception:
-            return ""
+            self._graph_cache = repo_map
+            return self._graph_cache
         if not imp.get("changed"):
-            return ""
+            self._graph_cache = repo_map
+            return self._graph_cache
         callers = ", ".join(f"{c['function']} (distance {c['distance']})" for c in imp["callers"][:8]) or "none found"
         tests = ", ".join(imp["tests"][:8]) or "none found"
         self._graph_cache = (f"CODE GRAPH (code, {imp['functions_in_repo']} functions in {imp['files']} files; leads, "
                              f"not facts): changed functions: {', '.join(imp['changed'])}. Callers that can be affected "
                              f"(nearest first): {callers}"
                              + (f" (+{imp['more_callers']} more)" if imp.get("more_callers") else "")
-                             + f". Tests that reach the change: {tests}. Use impact / who_calls / related_tests for more.")
+                             + f". Tests that reach the change: {tests}. Use impact / who_calls / related_tests for more."
+                             + (f"\n{repo_map}" if repo_map else ""))
         self.trace.emit(TraceEvent(case_id=self.case.case_id, actor="codegraph", type=TraceType.TOOL_CALL,
                                    data={"tool": "impact", "changed": imp["changed"], "callers": len(imp["callers"]),
                                          "tests": len(imp["tests"]), "functions_in_repo": imp["functions_in_repo"]}))
         return self._graph_cache
+
+    REPO_MAP_MIN_FILES = 150     # below this, the diff and code graph are enough context
+
+    def _repo_map_text(self) -> str:
+        """Big repositories: a compact map (main files and symbols, any language) so agents know where to look."""
+        try:
+            idx = self.toolbox.nav()
+        except Exception:
+            return ""
+        if idx.files < self.REPO_MAP_MIN_FILES:
+            return ""
+        text = idx.repo_map(self.toolbox.changed_files())
+        self.trace.emit(TraceEvent(case_id=self.case.case_id, actor="navigator", type=TraceType.TOOL_CALL,
+                                   data={"tool": "repo_map", "files": idx.files, "symbols": len(idx.symbols),
+                                         "langs": idx.langs}))
+        return text + "\nUse find_code to search the whole repository."
 
     # ------------------------------------------------------------------ attack council
     def _attack_council(self) -> str:
