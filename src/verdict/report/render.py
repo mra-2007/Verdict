@@ -81,6 +81,10 @@ def render_comment(verdict: Verdict, case: Case | None = None) -> str:
         if vaccines:
             bits.append(f"{len(vaccines)} test(s) that pass on this PR and catch planted bugs the suite missed")
         lines += [f"🧪 **Draft PR with verified tests:** {'; '.join(bits)}.", ""]
+    if verdict.fix:
+        from ..agents.fixit import describe
+        fx = {**verdict.fix, "files": {p: "" for p in verdict.fix.get("paths", [])}}
+        lines += [f"🔧 **Verified fix in the draft PR** (AI wrote it, code proved it): {_cell(describe(fx), 700)}", ""]
     if verdict.hypotheses:
         lines += ["<details><summary>Hypotheses the agents investigated</summary>", ""]
         lines += [f"- `{h.id}` {h.status.value} ({h.confidence:.2f}) {_cell(h.text, 200)}"
@@ -108,10 +112,19 @@ def render_incident_issue(verdict: Verdict, case: Case | None = None) -> tuple[s
 
 
 def render_draft_pr(verdict: Verdict, files: dict[str, str]) -> tuple[str, str]:
-    title = f"[verdict] {len(files)} verified test(s) for gaps found in {verdict.case_id}"
+    fix = verdict.fix or {}
+    tests = len(files) - len(fix.get("paths", []))
+    title = (f"[verdict] verified fix + {tests} test(s) for {verdict.case_id}" if fix else
+             f"[verdict] {len(files)} verified test(s) for gaps found in {verdict.case_id}")
     lines = ["Tests written by Verdict and verified by running them. Vaccine tests pass on the reviewed code and "
              "catch planted bugs the existing tests missed; contract tests turn proven findings into checks. "
              "Review before merging; Verdict never merges.", ""]
+    if fix:
+        from ..agents.fixit import describe
+        lines = ["**Fix (written by AI, proved by code)** - " + _cell(describe({**fix, "files": {p: "" for p in
+                                                                                         fix.get("paths", [])}}), 600),
+                 "", "The AI wrote the change; Verdict then applied it on top of this PR, re-ran every expectation "
+                 "and the test suite, and rejected edits to tests. Review before merging; Verdict never merges.", ""]
     for f in verdict.findings:
         if f.vaccine and f.vaccine.get("path"):
             lines.append(f"- `{f.vaccine['path']}` — {_cell(f.fact, 250)} (evidence {f.vaccine.get('evidence_id')})")

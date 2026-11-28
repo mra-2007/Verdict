@@ -336,6 +336,100 @@ class Judge:
                              "verified": verified, "anti_cheat": []},
                             suite.output, suite.command, suite.duration_s)
 
+    @staticmethod
+    def _apply(wt: str, patch: str) -> tuple[bool, list[str]]:
+        errors: list[str] = []
+        for opts in (["-p1"], ["-p0"], ["-p1", "--recount"], ["-p1", "--recount", "--ignore-whitespace"]):
+            try:
+                gitops.git(wt, "apply", *opts, "-", input_text=patch)
+                return True, errors
+            except gitops.GitError as exc:
+                errors.append(str(exc)[:200])
+        return False, errors
+
+    def verify_fix(self, ref: str, patch: str, must: list[dict[str, str]], keep: list[dict[str, str]]) -> Evidence:
+        """Fix-it check (code only): apply a candidate fix on top of `ref`, then require that
+        every `must` expectation now holds, every `keep` expectation still holds, and the test suite passes."""
+        inputs = {"ref": ref, "patch": patch[:20000], "must": must, "keep": keep}
+        violations = check_patch(patch)
+        if violations:
+            return self._record(EvidenceKind.VERIFY_FIX, inputs, {"applied": False, "verified": False,
+                                                                  "anti_cheat": violations},
+                                valid=False, reason="fix weakens tests or edits protected files")
+        if not patch.endswith("\n"):
+            patch += "\n"
+        with gitops.worktree(self.repo, ref) as wt:
+            applied, errors = self._apply(wt, patch)
+            if not applied:
+                return self._record(EvidenceKind.VERIFY_FIX, inputs, {"applied": False, "verified": False},
+                                    "\n".join(errors[:2]), valid=False, reason="fix does not apply")
+            gitops.git(wt, "add", "-A")            # commit first: test runs leave caches that must not be committed
+            gitops.git(wt, "-c", "user.name=Verdict", "-c", "user.email=verdict@localhost", "-c", "commit.gpgsign=false",
+                       "commit", "-q", "--no-verify", "-m", "verdict: candidate fix")
+            fixed = gitops.git(wt, "rev-parse", "HEAD").strip()
+            suite = self._run(wt, None)
+        gitops.git(self.repo, "update-ref", f"refs/verdict/fix-{fixed[:12]}", fixed, check=False)
+        ev = self.check_contracts(ref, fixed, list(must) + list(keep), source="fix check", limit=16)
+        rows = {"".join(str(x.get("call", "")).split()): x for x in ev.result.get("contracts", [])} if ev.valid else {}
+
+        def status(items: list[dict[str, str]]) -> list[dict[str, Any]]:
+            out = []
+            for it in items:
+                row = rows.get("".join(it["call"].split()))
+                out.append({"call": it["call"], "expect": it["expect"], "holds": bool(row and row.get("ran")
+                                                                                     and row.get("holds_head")),
+                            "now": row.get("head") if row else "not run"})
+            return out
+        must_s, keep_s = status(must), status(keep)
+        suite_ok = suite.status == "pass" or (suite.status == "error" and not suite.tests)
+        verified = bool(ev.valid and must_s and all(m["holds"] for m in must_s) and all(k["holds"] for k in keep_s)
+                        and suite_ok)
+        return self._record(EvidenceKind.VERIFY_FIX, inputs,
+                            {"applied": True, "fixed_ref": fixed, "suite": suite.status if suite.tests else "no tests",
+                             "suite_failing": [k for k, v in suite.tests.items() if v != "pass"][:20],
+                             "suite_scope": self.suite_label(), "must": must_s, "keep": keep_s,
+                             "contracts_evidence": ev.evidence_id, "verified": verified, "anti_cheat": []},
+                            suite.output, suite.command, suite.duration_s)
+
+    def files_after_revert(self, ref: str, commit: str) -> dict[str, str] | None:
+        """New contents of the files a revert changes (None if it deletes/adds files or does not apply)."""
+        with gitops.worktree(self.repo, ref) as wt:
+            try:
+                gitops.git(wt, "-c", "user.name=Verdict", "-c", "user.email=verdict@localhost", "revert",
+                           "--no-edit", commit)
+            except gitops.GitError:
+                return None
+            status = gitops.git(wt, "diff", "--name-status", "HEAD~1", "HEAD").split("\n")
+            files: dict[str, str] = {}
+            for line in status:
+                if not line.strip():
+                    continue
+                code, path = line.split("\t", 1)
+                if code != "M":
+                    return None
+                with open(os.path.join(wt, path), encoding="utf-8") as fh:
+                    files[path] = fh.read()
+            return files
+
+    def files_after_patch(self, ref: str, patch: str) -> dict[str, str] | None:
+        if not patch.endswith("\n"):
+            patch += "\n"
+        with gitops.worktree(self.repo, ref) as wt:
+            applied, _ = self._apply(wt, patch)
+            if not applied:
+                return None
+            names = gitops.git(wt, "diff", "--name-status").split("\n")
+            files: dict[str, str] = {}
+            for line in names:
+                if not line.strip():
+                    continue
+                code, path = line.split("\t", 1)
+                if code != "M":
+                    return None
+                with open(os.path.join(wt, path), encoding="utf-8") as fh:
+                    files[path] = fh.read()
+            return files
+
     def verify_revert(self, commit: str, ref: str, test: str) -> Evidence:
         with gitops.worktree(self.repo, ref) as wt:
             before = self._run(wt, test)

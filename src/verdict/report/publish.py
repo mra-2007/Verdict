@@ -81,8 +81,11 @@ def _payload(kind: str, verdict: Verdict, case: Case, action_payload: dict[str, 
                     "title": str(action_payload.get("title")), "body": body, "files": files, "draft": True,
                     "docs_only": True}
         title, body = render_draft_pr(verdict, files)
-        return {"branch": action_payload.get("branch"), "base": action_payload.get("base"), "title": title,
-                "body": body, "files": files, "draft": True}
+        out = {"branch": action_payload.get("branch"), "base": action_payload.get("base"), "title": title,
+               "body": body, "files": files, "draft": True}
+        if action_payload.get("fix"):
+            out["fix"] = action_payload["fix"]
+        return out
     return dict(action_payload)
 
 

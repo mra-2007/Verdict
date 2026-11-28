@@ -58,6 +58,7 @@ class EvidenceKind(str, Enum):
     MUTATE = "mutate"
     RUN_OLD_TESTS_ON_NEW = "run_old_tests_on_new"
     VERIFY_PATCH = "verify_patch"
+    VERIFY_FIX = "verify_fix"
     VERIFY_REVERT = "verify_revert"
     API_DIFF = "api_diff"
     DETECT_COMMANDS = "detect_commands"
@@ -256,6 +257,7 @@ class Verdict(BaseModel):
     evidence_sha256: str | None = None
     hypotheses: list[Hypothesis] = Field(default_factory=list)
     triage: dict[str, Any] = Field(default_factory=dict)
+    fix: dict[str, Any] | None = None      # a fix Verdict wrote and proved (Fix-it), or None
 
 
 class TraceEvent(BaseModel):

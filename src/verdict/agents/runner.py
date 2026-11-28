@@ -947,6 +947,14 @@ class CaseRunner:
         labels = self._labels(findings)
         summary = self._summary(findings, status, tracker, note)
         regression_tests: list[dict[str, Any]] = []
+        fix: dict[str, Any] | None = None
+        if status != VerdictStatus.STOPPED and not self.policy.kill_switch_active(c.case_id):
+            try:
+                from . import fixit
+                fix = fixit.run(self, findings) or fixit.from_agent_evidence(self)
+            except Exception as exc:
+                self.trace.emit(TraceEvent(case_id=c.case_id, actor="fixit", type=TraceType.ERROR,
+                                           data={"fixit": clean(str(exc), 300)}))
         if status != VerdictStatus.STOPPED and not self.policy.kill_switch_active(c.case_id):
             try:
                 from .regress import protect
@@ -977,20 +985,32 @@ class CaseRunner:
         if c.type == CaseType.INCIDENT:
             actions.insert(0, OutputAction(kind="open_issue", payload={"title": f"[verdict] incident {c.case_id}"}))
         vaccines = [f for f in findings if f.vaccine and f.verdict == V.PROVEN]
-        if (vaccines or regression_tests) and self.judge is not None and c.type == CaseType.PR:
-            files = {}
+        fix_meta = None
+        if fix:
+            fix_meta = {k: v for k, v in fix.items() if k != "files"} | {"paths": sorted(fix["files"])}
+        if (vaccines or regression_tests or fix) and self.judge is not None and c.type == CaseType.PR:
+            files = dict(fix["files"]) if fix else {}
             for n, f in enumerate(vaccines, 1):
                 path = self.judge.adapter.probe_filename(f"vaccine_{c.case_id}_{n}".replace("-", "_"))
                 f.vaccine["path"] = path
                 files[path] = f.vaccine["content"]
             for t in regression_tests:
                 files[t["path"]] = t["content"]
+            tests = len(files) - (len(fix["files"]) if fix else 0)
+            title = (f"[verdict] verified fix + {tests} test(s) for problems found in {c.case_id}" if fix
+                     else f"[verdict] {tests} verified test(s) for problems found in {c.case_id}")
             actions.append(OutputAction(kind="open_draft_pr", payload={
                 "branch": f"agent/verdict-{c.case_id}", "base": c.head_ref, "draft": True,
-                "title": f"[verdict] {len(files)} verified test(s) for problems found in {c.case_id}",
-                "files": files,
+                "title": title, "files": files,
+                "fix": {"evidence_id": fix["evidence_id"], "kind": fix["kind"], "paths": sorted(fix["files"])} if fix else None,
                 "evidence_ids": [f.vaccine["evidence_id"] for f in vaccines] +
-                                [t["evidence_id"] for t in regression_tests]}))
+                                [t["evidence_id"] for t in regression_tests] + ([fix["evidence_id"]] if fix else [])}))
+        if fix and c.type in (CaseType.BUILD_FAILURE, CaseType.INCIDENT):
+            actions.append(OutputAction(kind="open_draft_pr", payload={
+                "branch": f"agent/verdict-{c.case_id}", "base": fix.get("base") or c.head_ref, "draft": True,
+                "title": f"[verdict] verified fix for {c.case_id}", "files": dict(fix["files"]),
+                "fix": {"evidence_id": fix["evidence_id"], "kind": fix["kind"], "paths": sorted(fix["files"])},
+                "evidence_ids": [fix["evidence_id"]]}))
         docs = getattr(self, "docs_change", None)
         if docs and c.type == CaseType.ISSUE and status != VerdictStatus.STOPPED:
             actions.append(OutputAction(kind="open_draft_pr", payload={
@@ -1013,7 +1033,7 @@ class CaseRunner:
                                            data={"immunize": clean(str(exc), 300)}))
         hyps = [h for b in self.boards.values() for h in b.snapshot()]
         verdict = Verdict(case_id=c.case_id, status=status, summary=summary, findings=findings, labels=labels,
-                          actions=actions, cost=tracker.cost, evidence_file=ev_path,
+                          actions=actions, cost=tracker.cost, evidence_file=ev_path, fix=fix_meta,
                           evidence_sha256=sha256_text(blob), hypotheses=hyps,
                           triage={k: v for k, v in (self.triage or {}).items()})
         self.trace.emit(TraceEvent(case_id=c.case_id, actor="runner", type=TraceType.CASE_END,

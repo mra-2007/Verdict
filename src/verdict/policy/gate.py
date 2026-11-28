@@ -312,7 +312,11 @@ class VerdictPolicy(BasicPolicy):
 
                 docs_ok = (payload.get("docs_only") is True and self.case.type == CaseType.ISSUE
                            and _is_docs_path(path))
-                if not _is_test_path(path) and not docs_ok:
+                fix = payload.get("fix") or {}
+                fix_ok = (isinstance(fix, dict) and fix.get("evidence_id") and path in (fix.get("paths") or [])
+                          and fix.get("kind") in ("verify_fix", "verify_patch", "verify_revert")
+                          and not str(path).replace("\\", "/").startswith(".github/"))
+                if not _is_test_path(path) and not docs_ok and not fix_ok:
                     return deny("test_files_only")
 
                 if not isinstance(content, str) or not content.strip():
