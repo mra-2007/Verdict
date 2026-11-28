@@ -15,15 +15,15 @@ from ..judge import gitops
 from .untrusted import clean
 
 ROLE_TOOLS: dict[str, list[str]] = {
-    "lead": ["update_hypotheses", "dispatch_subagent", "impact", "who_calls", "check_contracts", "write_test", "compare_before_after", "rerun", "mutate",
+    "lead": ["update_hypotheses", "dispatch_subagent", "impact", "who_calls", "check_contracts", "solver_check", "write_test", "compare_before_after", "rerun", "mutate",
              "check_vaccine", "api_diff", "run_old_tests_on_new", "static_diff_check", "get_diff", "read_file",
              "recall_precedent", "get_evidence", "finish"],
     "polygraph": ["update_hypotheses", "get_pr", "get_issue", "get_diff", "read_file", "search_code", "impact",
                   "who_calls", "related_tests",
-                  "static_diff_check", "check_contracts", "write_test", "compare_before_after", "run_old_tests_on_new", "api_diff",
+                  "static_diff_check", "check_contracts", "solver_check", "write_test", "compare_before_after", "run_old_tests_on_new", "api_diff",
                   "mutate", "check_vaccine", "get_evidence", "finish"],
     "nemesis": ["update_hypotheses", "get_pr", "get_diff", "read_file", "search_code", "impact", "who_calls",
-                "check_contracts", "write_test",
+                "check_contracts", "solver_check", "write_test",
                 "compare_before_after", "check_vaccine", "get_evidence", "finish"],
     "build_doctor": ["update_hypotheses", "get_ci_log", "parse_ci_log", "impact", "who_calls", "related_tests",
                      "check_contracts", "write_test", "run_tests", "rerun", "bisect",
@@ -60,6 +60,11 @@ TOOL_DOCS: dict[str, str] = {
                'them (blast radius, ranked) and the tests that reach them. Leads, not facts.'),
     "who_calls": 'args {"function": "calc.total", "depth": 2} -> code graph: functions/tests that call it',
     "related_tests": 'args {"function": "calc.total"} -> code graph: tests that call it directly or indirectly',
+    "solver_check": ('args {"functions": [{"func": "total", "types": {"prices": "list[float]", "code": "Optional[str]"}}]} '
+                     '- an SMT solver (CrossHair/Z3) searches ALL inputs of each changed function (max 3) for one where '
+                     'base and head differ; any input it finds is then RUN for real on base and head. Give simple types '
+                     '(int, float, str, bool, list[...], dict[...], Optional[...]) for parameters without annotations. '
+                     'Cite the contracts evidence id it returns for proven differences.'),
     "check_contracts": ('args {"contracts": [{"call": "average([])", "expect": "no_error"}, {"call": "total([1.006])", '
                         '"expect": "same_as_base"}]} -> Evidence: code runs each one-line call of a repository function '
                         'on base AND head and says if it holds. expect: no_error | raises:ErrorName | equals:<value> | '
@@ -301,6 +306,23 @@ class Toolbox:
         if not base:
             raise ToolError("this case has no base or last green commit to compare with")
         return self.ev_view(self._need_judge().check_contracts(base, self._ref(a.get("ref")), items))
+
+    def t_solver_check(self, a):
+        items = a.get("functions") or a.get("targets") or a.get("function")
+        if isinstance(items, (dict, str)):
+            items = [items]
+        items = [{"func": i} if isinstance(i, str) else i for i in (items or [])]
+        if not items:
+            raise ToolError('give "functions": [{"func": "total", "types": {"prices": "list[float]"}}]')
+        base = self.case.base_ref or self.case.meta.get("last_green")
+        if not base:
+            raise ToolError("this case has no base or last green commit to compare with")
+        ev = self._need_judge().solver_diff(base, self._ref(a.get("ref")), items)
+        view = self.ev_view(ev)
+        if ev.result.get("contracts_evidence"):
+            view["cite"] = (f"solver candidates were run for real in evidence {ev.result['contracts_evidence']}: "
+                            f"confirmed differences: {ev.result.get('confirmed') or 'none'}")
+        return view
 
     # ------------------------------------------------------------------ code graph (leads for the agents)
     def graph(self, ref: str | None = None):

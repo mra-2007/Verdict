@@ -4,6 +4,7 @@ Every method returns an `Evidence` record. Nothing here calls a model.
 """
 from __future__ import annotations
 
+import ast
 import os
 import shutil
 import tempfile
@@ -390,6 +391,141 @@ class Judge:
                              "suite_scope": self.suite_label(), "must": must_s, "keep": keep_s,
                              "contracts_evidence": ev.evidence_id, "verified": verified, "anti_cheat": []},
                             suite.output, suite.command, suite.duration_s)
+
+    def solver_diff(self, base: str, head: str, targets: list[dict[str, Any]]) -> Evidence:
+        """Solver proof: CrossHair/Z3 searches all inputs of each target function for a base/head difference;
+        every input it finds is then run for real on base and head (a contract) - only that run proves anything."""
+        from . import solver as S
+        from .adapters.python import top_functions
+        targets = [t for t in (targets or []) if isinstance(t, dict) and t.get("func")][:S.MAX_FUNCS]
+        inputs = {"base": base, "head": head, "targets": targets}
+        if self.adapter.name != "python":
+            return self._record(EvidenceKind.SOLVER_DIFF, inputs, {"results": []}, valid=False,
+                                reason="the solver is supported for Python repositories")
+        if not targets:
+            return self._record(EvidenceKind.SOLVER_DIFF, inputs, {"results": []}, valid=False,
+                                reason='give targets: [{"func": "total", "types": {"prices": "list[float]"}}]')
+        results: list[dict[str, Any]] = []
+        with ExitStack() as stack:
+            wts = {"base": stack.enter_context(gitops.worktree(self.repo, base)),
+                   "head": stack.enter_context(gitops.worktree(self.repo, head))}
+            funcs = top_functions(wts["head"]) | top_functions(wts["base"])
+            changed = {f[:-3].replace("/", ".") for f in self.changed_source_lines(base, head) if f.endswith(".py")}
+            install_error = self._prepare(wts["head"])
+            if install_error:
+                return self._record(EvidenceKind.SOLVER_DIFF, inputs, {"results": []}, install_error, valid=False,
+                                    reason="dependency install failed")
+            wt = wts["head"]
+            folder = os.path.join(wt, S.WRAPPER)
+            os.makedirs(folder, exist_ok=True)
+            for n, t in enumerate(targets, 1):
+                func = str(t["func"]).split(".")[-1]
+                module = str(t.get("module") or "") or (str(t["func"]).rsplit(".", 1)[0] if "." in str(t["func"]) else "")
+                if not module:
+                    found = sorted((k.rsplit(".", 1)[0] for k in funcs if k.rsplit(".", 1)[1] == func),
+                                   key=lambda m: (m not in changed, m))
+                    module = found[0] if found else ""
+                row: dict[str, Any] = {"func": func, "module": module, "difference": False}
+                rel_b, rel_h = S.module_file(wts["base"], module), S.module_file(wts["head"], module)
+                if not module or not rel_b or not rel_h or f"{module}.{func}" not in funcs:
+                    results.append({**row, "skipped": "function is not defined in both versions of this repository"})
+                    continue
+                src_b = open(os.path.join(wts["base"], rel_b), encoding="utf-8", errors="replace").read()
+                src_h = open(os.path.join(wt, rel_h), encoding="utf-8", errors="replace").read()
+                pb, ph = S.signature(src_b, func), S.signature(src_h, func)
+                if not pb or not ph or len(pb) != len(ph):
+                    results.append({**row, "skipped": "signature changed or unsupported (the API check covers renames)"})
+                    continue
+                types = {str(k): str(v) for k, v in (t.get("types") or {}).items()} if isinstance(t.get("types"), dict) else {}
+                for pb_i, ph_i in zip(pb, ph):
+                    types.setdefault(ph_i["name"], ph_i.get("annotation") or pb_i.get("annotation") or "")
+                tag = f"{n}_{module.replace('.', '_')}"
+                with open(os.path.join(folder, f"verdict_base_{tag}.py"), "w", encoding="utf-8") as fh:
+                    fh.write(src_b)
+                with open(os.path.join(folder, f"verdict_head_{tag}.py"), "w", encoding="utf-8") as fh:
+                    fh.write(src_h)
+                wrap = S.wrapper_source(f"verdict_base_{tag}", f"verdict_head_{tag}", func, ph, types)
+                if wrap is None:
+                    missing = [p["name"] for p in ph if not types.get(p["name"]) or not S.safe_type(types[p["name"]])]
+                    results.append({**row, "skipped": "needs simple types for: " + ", ".join(missing)})
+                    continue
+                with open(os.path.join(folder, f"verdict_solver_wrap_{n}.py"), "w", encoding="utf-8") as fh:
+                    fh.write(wrap)
+                if self.in_container:
+                    env = {"PYTHONPATH": f"{S.WRAPPER}:.verdict-deps:."}
+                else:
+                    env = {"PYTHONPATH": os.pathsep.join([folder, wt])}
+                cmd = [self.adapter.python, "-m", "crosshair", "diffbehavior", f"verdict_solver_wrap_{n}.base",
+                       f"verdict_solver_wrap_{n}.head", "--per_condition_timeout", "8",
+                       "--max_uninteresting_iterations", "40"]
+                res = self.sandbox.run(cmd, cwd=wt, env=env, network=False, timeout_s=S.PER_FUNC_TIMEOUT_S)
+                if "No module named crosshair" in res.output:
+                    results.append({**row, "skipped": "solver not installed (pip install crosshair-tool)"})
+                    continue
+                hit = S.parse(res.output)
+                row.update({"types": {p["name"]: types.get(p["name"]) for p in ph},
+                            "searched_s": round(res.duration_s, 1), "timed_out": res.timed_out})
+                if hit:
+                    row.update({"difference": True, "input": hit["args"], "solver_base": hit["base"][:200],
+                                "solver_head": hit["head"][:200], "call": S.call_from(func, hit["args"], ph)})
+                else:
+                    row["note"] = ("no difference found within the time limit" if res.timed_out
+                                   else "no difference found")
+                results.append(row)
+        for r in results:                       # try simpler inputs that still show the difference (readability)
+            if r.get("call"):
+                r["call"] = self._simplest_difference(base, head, r["call"]) or r["call"]
+        calls = [r["call"] for r in results if r.get("call")]
+        confirm = None
+        if calls:
+            confirm = self.check_contracts(base, head, [{"call": c, "expect": "same_as_base"} for c in calls],
+                                           source="solver", limit=len(calls),
+                                           meta={"solver_inputs": {r["call"]: r["input"] for r in results if r.get("call")}})
+            rows = {"".join(str(x.get("call", "")).split()): x for x in confirm.result.get("contracts", [])} \
+                if confirm.valid else {}
+            for r in results:
+                if r.get("call"):
+                    x = rows.get("".join(r["call"].split()))
+                    r["confirmed"] = bool(x and x.get("changed"))
+        return self._record(EvidenceKind.SOLVER_DIFF, inputs,
+                            {"results": results, "contracts_evidence": confirm.evidence_id if confirm else None,
+                             "confirmed": [r["call"] for r in results if r.get("confirmed")]})
+
+    def _simplest_difference(self, base: str, head: str, call: str) -> str | None:
+        """One shrinking round: simpler literal inputs that still differ between base and head (or None)."""
+        from . import fuzz as F
+        try:
+            node = ast.parse(call, mode="eval").body
+            func = node.func.id
+            args = [ast.literal_eval(a) for a in node.args]
+            kwargs = {k.arg: ast.literal_eval(k.value) for k in node.keywords}
+        except Exception:
+            return None
+        import math
+        nice = (0.001, 0.005, 0.01, 0.5, 1.005, 2.675, 10.0)
+
+        def variants(v):            # sign-preserving "human" numbers in place of an unreadable float
+            if isinstance(v, float) and v != 0:
+                return [math.copysign(x, v) for x in nice]
+            if isinstance(v, list) and v:
+                return [[w] + v[1:] for w in variants(v[0])] + ([v[:1]] if len(v) > 1 else [])
+            return []
+        pairs = list(F.shrink_candidates(args, kwargs, limit=12))
+        for i, v in enumerate(args):
+            pairs += [(args[:i] + [w] + args[i + 1:], kwargs) for w in variants(v)]
+        cands = []
+        for a, k in pairs:
+            text = f"{func}({', '.join([repr(x) for x in a] + [f'{n}={v!r}' for n, v in k.items()])})"
+            if len(text) < len(call) and text not in cands:
+                cands.append(text)
+        cands = cands[:24]
+        if not cands:
+            return None
+        ev = self.check_contracts(base, head, [{"call": c, "expect": "same_as_base"} for c in cands],
+                                  source="solver shrink", limit=len(cands))
+        hits = [x["call"] for x in ev.result.get("contracts", []) if ev.valid and x.get("changed")]
+        self.evidence.pop(ev.evidence_id, None)   # helper run, not a fact of its own (the confirm run is)
+        return min(hits, key=len) if hits else None
 
     def files_after_revert(self, ref: str, commit: str) -> dict[str, str] | None:
         """New contents of the files a revert changes (None if it deletes/adds files or does not apply)."""

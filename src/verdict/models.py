@@ -59,6 +59,7 @@ class EvidenceKind(str, Enum):
     RUN_OLD_TESTS_ON_NEW = "run_old_tests_on_new"
     VERIFY_PATCH = "verify_patch"
     VERIFY_FIX = "verify_fix"
+    SOLVER_DIFF = "solver_diff"
     VERIFY_REVERT = "verify_revert"
     API_DIFF = "api_diff"
     DETECT_COMMANDS = "detect_commands"

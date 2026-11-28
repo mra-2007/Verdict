@@ -757,6 +757,9 @@ class CaseRunner:
             plan = [("static_diff_check", {})]
             if self.judge is not None and self.case.base_ref and self.case.head_ref:
                 plan += [("api_diff", {}), ("run_old_tests_on_new", {}), ("mutate", {"max_mutants": 8})]
+                typed = self._typed_changed_functions()
+                if typed:       # fully annotated changed functions: the solver needs no AI to search them
+                    plan.append(("solver_check", {"functions": [{"func": f} for f in typed]}))
         elif self.case.ci_log:
             plan = [("parse_ci_log", {})]     # build failures / incidents with a log: the failing test ids up front
         else:
@@ -781,6 +784,28 @@ class CaseRunner:
                 self.trace.emit(TraceEvent(case_id=self.case.case_id, actor="baseline", type=TraceType.ERROR,
                                            data={"tool": tool, "error": clean(str(exc), 200)}))
         return out
+
+    def _typed_changed_functions(self) -> list[str]:
+        """Changed module-level Python functions whose parameters are all annotated (max 3)."""
+        if os.environ.get("VERDICT_SOLVER", "on").lower() in ("off", "0", "no"):
+            return []
+        from ..judge import solver as S
+        try:
+            changed = self.judge.changed_functions(self.case.base_ref, self.case.head_ref)
+        except Exception:
+            return []
+        out = []
+        for item in changed:
+            module, func = item[0], item[1]
+            rel = module.replace(".", "/") + ".py"
+            try:
+                src = gitops.git(self.judge.repo, "show", f"{self.case.head_ref}:{rel}")
+            except Exception:
+                continue
+            sig = S.signature(src, func)
+            if sig and all(p.get("annotation") and S.safe_type(p["annotation"]) for p in sig):
+                out.append(f"{module}.{func}")
+        return out[:S.MAX_FUNCS]
 
     def _baseline_findings(self, baseline: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Problems proven by baseline checks are reported even if no agent mentioned them."""

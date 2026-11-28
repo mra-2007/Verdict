@@ -67,6 +67,26 @@ def describe(ev: Evidence) -> str:
     if k == EvidenceKind.VERIFY_VACCINE:
         return (f"New test `{_test_name(i.get('test'))}` {r.get('head')} on head and caught {r.get('killed')} of "
                 f"{r.get('total')} planted bugs -> {'verified vaccine' if r.get('verified') else 'not a vaccine'}.")
+    if k == EvidenceKind.SOLVER_DIFF:
+        parts = []
+        for x in r.get("results", []):
+            name = f"{x.get('module')}.{x.get('func')}" if x.get("module") else str(x.get("func"))
+            if x.get("skipped"):
+                parts.append(f"`{name}`: not searched ({x['skipped']})")
+            elif x.get("difference"):
+                ok = "CONFIRMED by running it" if x.get("confirmed") else "not confirmed when run for real"
+                parts.append(f"`{name}`: the solver found an input where base and head differ; simplest form "
+                             f"`{clean(x.get('call') or x.get('input'), 80)}` - {ok}")
+            else:
+                parts.append(f"`{name}`: {x.get('note', 'no difference found')} ({x.get('searched_s')}s of search)")
+        ref = f" Proof run: evidence {r['contracts_evidence']}." if r.get("contracts_evidence") else ""
+        return "Solver (CrossHair/Z3) search of all inputs: " + "; ".join(parts) + "." + ref
+    if k == EvidenceKind.VERIFY_FIX:
+        must = "; ".join(f"`{clean(m['call'], 60)}` {'now holds' if m.get('holds') else 'still fails'}"
+                         for m in r.get("must", []))
+        return (f"Verdict's candidate fix applied on {_short(i.get('ref'))}: {must or 'not applied'}; "
+                f"{sum(1 for x in r.get('keep', []) if x.get('holds'))}/{len(r.get('keep', []))} earlier expectations "
+                f"still hold; test suite: {r.get('suite')}; verified: {r.get('verified')}.")
     if k == EvidenceKind.CHECK_CONTRACTS:
         rows = [x for x in r.get("contracts", []) if x.get("ran")]
         if not rows:
@@ -84,6 +104,12 @@ def describe(ev: Evidence) -> str:
         src = i.get("source") or "agent"
         if src == "agent":
             src = "written by an agent"
+        elif src == "solver":
+            src = "inputs found by the solver (CrossHair/Z3 searched all inputs), then run for real"
+        elif src == "shadow replay":
+            src = "real inputs recorded from the repository's own tests, replayed on base and head"
+        elif src == "fix check":
+            src = "re-run on Verdict's fix"
         elif src == "attack council":
             who = {m for v in (i.get("proposed_by") or {}).values() for m in v}
             src = f"proposed by the attack council, {len(who)} model(s)" if who else "proposed by the attack council"
