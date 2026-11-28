@@ -172,3 +172,29 @@ def test_policy_ignores_empty_path():
     assert p.check_tool("build_doctor", "get_diff", {"path": ""}).allowed
     assert p.check_tool("build_doctor", "get_diff", {"path": None}).allowed
     assert not p.check_tool("build_doctor", "read_file", {"path": "../etc/passwd"}).allowed
+
+
+def test_fuzzing_finds_and_shrinks_hidden_change(pr_repo):
+    """The AI only describes the input shape; code tries 200 inputs and shrinks the difference."""
+    repo, base, head = pr_repo
+    j = Judge(repo)
+    contracts = [{"call": "total(lists(floats(0, 100, decimals=3), max_size=4))", "expect": "same_as_base"},
+                 {"call": "average(lists(ints(0, 50), max_size=3))", "expect": "no_error"}]
+    ev = j.check_contracts(base, head, contracts)
+    rows = {r["fuzz"]["template"]: r for r in ev.result["contracts"]}
+    t = rows[contracts[0]["call"]]
+    assert t["changed"] and t["fuzz"]["differing"] > 0 and len(t["call"]) <= len("total([1.375])")
+    a = rows[contracts[1]["call"]]
+    assert a["call"] == "average([])" and not a["holds_head"]
+    again = j.check_contracts(base, head, contracts)          # seeded: a replay sees the same inputs
+    assert [r["call"] for r in again.result["contracts"]] == [r["call"] for r in ev.result["contracts"]]
+
+
+def test_fuzz_specs_are_validated():
+    for bad in ("total(lists(os.system('x')))", "total(floats(10, 1))", "total(randint(1, 2))"):
+        with pytest.raises(K.ContractError):
+            K.parse({"call": bad})
+    with pytest.raises(K.ContractError):
+        K.parse({"call": "total(lists(ints(0, 5)))", "expect": "equals:3"})
+    c = K.parse({"call": "total(lists(floats(0, 1)), code=one_of('TEN', None))", "runs": 9999})
+    assert c.fuzz and c.runs == 300

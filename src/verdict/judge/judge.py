@@ -384,6 +384,7 @@ class Judge:
                         limit: int = 12, meta: dict[str, Any] | None = None) -> Evidence:
         """Run AI-written one-line contracts (or fallback calls) on base and head; code decides if they hold."""
         from . import contracts as K
+        from . import fuzz as F
         from .adapters.python import top_functions
         parsed: list[K.Contract] = []
         rejected: list[str] = []
@@ -417,35 +418,90 @@ class Judge:
                     continue
                 allowed.append(c)
             parsed = allowed
+            fuzzed = [c for c in parsed if c.fuzz]
+            for extra in fuzzed[F.MAX_FUZZ_PER_CALL:]:
+                rejected.append(f"{extra.call[:60]}: at most {F.MAX_FUZZ_PER_CALL} fuzzed contracts per call")
+            fuzzed = fuzzed[:F.MAX_FUZZ_PER_CALL]
+            plain = [c for c in parsed if not c.fuzz]
+            parsed = plain + fuzzed
             inputs["rejected"] = rejected
             if not parsed:
                 return self._record(EvidenceKind.CHECK_CONTRACTS, inputs, {"contracts": []}, valid=False,
                                     reason="no valid contract: " + "; ".join(rejected[:3]))
-            script = K.script_for(parsed)
-            results: dict[str, list[dict] | None] = {}
             for side, wt in wts.items():
                 install_error = self._prepare(wt)
                 if install_error:
                     return self._record(EvidenceKind.CHECK_CONTRACTS, inputs, {"contracts": []}, install_error,
                                         valid=False, reason="dependency install failed")
-                with open(os.path.join(wt, ".verdict_contracts.py"), "w", encoding="utf-8") as fh:
-                    fh.write(script)
-                env = getattr(self.adapter, "sandbox_env", lambda: {})() if self.in_container else None
-                res = self.sandbox.run([self.adapter.python, ".verdict_contracts.py"], cwd=wt, env=env,
-                                       network=False, timeout_s=90)
-                outputs[side] = res.output[-600:]
-                results[side] = K.read_output(res.output, len(parsed))
-                if res.timed_out or res.stopped:
-                    results[side] = None
-        if results["base"] is None or results["head"] is None:
-            return self._record(EvidenceKind.CHECK_CONTRACTS, inputs, {"contracts": []},
-                                "\n".join(f"[{k}] {v}" for k, v in outputs.items()), valid=False,
-                                reason="contracts did not finish (crash, timeout or stop)")
+
+            def run_batch(batch: list) -> tuple[list, list] | None:
+                script = K.script_for(batch)
+                got: dict[str, list[dict] | None] = {}
+                for side, wt in wts.items():
+                    with open(os.path.join(wt, ".verdict_contracts.py"), "w", encoding="utf-8") as fh:
+                        fh.write(script)
+                    env = getattr(self.adapter, "sandbox_env", lambda: {})() if self.in_container else None
+                    res = self.sandbox.run([self.adapter.python, ".verdict_contracts.py"], cwd=wt, env=env,
+                                           network=False, timeout_s=90)
+                    outputs[side] = res.output[-600:]
+                    got[side] = None if (res.timed_out or res.stopped) else K.read_output(res.output, len(batch))
+                if got["base"] is None or got["head"] is None:
+                    return None
+                return got["base"], got["head"]
+
+            # one batch: the plain contracts plus every generated input of every fuzzed contract
+            expanded: list[tuple[int, Any, list, dict]] = []
+            for i, c in enumerate(fuzzed):
+                for args, kwargs in F.samples(c.fuzz_args, c.fuzz_kwargs, F.seed_for(c.call, c.expect), c.runs):
+                    expanded.append((i, K.instance(c, args, kwargs), args, kwargs))
+            first = run_batch(plain + [e[1] for e in expanded])
+            if first is None:
+                return self._record(EvidenceKind.CHECK_CONTRACTS, inputs, {"contracts": []},
+                                    "\n".join(f"[{k}] {v}" for k, v in outputs.items()), valid=False,
+                                    reason="contracts did not finish (crash, timeout or stop)")
+            b_all, h_all = first
+            rows = K.rows_for(plain, b_all[:len(plain)], h_all[:len(plain)])
+            for i, c in enumerate(fuzzed):
+                idx = [n for n, e in enumerate(expanded) if e[0] == i]
+                bad = [n for n in idx if K.fails(c, b_all[len(plain) + n], h_all[len(plain) + n])]
+                ran = [n for n in idx if b_all[len(plain) + n].get("status") != "import_error"]
+                info = {"template": c.call, "runs": len(idx), "differing": len(bad)}
+                if not bad:
+                    base_errs = [b_all[len(plain) + n].get("value") for n in ran
+                                 if b_all[len(plain) + n].get("status") == "raised"]
+                    head_txt = ("no difference on any input" if c.expect == "same_as_base" else "held on every input")
+                    if c.expect == "same_as_base" and ran and len(base_errs) == len(ran):
+                        head_txt = f"not comparable: base raised {base_errs[0]} on every input"
+                    rows.append({"call": c.call, "expect": c.expect, "ran": bool(ran),
+                                 "base": f"{len(ran)} generated inputs", "head": head_txt,
+                                 "holds_base": True, "holds_head": True, "changed": False,
+                                 "head_error": None, "base_error": None, "fuzz": info})
+                    continue
+                best = min(bad, key=lambda n: len(expanded[n][1].call))
+                cur_args, cur_kwargs = expanded[best][2], expanded[best][3]
+                cur_row = K.rows_for([expanded[best][1]], [b_all[len(plain) + best]], [h_all[len(plain) + best]])[0]
+                info["first_example"] = expanded[best][1].call
+                for _ in range(5):                       # shrink to the smallest input that still shows it
+                    cands = F.shrink_candidates(cur_args, cur_kwargs)
+                    if not cands:
+                        break
+                    batch = [K.instance(c, a, k) for a, k in cands]
+                    got = run_batch(batch)
+                    if got is None:
+                        break
+                    hits = [j for j in range(len(batch)) if K.fails(c, got[0][j], got[1][j])
+                            and len(batch[j].call) < len(K.instance(c, cur_args, cur_kwargs).call)]
+                    if not hits:
+                        break
+                    j = min(hits, key=lambda j: len(batch[j].call))
+                    cur_args, cur_kwargs = cands[j]
+                    cur_row = K.rows_for([batch[j]], [got[0][j]], [got[1][j]])[0]
+                cur_row["fuzz"] = info
+                rows.append(cur_row)
         inputs["contracts"] = [{"call": c.call, "expect": c.expect, "module": c.module} for c in parsed]
-        result = K.evaluate(parsed, results["base"], results["head"])
+        result = K.summarize(rows)
         return self._record(EvidenceKind.CHECK_CONTRACTS, inputs, result, valid=result["ran"] > 0,
                             reason=None if result["ran"] else "no contract could import its function")
-
 
 def _files(root: str, pred) -> list[str]:
     out = []

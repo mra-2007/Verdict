@@ -35,6 +35,14 @@ class Contract:
     args_src: list[str] = field(default_factory=list)
     kwargs_src: dict[str, str] = field(default_factory=dict)
     expect_src: str | None = None
+    callee: str = ""                                  # text before "(", e.g. "calc.total"
+    fuzz_args: list | None = None                     # generator specs when the AI asked for fuzzing
+    fuzz_kwargs: dict = field(default_factory=dict)
+    runs: int = 0
+
+    @property
+    def fuzz(self) -> bool:
+        return self.fuzz_args is not None
 
 
 def _literal_src(node: ast.AST, src: str) -> str:
@@ -67,7 +75,22 @@ def parse(raw: Any) -> Contract:
     if not isinstance(f, ast.Name):
         raise ContractError("call a function by name, e.g. total([1.0]) or calc.total([1.0])")
     parts.insert(0, f.id)
-    c = Contract(call=call, expect=expect, module=".".join(parts[:-1]), func=parts[-1])
+    c = Contract(call=call, expect=expect, module=".".join(parts[:-1]), func=parts[-1],
+                 callee=".".join(parts))
+    from . import fuzz as F
+    if any(F.has_generator(a) for a in node.args) or any(F.has_generator(k.value) for k in node.keywords):
+        if expect.startswith("equals:"):
+            raise ContractError("fuzzed contracts use same_as_base, no_error or raises:Name (not equals:)")
+        try:
+            c.fuzz_args = [F.spec_of(a, call) for a in node.args]
+            for kw in node.keywords:
+                if kw.arg is None:
+                    raise ContractError("**kwargs are not supported in contracts")
+                c.fuzz_kwargs[kw.arg] = F.spec_of(kw.value, call)
+        except F.FuzzError as exc:
+            raise ContractError(str(exc)) from None
+        c.runs = max(10, min(int(raw.get("runs") or F.DEFAULT_RUNS), F.MAX_RUNS))
+        return c
     c.args_src = [_literal_src(a, call) for a in node.args]
     for kw in node.keywords:
         if kw.arg is None:
@@ -159,7 +182,28 @@ def holds(c: Contract, res: dict[str, Any], base: dict[str, Any] | None) -> bool
     return base is not None and same(res, base)
 
 
+def instance(c: Contract, args: list, kwargs: dict) -> Contract:
+    """One concrete call of a fuzzed contract."""
+    from .fuzz import render
+    return Contract(call=render(c.callee, args, kwargs), expect=c.expect, module=c.module, func=c.func,
+                    args_src=[repr(a) for a in args], kwargs_src={k: repr(v) for k, v in kwargs.items()},
+                    callee=c.callee)
+
+
+def fails(c: Contract, b: dict[str, Any], h: dict[str, Any]) -> bool:
+    """For fuzzing: does this input show the problem the contract looks for?"""
+    if b.get("status") == "import_error" or h.get("status") == "import_error":
+        return False
+    if c.expect == "same_as_base":
+        return b.get("status") == "ok" and not same(b, h)
+    return not holds(c, h, b)
+
+
 def evaluate(contracts: list[Contract], base_res: list[dict], head_res: list[dict]) -> dict[str, Any]:
+    return summarize(rows_for(contracts, base_res, head_res))
+
+
+def rows_for(contracts: list[Contract], base_res: list[dict], head_res: list[dict]) -> list[dict[str, Any]]:
     rows = []
     for c, b, h in zip(contracts, base_res, head_res):
         ran = b.get("status") != "import_error" and h.get("status") != "import_error"
@@ -171,6 +215,10 @@ def evaluate(contracts: list[Contract], base_res: list[dict], head_res: list[dic
             row["holds_head"] = holds(c, h, b)
             row["changed"] = not same(b, h)
         rows.append(row)
+    return rows
+
+
+def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
     ok = [r for r in rows if r["ran"]]
     return {
         "contracts": rows,

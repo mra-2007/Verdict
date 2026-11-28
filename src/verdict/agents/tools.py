@@ -64,7 +64,10 @@ TOOL_DOCS: dict[str, str] = {
                         '"expect": "same_as_base"}]} -> Evidence: code runs each one-line call of a repository function '
                         'on base AND head and says if it holds. expect: no_error | raises:ErrorName | equals:<value> | '
                         'same_as_base. Literal arguments only, up to 12 per call. Fastest way to prove a claim or a '
-                        'behaviour change.'),
+                        'behaviour change. FUZZ: put generators instead of literals and code tries 200 inputs and '
+                        'shrinks the first difference: ints(lo,hi) floats(lo,hi,decimals=3) lists(gen,max_size=5) '
+                        'strings(max_size=8) bools() one_of(a,b) none_or(gen), e.g. {"call": "total(lists(floats(0,'
+                        ' 100, decimals=3), max_size=4))", "expect": "same_as_base"} (max 3 fuzzed per call).'),
     "static_diff_check": "args {} -> Evidence: install scripts, outbound hosts, env/secret access, deleted tests, CI edits in the diff",
     "parse_ci_log": "args {} -> Evidence: failing tests, expected/received, env settings, exit code from the CI log",
     "propose_patch": ('args {"edits": [{"path": "calc.py", "find": "<exact old lines>", "replace": "<new lines>"}], '
