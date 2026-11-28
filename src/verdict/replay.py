@@ -27,6 +27,7 @@ KEY_FIELDS: dict[str, list[str]] = {
     "verify_vaccine": ["verified"],
     "static_diff_check": ["flags"],
     "parse_ci_log": ["failing", "exit_code"],
+    "check_contracts": ["contracts", "broken_on_head", "fixed_by_pr", "changed", "ran"],
 }
 
 
@@ -43,8 +44,12 @@ class ReplayResult:
     def mismatched(self) -> int:
         return sum(r["outcome"] == "mismatch" for r in self.rows)
 
+    @property
+    def skipped(self) -> int:
+        return sum(r["outcome"] == "skipped" for r in self.rows)
+
     def ok(self) -> bool:
-        return self.mismatched == 0 and self.matched > 0
+        return bool(self.rows) and self.matched == len(self.rows)
 
 
 def find_evidence_file(case_or_path: str, traces_dir: str = "traces") -> str:
@@ -66,6 +71,26 @@ def _rerun(judge: Judge | None, kind: str, inputs: dict[str, Any], case: Case) -
         return Toolbox(case, judge=judge).t_parse_ci_log({})["result"]
     if judge is None:
         raise RuntimeError("needs the repository (pass --repo)")
+    if kind == "check_contracts":
+        from .judge import contracts as K
+
+        contracts = []
+        for raw in i["contracts"]:
+            contract = K.parse(raw)
+            if raw.get("module"):
+                contract.module = raw["module"]
+            contracts.append(contract)
+
+        evidence = judge.check_contracts(
+            i["base"],
+            i["head"],
+            contracts,
+            source=i.get("source", "agent"),
+            limit=len(contracts),
+        )
+        if not evidence.valid:
+            raise RuntimeError("contract replay did not produce valid evidence")
+        return evidence.result
     if kind == "run_tests":
         return judge.run_tests(i["ref"], i.get("test"), env=i.get("env") or None).result
     if kind == "compare_before_after":
@@ -117,7 +142,14 @@ def replay(case_or_path: str, repo: str | None = None, traces_dir: str = "traces
         else:
             try:
                 fresh = _rerun(judge, kind, ev.get("inputs", {}), case)
-                diffs = [k for k in KEY_FIELDS.get(kind, []) if _norm(fresh.get(k)) != _norm(ev["result"].get(k))]
+                fields = KEY_FIELDS.get(kind)
+                if not fields:
+                    raise RuntimeError(f"no comparison fields for {kind}")
+                diffs = [
+                    k for k in fields
+                    if k not in fresh or k not in ev["result"]
+                    or _norm(fresh[k]) != _norm(ev["result"][k])
+                ]
                 row["outcome"] = "mismatch" if diffs else "match"
                 row["detail"] = "; ".join(f"{k}: recorded={ev['result'].get(k)!r} now={fresh.get(k)!r}"
                                           for k in diffs)[:300] or ", ".join(

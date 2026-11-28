@@ -71,6 +71,51 @@ def cmd_demo(a) -> int:
     return code
 
 
+
+def _admit_case(case, trace) -> bool:
+    from .policy import CaseRateLimiter
+    from .models import TraceEvent, TraceType
+
+    try:
+        limit = int(os.environ.get(
+            "VERDICT_MAX_CASES_PER_HOUR", "10"
+        ))
+
+        limiter = CaseRateLimiter(
+            max_cases=limit,
+            state_path=os.path.join(
+                ".verdict", "case_admissions.sqlite3"
+            ),
+        )
+
+        allowed = limiter.admit()
+        rule = "ok" if allowed else "case_rate_limit"
+        message = (
+            f"Hourly case limit reached ({limit}). "
+            f"Skipping case {case.case_id}."
+        )
+    except Exception:
+        allowed = False
+        rule = "rate_limiter_error"
+        message = "Rate limiter unavailable or invalid configuration."
+
+    trace.emit(TraceEvent(
+        case_id=case.case_id,
+        actor="policy",
+        type=TraceType.POLICY_DECISION,
+        data={
+            "allowed": allowed,
+            "rule": rule,
+            "action": "admit_case",
+        },
+    ))
+
+    if not allowed:
+        print(message)
+
+    return allowed
+
+
 def cmd_run(a) -> int:
     from .agents.runner import run_case
     from .judge import DockerSandbox, Judge, LocalSandbox
@@ -89,6 +134,8 @@ def cmd_run(a) -> int:
                              "VERDICT_SANDBOX=local ONLY for repositories you trust.")
         judge = Judge(a.repo, sandbox=DockerSandbox() if mode == "docker" else LocalSandbox())
     trace = TraceWriter(os.path.join("traces", f"{case.case_id}.jsonl"), fresh=True)
+    if not _admit_case(case, trace):
+        return 0
     policy = VerdictPolicy(case, sandbox_enabled=judge is not None)
     server = _start_view(case.case_id, a.view)
     verdict = run_case(case, from_env(".env"), judge=judge, policy=policy, trace=trace)
@@ -139,6 +186,8 @@ def cmd_event(a) -> int:
     policy = VerdictPolicy(case, sandbox_enabled=judge is not None,
                            repo_stop_check=client.stop_active if client else None)
     trace = TraceWriter(os.path.join("traces", f"{case.case_id}.jsonl"), fresh=True)
+    if not _admit_case(case, trace):
+        return 0
     verdict = run_case(case, from_env(".env"), judge=judge, policy=policy, trace=trace)
     if a.live:
         from .github.publisher import GitHubPublisher
@@ -157,8 +206,18 @@ def cmd_replay(a) -> int:
     print(f"Replaying every experiment for {a.case} with no AI ...\n")
     res = replay(a.case, repo=a.repo, traces_dir=a.traces,
                  progress=lambda r: print(f"  {r['evidence_id']:>4} {r['kind']:<22} {r['outcome'].upper():<9} {r['detail']}"))
-    print(f"\n{res.matched} matched, {res.mismatched} mismatched, "
-          f"{len(res.rows) - res.matched - res.mismatched} skipped -> {'FACTS CONFIRMED' if res.ok() else 'CHECK MISMATCHES'}")
+    if res.ok():
+        print("\nFACTS CONFIRMED")
+    else:
+        kinds = sorted({
+            row["kind"] for row in res.rows
+            if row["outcome"] == "skipped"
+        })
+        print(
+            f"\nPARTLY CONFIRMED: {res.matched} matched, "
+            f"{res.mismatched} differ, {res.skipped} skipped "
+            f"({', '.join(kinds) or 'none'})"
+        )
     return 0 if res.ok() else 1
 
 
