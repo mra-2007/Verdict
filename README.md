@@ -106,7 +106,7 @@ CI-log analysis, git experiments and AI review; contracts and mutation testing a
 ## Docs
 
 [AGENT.md](AGENT.md) (architecture, agents, tools, models) · [SAFETY.md](SAFETY.md) (guardrails, kill switch,
-monitoring, audit trail) · `traces/` (real run logs) · `tests/` ( tests, Trap Pack results)
+monitoring, audit trail) · `traces/` (real run logs) · `tests/` (185 tests, Trap Pack results)
 
 ## Developer setup
 
