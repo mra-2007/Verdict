@@ -39,6 +39,7 @@ pip install -e .
 verdict doctor                 # checks your setup
 verdict demo pr --mock         # PR review: recorded AI replies, every test re-run for real (seconds)
 verdict demo build --mock      # failed build: reproduce, flaky check, verified fix, bisect
+verdict demo incident --mock   # production alert: reproduce, bisect, verified revert
 verdict view                   # live monitor of the newest run (timeline, findings, STOP button)
 verdict replay demo-pr         # re-run every experiment with no AI and check the facts still hold
 ```
@@ -83,6 +84,7 @@ blocked in code, not by prompt (see [SAFETY.md](SAFETY.md)).
 |---|---|---|
 | PR demo, live (NVIDIA Nemotron) | all 5 planted problems proven: false fix claim, false "no breaking changes", hidden rounding change, weak tests, prompt injection; 20 AI calls | `traces/demo-pr.jsonl` |
 | Failed-build demo, live | real bug (failed 5/5), AI-written fix verified by code, culprit commit found by bisect; 22 AI calls | `traces/demo-build.jsonl` |
+| Incident demo, live | reproduction written by the agent, bisect found the culprit, revert verified to fix it; 23 AI calls | `traces/demo-incident.jsonl` |
 | Kill switch | running test stopped in 0.1 s (5 of 5 runs) | `tests/test_kill_switch.py` |
 | Trap Pack (traps 16–18) | see `tests/trap-pack/RESULTS.md` | `traces/trap-harness/` |
 
