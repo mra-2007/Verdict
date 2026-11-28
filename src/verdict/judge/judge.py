@@ -39,6 +39,8 @@ class Judge:
         self._prepared: set[str] = set()
         if self.in_container and hasattr(self.adapter, "python"):
             self.adapter.python = "python"      # interpreter inside the container image
+        if self.in_container and getattr(self.adapter, "docker_image", None):
+            self.sandbox.image = self.adapter.docker_image      # e.g. node:22-slim for JavaScript/TypeScript
 
     # ------------------------------------------------------------ basics
     def _next_id(self) -> str:
@@ -101,11 +103,12 @@ class Judge:
             selector = [f for f in scope if os.path.exists(os.path.join(wt, f))] or None
         if self.in_container:
             report = os.path.join(wt, ".verdict-report.xml")
-            cmd = self.adapter.test_cmd(selector, ".verdict-report.xml")
+            cmd = self.adapter.test_cmd(selector, ".verdict-report.xml",
+                                        **({"repo_path": wt} if self.adapter.name != "python" else {}))
             env = {**getattr(self.adapter, "sandbox_env", lambda: {})(), **(env or {})}
         else:
             report = os.path.join(self._report_dir, f"r{time.monotonic_ns()}.xml")
-            cmd = self.adapter.test_cmd(selector, report)
+            cmd = self.adapter.test_cmd(selector, report, **({"repo_path": wt} if self.adapter.name != "python" else {}))
         if os.path.exists(report):
             os.remove(report)
         res = self.sandbox.run(cmd, cwd=wt, env=env, network=False)
@@ -214,7 +217,13 @@ class Judge:
 
     def changed_source_lines(self, base: str, head: str) -> dict[str, list[int]]:
         lines = gitops.changed_lines(self.repo, base, head)
-        ext = ".py" if self.adapter.name == "python" else ""
+        if self.adapter.name == "python":
+            ext: tuple[str, ...] = (".py",)
+        elif self.adapter.name == "javascript":
+            from .adapters.js import JS_EXT
+            ext = JS_EXT
+        else:
+            ext = ()
         return {f: ls for f, ls in lines.items()
                 if (not ext or f.endswith(ext)) and not self.adapter.is_test_file(f)}
 
@@ -650,6 +659,13 @@ class Judge:
     def changed_functions(self, base: str, head: str) -> list[tuple[str, str, int]]:
         """Module-level functions whose code differs between base and head (present in both)."""
         from .adapters.python import top_functions
+        if self.adapter.name == "javascript":
+            from .adapters.js import top_functions as js_top
+            with ExitStack() as stack:
+                fb = js_top(stack.enter_context(gitops.worktree(self.repo, base)))
+                fh = js_top(stack.enter_context(gitops.worktree(self.repo, head)))
+            return [(k.split("::", 1)[0], k.split("::", 1)[1], fh[k][1])
+                    for k in sorted(set(fb) & set(fh)) if fb[k][0] != fh[k][0]]
         if self.adapter.name != "python":
             return []
         with ExitStack() as stack:
@@ -664,18 +680,25 @@ class Judge:
         from . import contracts as K
         from . import fuzz as F
         from .adapters.python import top_functions
+        js = self.adapter.name == "javascript"
         parsed: list[K.Contract] = []
         rejected: list[str] = []
         for item in list(raw or [])[:limit]:
+            if js and isinstance(item, dict):       # JavaScript literals (null, true, {key: v}) -> parseable form
+                item = {**item, "call": K.js_to_py(str(item.get("call", ""))),
+                        "expect": K.js_to_py(str(item.get("expect", "same_as_base") or "same_as_base"))}
             try:
-                parsed.append(item if isinstance(item, K.Contract) else K.parse(item))
+                c = item if isinstance(item, K.Contract) else K.parse(item)
+                if js and (c.kwargs_src or c.fuzz_kwargs):
+                    raise K.ContractError("JavaScript calls take positional arguments only")
+                parsed.append(c)
             except K.ContractError as exc:
                 rejected.append(str(exc)[:160])
         inputs = {"base": base, "head": head, "source": source, "rejected": rejected,
                   "contracts": [{"call": c.call, "expect": c.expect} for c in parsed], **(meta or {})}
-        if self.adapter.name != "python":
+        if self.adapter.name not in ("python", "javascript"):
             return self._record(EvidenceKind.CHECK_CONTRACTS, inputs, {"contracts": []}, valid=False,
-                                reason="contracts are supported for Python repositories")
+                                reason="contracts are supported for Python and JavaScript/TypeScript repositories")
         if not parsed:
             return self._record(EvidenceKind.CHECK_CONTRACTS, inputs, {"contracts": []}, valid=False,
                                 reason="no valid contract: " + "; ".join(rejected[:3]))
@@ -683,10 +706,28 @@ class Judge:
         with ExitStack() as stack:
             wts = {"base": stack.enter_context(gitops.worktree(self.repo, base)),
                    "head": stack.enter_context(gitops.worktree(self.repo, head))}
-            funcs = top_functions(wts["head"]) | top_functions(wts["base"])
-            changed = {f[:-3].replace("/", ".") for f in self.changed_source_lines(base, head) if f.endswith(".py")}
+            if js:
+                from .adapters.js import top_functions as js_top
+                exported = js_top(wts["head"]) | js_top(wts["base"])
+                funcs = {k.replace("::", "\x00") for k in exported}
+                changed = set(self.changed_source_lines(base, head))
+            else:
+                funcs = top_functions(wts["head"]) | top_functions(wts["base"])
+                changed = {f[:-3].replace("/", ".") for f in self.changed_source_lines(base, head) if f.endswith(".py")}
             allowed: list[K.Contract] = []
             for c in parsed:
+                if js:      # module = the file that exports the function ("calc" or "src.calc" picks a file)
+                    files = sorted((k.split("\x00")[0] for k in funcs if k.split("\x00")[1] == c.func),
+                                   key=lambda f: (f not in changed, f))
+                    if c.module:
+                        want = c.module.replace(".", "/")
+                        files = [f for f in files if f.rsplit(".", 1)[0].endswith(want)] or files
+                    c.module = files[0] if files else ""
+                    if not c.module:
+                        rejected.append(f"{c.call[:60]}: only functions exported by this repository can be called")
+                        continue
+                    allowed.append(c)
+                    continue
                 if not c.module:   # bare name: find the module that defines it, changed files first
                     found = sorted((k.rsplit(".", 1)[0] for k in funcs if k.rsplit(".", 1)[1] == c.func),
                                    key=lambda m: (m not in changed, m))
@@ -713,14 +754,19 @@ class Judge:
                                         valid=False, reason="dependency install failed")
 
             def run_batch(batch: list) -> tuple[list, list] | None:
-                script = K.script_for(batch)
+                if js:
+                    from .adapters.js import node_flags
+                    script, name = K.js_script_for(batch), ".verdict_contracts.mjs"
+                    cmd = [getattr(self.adapter, "node", "node"), *node_flags([c.module for c in batch]), name]
+                else:
+                    script, name = K.script_for(batch), ".verdict_contracts.py"
+                    cmd = [self.adapter.python, name]
                 got: dict[str, list[dict] | None] = {}
                 for side, wt in wts.items():
-                    with open(os.path.join(wt, ".verdict_contracts.py"), "w", encoding="utf-8") as fh:
+                    with open(os.path.join(wt, name), "w", encoding="utf-8") as fh:
                         fh.write(script)
                     env = getattr(self.adapter, "sandbox_env", lambda: {})() if self.in_container else None
-                    res = self.sandbox.run([self.adapter.python, ".verdict_contracts.py"], cwd=wt, env=env,
-                                           network=False, timeout_s=90)
+                    res = self.sandbox.run(cmd, cwd=wt, env=env, network=False, timeout_s=90)
                     outputs[side] = res.output[-600:]
                     got[side] = None if (res.timed_out or res.stopped) else K.read_output(res.output, len(batch))
                 if got["base"] is None or got["head"] is None:
@@ -777,7 +823,14 @@ class Judge:
                 cur_row["fuzz"] = info
                 rows.append(cur_row)
         inputs["contracts"] = [{"call": c.call, "expect": c.expect, "module": c.module} for c in parsed]
+        if js:          # show calls the way a JavaScript developer writes them (null, true, false)
+            for x in rows:
+                x["call"] = K.py_to_js(x["call"])
+                if isinstance(x.get("fuzz"), dict) and x["fuzz"].get("first_example"):
+                    x["fuzz"]["first_example"] = K.py_to_js(x["fuzz"]["first_example"])
         result = K.summarize(rows)
+        if js:
+            result["language"] = "javascript"
         return self._record(EvidenceKind.CHECK_CONTRACTS, inputs, result, valid=result["ran"] > 0,
                             reason=None if result["ran"] else "no contract could import its function")
 

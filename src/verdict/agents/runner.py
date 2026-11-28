@@ -439,7 +439,8 @@ class CaseRunner:
         from ..judge import contracts as K
         from .facts import described_errors
         c = self.case
-        if c.type != CaseType.PR or self.judge is None or not c.base_ref or getattr(self.judge.adapter, "name", "") != "python":
+        if c.type != CaseType.PR or self.judge is None or not c.base_ref or \
+                getattr(self.judge.adapter, "name", "") not in ("python", "javascript"):
             return []
         agent_rows = [x for e in self.toolbox.all_evidence() if e.kind == EvidenceKind.CHECK_CONTRACTS
                       and e.inputs.get("source") in ("agent", "attack council")
@@ -464,7 +465,8 @@ class CaseRunner:
             errors = described_errors(c)
             text = f"{c.title}\n{c.body}\n{c.meta.get('linked_issue', '')}"
             claims_fix = bool(re.search(r"\bfix(e[sd])?\b", text, re.I))
-            if claims_fix and errors and not any(x["expect"] != "same_as_base" for x in agent_rows):
+            if claims_fix and errors and self.judge.adapter.name == "python" and \
+                    not any(x["expect"] != "same_as_base" for x in agent_rows):
                 from ..judge.adapters.python import top_functions
                 with gitops_worktree(self.judge.repo, head) as wt:
                     funcs = top_functions(wt)

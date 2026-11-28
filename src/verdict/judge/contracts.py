@@ -14,6 +14,7 @@ from __future__ import annotations
 import ast
 import itertools
 import json
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -132,6 +133,93 @@ print(MARK + json.dumps(out))
 '''
 
 
+JS_SCRIPT = r'''
+import { pathToFileURL } from "node:url";
+import path from "node:path";
+const SPEC = JSON.parse(SPEC_JSON);
+const MARK = "@@VERDICT-CONTRACTS@@";
+function show(v) {
+  if (v === undefined) return "undefined";
+  if (typeof v === "number") return Number.isNaN(v) ? "NaN" : String(v);
+  if (typeof v === "bigint") return v.toString() + "n";
+  if (typeof v === "function") return "[Function " + (v.name || "anonymous") + "]";
+  try { const s = JSON.stringify(v); return s === undefined ? String(v) : s; } catch (e) { return String(v); }
+}
+const out = [];
+for (const c of SPEC) {
+  let f;
+  try {
+    const mod = await import(pathToFileURL(path.resolve(c.file)).href);
+    f = mod[c.func] ?? (mod.default && mod.default[c.func]) ??
+        (typeof mod.default === "function" && mod.default.name === c.func ? mod.default : undefined);
+    if (typeof f !== "function") throw new Error("not an exported function: " + c.func);
+  } catch (e) { out.push({status: "import_error", value: String((e && e.message) || e).slice(0, 120)}); continue; }
+  try {
+    let r = f(...c.args);
+    if (r && typeof r.then === "function") r = await r;
+    const item = {status: "ok", value: show(r).slice(0, 200)};
+    if (c.has_expect) item.eq = JSON.stringify(r) === JSON.stringify(c.expect);
+    out.push(item);
+  } catch (e) {
+    out.push({status: "raised", value: (e && e.constructor && e.constructor.name) || "Error",
+              message: String((e && e.message) || e).slice(0, 120)});
+  }
+}
+console.log(MARK + JSON.stringify(out));
+'''
+
+
+def js_script_for(contracts: list[Contract]) -> str:
+    """Node script for JavaScript/TypeScript contracts: c.module is the module's file path in the repository."""
+    spec = []
+    for c in contracts:
+        exp = ast.literal_eval(c.expect_src) if c.expect_src is not None else None
+        spec.append({"file": c.module, "func": c.func, "args": [ast.literal_eval(a) for a in c.args_src],
+                     "expect": exp, "has_expect": c.expect_src is not None})
+    return f"const SPEC_JSON = {json.dumps(json.dumps(spec))};\n" + JS_SCRIPT
+
+
+_JS_WORDS = {"null": "None", "undefined": "None", "true": "True", "false": "False"}
+_PY_WORDS = {"None": "null", "True": "true", "False": "false"}
+
+
+def _outside_strings(text: str, fn) -> str:
+    out, buf, i, quote = [], [], 0, None
+    while i < len(text):
+        ch = text[i]
+        if quote:
+            out.append(ch)
+            if ch == "\\" and i + 1 < len(text):
+                out.append(text[i + 1])
+                i += 2
+                continue
+            if ch == quote:
+                quote = None
+        elif ch in "'\"`":
+            out.append(fn("".join(buf)))
+            buf = []
+            out.append("'" if ch == "`" else ch)
+            quote = ch
+        else:
+            buf.append(ch)
+        i += 1
+    out.append(fn("".join(buf)))
+    return "".join(out).replace("`", "'")
+
+
+def js_to_py(text: str) -> str:
+    """JS literal syntax -> Python literal syntax (null/undefined/true/false, unquoted object keys)."""
+    def conv(seg: str) -> str:
+        seg = re.sub(r"\b(null|undefined|true|false)\b", lambda m: _JS_WORDS[m.group(1)], seg)
+        return re.sub(r"([{,]\s*)([A-Za-z_$][\w$]*)\s*:", lambda m: f"{m.group(1)}'{m.group(2)}':", seg)
+    return _outside_strings(str(text), conv)
+
+
+def py_to_js(text: str) -> str:
+    """Show a call the way a JavaScript developer writes it (display only)."""
+    return _outside_strings(str(text), lambda seg: re.sub(r"\b(None|True|False)\b", lambda m: _PY_WORDS[m.group(1)], seg))
+
+
 def script_for(contracts: list[Contract]) -> str:
     spec = [{"module": c.module, "func": c.func, "args": c.args_src, "kwargs": c.kwargs_src,
              "expect_src": c.expect_src} for c in contracts]
@@ -247,7 +335,8 @@ def fallback_contracts(functions: list[tuple[str, str, int]], limit: int = MAX_C
         combos = [()] if n == 0 else ([(x,) for x in _POOL1] if n == 1 else
                                      list(itertools.islice(itertools.product(_POOLN, repeat=n), 30)))
         for args in combos:
-            call = f"{module}.{name}({', '.join(args)})"
+            callee = f"{module}.{name}" if module and re.fullmatch(r"[A-Za-z_][\w.]*", module) else name
+            call = f"{callee}({', '.join(args)})"
             out.append(parse({"call": call, "expect": "same_as_base"}))
             if len(out) >= limit:
                 return out

@@ -212,6 +212,49 @@ def main() -> int:
     return run_scenario(scenario, llm)
 
 
+JS_PKG = '{"name": "shop-js", "type": "module", "scripts": {"test": "node --test"}}\n'
+JS_CART = """export function average(xs) {
+  if (xs.length === 0) return 0;
+  return xs.reduce((a, b) => a + b, 0) / xs.length;
+}
+
+export function total(prices, code = null) {
+  let value = prices.reduce((a, b) => a + b, 0);
+  if (code === "TEN" && value >= 50) value = value * 0.9;
+  return Math.round(value * 100) / 100;
+}
+"""
+JS_FEES = """export function fee(amount: number): number {
+  return Math.round(amount * 2.9 + 30) / 100;
+}
+"""
+JS_TESTS = """import { test } from "node:test";
+import assert from "node:assert/strict";
+import { average, total } from "../src/cart.js";
+
+test("average", () => assert.equal(average([2, 4]), 3));
+test("total plain", () => assert.equal(total([10, 20]), 30));
+test("coupon", () => assert.equal(total([60], "TEN"), 54));
+"""
+JS_TITLE = "refactor: tidy totals and fees"
+JS_BODY = "Small refactor of total() and fee(). No behaviour change."
+
+
+def build_js_pr_repo() -> tuple[str, str, str]:
+    """A JavaScript + TypeScript shop: the PR says 'no behaviour change' but rounds totals down and raises the fee."""
+    repo = os.path.join(tempfile.mkdtemp(prefix="verdict-livecheck-js-"), "shop-js")
+    os.makedirs(repo)
+    _git(repo, "init", "-q", "-b", "main")
+    _git(repo, "config", "core.autocrlf", "false")
+    base = _commit(repo, {"package.json": JS_PKG, "src/cart.js": JS_CART, "src/fees.ts": JS_FEES,
+                          "test/cart.test.js": JS_TESTS}, "initial version")
+    _git(repo, "checkout", "-q", "-b", "tidy-totals")
+    head = _commit(repo, {"src/cart.js": JS_CART.replace("Math.round(value * 100)", "Math.floor(value * 100)"),
+                          "src/fees.ts": JS_FEES.replace("2.9", "3.0")}, "refactor: tidy totals and fees")
+    _git(repo, "checkout", "-q", "main")
+    return repo, base, head
+
+
 ASK_DEFAULT = "Does total() still round 0.005 up to 0.01 like before?"
 
 
@@ -227,6 +270,11 @@ def run_scenario(scenario: str, llm, case_id: str | None = None, outbox: str = "
                     title=PR_TITLE, body=PR_BODY,
                     meta={"linked_issue": ISSUE_12, "author": "ai-coding-agent[bot]"})
         print(f"Reviewing an AI-written pull request in a throwaway repo ({repo}) ...\n")
+    elif scenario == "js":
+        repo, base, head = build_js_pr_repo()
+        case = Case(case_id=case_id, type="pr", repo=repo, base_ref=base, head_ref=head, pr_number=31,
+                    title=JS_TITLE, body=JS_BODY, language="javascript", meta={"author": "ai-coding-agent[bot]"})
+        print(f"Reviewing a JavaScript/TypeScript pull request in a throwaway repo ({repo}) ...\n")
     elif scenario == "ask":
         repo, base, head = build_pr_repo()
         case = Case(case_id=case_id, type="pr", repo=repo, base_ref=base, head_ref=head, pr_number=13,
@@ -297,6 +345,9 @@ def run_scenario(scenario: str, llm, case_id: str | None = None, outbox: str = "
     elif scenario == "regress":
         print("\nExpected answer: immune memory recognises the incident bug (average([]) crashing) coming back, "
               "before any AI step. Run `verdict demo incident --mock` first so the memory has learned it.")
+    elif scenario == "js":
+        print("\nExpected answers: the 'no behaviour change' claim is false - total() now rounds down "
+              "(e.g. total([1.006]) 1.01 -> 1) and fee() in fees.ts charges more (fee(100) 3.2 -> 3.3); fees.ts has no tests.")
     elif scenario != "ask":
         what = "caused the alert; reverting it fixes the crash" if scenario == "incident" else "broke test_average_empty"
         print(f"\nExpected answer: commit {_git(repo, 'log', '--format=%h', '-1', '--grep=simplify average')} "
