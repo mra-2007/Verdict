@@ -172,6 +172,9 @@ section h2{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:va
   <section><h2>Timeline (from the audit trail)</h2><div id="timeline"></div>
     <div class="legend"><b class="ai">purple</b> = AI decides what to check &nbsp; <b class="code">green</b> = code proves what is true</div></section>
   <div style="display:grid;gap:14px;align-content:start">
+    <section id="mapbox" style="display:none"><h2>Blast radius (code graph)</h2><div id="map"></div>
+      <div class="legend">tests &rarr; <b style="color:var(--warn)">changed functions</b> &rarr; callers that can be
+        affected &nbsp;·&nbsp; <b style="color:var(--bad)">red</b> = a proven problem</div></section>
     <section><h2>Findings</h2><div id="findings"><span class="k">none yet</span></div></section>
     <section><h2>Hypotheses</h2><div id="hyps"><span class="k">none yet</span></div></section>
   </div>
@@ -210,11 +213,30 @@ function add(e){const d=e.data||{};
   if(e.type==="finding" && d.category){const f=$("findings"); if(f.querySelector(".k")) f.textContent="";
     const r=el("div","f"); r.append(el("span",d.verdict,(d.verdict||"").toUpperCase()+" "), document.createTextNode(`${d.category}: ${d.title||""}`));
     r.append(el("div","fact",d.fact||"")); f.append(r);}
+  if(e.type==="tool_call" && d.tool==="blast_radius"){MAP=d; drawMap();}
+  if(e.type==="finding" && d.category && d.verdict==="proven" && MAP){for(const fn of MAP.changed){const s=shortName(fn);
+      if(String(d.fact||"").includes(s+"(")||String(d.title||"").includes(s+"(")) HOT.add(s);} drawMap();}
   if(e.type==="case_start"){$("status").className="pill running"; $("status").textContent="running";}
   if(e.type==="case_end"){$("status").className="pill "+(d.status==="stopped"?"stopped":"complete"); $("status").textContent=d.status;}
   $("calls").textContent=calls; $("tokens").textContent=tokens.toLocaleString(); $("evs").textContent=evs; $("blocked").textContent=blocked;
   $("proven").textContent=document.querySelectorAll("#findings .proven").length;}
-function reset(){after=0; calls=tokens=evs=blocked=0; $("timeline").textContent=""; $("findings").innerHTML='<span class="k">none yet</span>'; $("hyps").innerHTML='<span class="k">none yet</span>'; $("status").textContent="waiting";}
+let MAP=null, HOT=new Set();
+function shortName(n){const p=String(n).split("."); return p[p.length-1];}
+function drawMap(){if(!MAP){$("mapbox").style.display="none"; return;} $("mapbox").style.display="block";
+  const cols=[MAP.tests.map(t=>t.name), MAP.changed, MAP.callers.map(c=>c.function)];
+  const rows=Math.max(1,...cols.map(c=>c.length)), W=440, H=Math.max(60, rows*30+20), X=[8,160,312], BW=124, BH=22;
+  const pos={}; let svg=`<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-height:340px" font-size="10">`;
+  cols.forEach((col,ci)=>{const top=(H-col.length*30)/2+4; col.forEach((n,i)=>{pos[ci+":"+n]=[X[ci],top+i*30];});});
+  const line=(a,b,dash)=>{if(!a||!b) return ""; return `<line x1="${a[0]+BW}" y1="${a[1]+BH/2}" x2="${b[0]}" y2="${b[1]+BH/2}" stroke="#5b6478" stroke-width="1" ${dash?'stroke-dasharray="3 3"':""}/>`;};
+  for(const t of MAP.tests) for(const fn of (t.reaches.length?t.reaches:MAP.changed)) svg+=line(pos["0:"+t.name],pos["1:"+fn],!t.reaches.length);
+  for(const c of MAP.callers) svg+=line(pos["1:"+(c.via||MAP.changed[0])],pos["2:"+c.function],c.distance>1);
+  const esc=s=>String(s).replace(/[&<>"]/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[ch]));
+  cols.forEach((col,ci)=>col.forEach(n=>{const [x,y]=pos[ci+":"+n]; const hot=ci===1&&HOT.has(shortName(n));
+    const fill=ci===1?(hot?"#7f1d1d":"#5c4410"):ci===0?"#1f2a3a":"#14304a"; const stroke=hot?"#f87171":ci===1?"#fbbf24":"#3b4a63";
+    svg+=`<g><title>${esc(n)}</title><rect x="${x}" y="${y}" width="${BW}" height="${BH}" rx="5" fill="${fill}" stroke="${stroke}"/>`+
+         `<text x="${x+6}" y="${y+14}" fill="#e6e9ef">${esc(short(shortName(n),20))}</text></g>`;}));
+  $("map").innerHTML=svg+"</svg>";}
+function reset(){MAP=null; HOT=new Set(); drawMap(); after=0; calls=tokens=evs=blocked=0; $("timeline").textContent=""; $("findings").innerHTML='<span class="k">none yet</span>'; $("hyps").innerHTML='<span class="k">none yet</span>'; $("status").textContent="waiting";}
 async function cases(){const r=await fetch("/cases"); const j=await r.json(); const s=$("case"); const cur=CASE||j.cases[0]||"";
   s.textContent=""; for(const c of j.cases){const o=el("option","",c); o.value=c; if(c===cur) o.selected=true; s.append(o);} if(!CASE) CASE=cur;}
 async function poll(){try{const r=await fetch(`/events?case=${encodeURIComponent(CASE)}&after=${after}`); const j=await r.json();

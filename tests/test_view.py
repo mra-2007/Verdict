@@ -52,3 +52,26 @@ def test_path_traversal_is_contained(server):
     base, _ = server
     j = json.loads(_get(base + "/events?case=../../etc/passwd"))
     assert j["events"] == []
+
+
+def test_monitor_draws_the_blast_radius_map():
+    """The page script draws tests -> changed functions -> callers and marks a function with a proven problem."""
+    import re
+    import shutil
+    import subprocess
+    if not shutil.which("node"):
+        import pytest
+        pytest.skip("node not installed")
+    from verdict import view
+    src = open(view.__file__, encoding="utf-8").read()
+    js = re.search(r"<script>(.*?)</script>", src, re.S).group(1).replace("__TOKEN__", "t").replace("__CASE__", "null")
+    stub = ("const E={};function mk(id){return E[id]||={id,style:{},textContent:'',innerHTML:'',className:'',append(){},"
+            "querySelector(){return null},scrollTop:0,clientHeight:0,scrollHeight:0};}"
+            "global.document={getElementById:mk,createElement:()=>({append(){}}),createTextNode:t=>t,querySelectorAll:()=>[]};"
+            "global.fetch=async()=>({json:async()=>({cases:[],events:[]})});global.setTimeout=()=>0;global.setInterval=()=>0;")
+    check = ("add({type:'tool_call',data:{tool:'blast_radius',changed:['calc.total'],callers:[{function:'api.checkout',"
+             "distance:1,via:'calc.total'}],tests:[{name:'t.test_total',reaches:['calc.total']}]}});"
+             "add({type:'finding',data:{category:'claim_false',verdict:'proven',title:'x',fact:'`total([1])` BROKEN'}});"
+             "const s=E['map'].innerHTML;if(!s.includes('checkout')||!s.includes('#7f1d1d'))process.exit(3);")
+    r = subprocess.run(["node", "-e", stub + js + check], capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr[-500:]

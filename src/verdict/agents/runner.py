@@ -213,6 +213,19 @@ class CaseRunner:
         self.trace.emit(TraceEvent(case_id=self.case.case_id, actor="codegraph", type=TraceType.TOOL_CALL,
                                    data={"tool": "impact", "changed": imp["changed"], "callers": len(imp["callers"]),
                                          "tests": len(imp["tests"]), "functions_in_repo": imp["functions_in_repo"]}))
+        try:                       # blast-radius map for the live monitor: tests -> changed functions -> callers
+            g = self.toolbox.graph()
+            tests = []
+            for t in imp["tests"][:10]:
+                reaches = [fn for fn in imp["changed"] if t in g.related_tests(fn)]
+                tests.append({"name": t, "reaches": reaches})
+            self.trace.emit(TraceEvent(case_id=self.case.case_id, actor="codegraph", type=TraceType.TOOL_CALL,
+                                       data={"tool": "blast_radius", "changed": imp["changed"][:8],
+                                             "callers": [{"function": x["function"], "distance": x["distance"],
+                                                          "via": x.get("via")} for x in imp["callers"][:12]],
+                                             "tests": tests}))
+        except Exception:
+            pass
         return self._graph_cache
 
     REPO_MAP_MIN_FILES = 150     # below this, the diff and code graph are enough context
