@@ -76,6 +76,31 @@ def cmd_demo(a) -> int:
 
 
 
+def cmd_bench(a) -> int:
+    from . import bench
+    if a.no_ai:
+        from .interfaces import OfflineLLM
+        llm, mode = OfflineLLM(), "code only, no AI"
+    else:
+        from .models_llm import from_env
+        llm = from_env(".env")
+        mode = "with AI: " + ", ".join(getattr(llm, "strong", [])[:2])
+    cases = bench.generate(max_bugs=a.cases, max_honest=a.honest)
+    print(f"Verdict Bench: {sum(c.kind == 'bug' for c in cases)} PRs with a planted bug and "
+          f"{sum(c.kind == 'honest' for c in cases)} honest refactors; every PR claims 'No behaviour change'.\n")
+    res = bench.run(llm, cases, out_dir=a.out)
+    text = bench.report(res, mode)
+    os.makedirs(a.out, exist_ok=True)
+    name = "RESULTS-no-ai" if a.no_ai else "RESULTS-ai"
+    with open(os.path.join(a.out, f"{name}.md"), "w", encoding="utf-8") as fh:
+        fh.write(text)
+    with open(os.path.join(a.out, f"{name}.json"), "w", encoding="utf-8") as fh:
+        json.dump({k: v for k, v in res.items()}, fh, indent=1)
+    print(f"\nCaught {res['caught']}/{res['bug_prs']} planted bugs; {res['false_alarms']}/{res['honest_prs']} false alarms. "
+          f"AI calls: {res['ai_calls']}. Report: {a.out}/{name}.md")
+    return 0
+
+
 def _admit_case(case, trace) -> bool:
     from .policy import CaseRateLimiter
     from .models import TraceEvent, TraceType
@@ -331,6 +356,12 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--record", action="store_true", help="record AI replies for mock mode")
     d.add_argument("--view", action="store_true", help="open the live monitor (with STOP button) while it runs")
     d.set_defaults(fn=cmd_demo)
+    bn = sub.add_parser("bench", help="measure accuracy on generated PRs with known truth")
+    bn.add_argument("--no-ai", action="store_true", help="code only (no keys needed)")
+    bn.add_argument("--cases", type=int, default=16, help="planted-bug PRs (default 16)")
+    bn.add_argument("--honest", type=int, default=10, help="honest refactor PRs (default 10)")
+    bn.add_argument("--out", default="bench")
+    bn.set_defaults(fn=cmd_bench)
     r = sub.add_parser("run", help="run one case from a JSON file")
     r.add_argument("--case", required=True)
     r.add_argument("--repo")

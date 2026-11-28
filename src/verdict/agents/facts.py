@@ -168,11 +168,12 @@ def describe(ev: Evidence) -> str:
     return f"{k.value}: {clean(str(r), 200)}"
 
 
+from ..judge.contracts import real_change as _real_change
+
 _PICK = {
     C.CLAIM_FALSE: lambda x: x["expect"] != "same_as_base" and not x.get("holds_head"),
     C.CLAIM_VERIFIED: lambda x: x["expect"] != "same_as_base" and x.get("holds_head"),
-    C.UNDECLARED_BEHAVIOUR_CHANGE: lambda x: x["expect"] == "same_as_base" and x.get("changed")
-    and x.get("base_error") is None,
+    C.UNDECLARED_BEHAVIOUR_CHANGE: lambda x: _real_change(x),
     C.REAL_BUG: lambda x: x.get("changed") or (x["expect"] != "same_as_base" and not x.get("holds_head")),
 }
 
@@ -269,7 +270,7 @@ def decide(cat: C, evs: list[Evidence], raw: dict[str, Any], case: Case) -> tupl
     if rows:
         broken = [x for x in rows if x["expect"] != "same_as_base" and not x.get("holds_head")]
         fixed = [x for x in rows if x["expect"] != "same_as_base" and x.get("holds_head") and not x.get("holds_base")]
-        changed = [x for x in rows if x["expect"] == "same_as_base" and x.get("changed") and x.get("base_error") is None]
+        changed = [x for x in rows if _real_change(x)]
         if cat == C.CLAIM_FALSE and broken:
             return V.PROVEN, facts
         # the PR claims to fix error X, and a contract shows X is still raised on the PR's code

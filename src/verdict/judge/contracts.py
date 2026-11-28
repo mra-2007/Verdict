@@ -307,6 +307,16 @@ def rows_for(contracts: list[Contract], base_res: list[dict], head_res: list[dic
     return rows
 
 
+def real_change(x: dict[str, Any]) -> bool:
+    """A same_as_base row where base and head behave differently. Base rejecting the input with a domain error
+    (ValueError, ZeroDivisionError...) and head accepting it counts: behaviour changed. A base TypeError does not
+    (the call does not fit the old signature; the API check reports renames)."""
+    if x.get("expect") != "same_as_base" or not x.get("changed") or not x.get("ran", True):
+        return False
+    be = x.get("base_error")
+    return be is None or (be != "TypeError" and x.get("head_error") != be)
+
+
 def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
     ok = [r for r in rows if r["ran"]]
     return {
@@ -314,15 +324,14 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "broken_on_head": [r["call"] for r in ok if not r["holds_head"] and r["expect"] != "same_as_base"],
         "fixed_by_pr": [r["call"] for r in ok if r["expect"] != "same_as_base" and r["holds_head"]
                         and not r["holds_base"]],
-        "changed": [r["call"] for r in ok if r["expect"] == "same_as_base" and r["changed"]
-                    and r["base_error"] is None],
+        "changed": [r["call"] for r in ok if real_change(r)],
         "ran": len(ok),
     }
 
 
 # ---------------------------------------------------------------- fallback inputs (code, no AI)
 _POOL1 = ["[]", "[0]", "[1]", "[1.005]", "[1.006]", "[2.675]", "[0.125, 0.375]", "[49.99]", "[50]", "[60]",
-          "[-1]", "0", "1", "-1", "0.5", "1.005", "2.675", "50", "None", "''", "'a'"]
+          "[-1]", "0", "1", "-1", "0.5", "1.005", "2.675", "50", "None", "''", "'a'", "'Hello World, a long title'"]
 _POOLN = ["[]", "[1.006]", "[50]", "[60]", "0", "1", "1.005", "None", "''"]
 
 
