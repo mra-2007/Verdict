@@ -70,7 +70,7 @@ def cmd_demo(a) -> int:
     case_id = f"demo-{a.scenario}" if (a.mock or a.record) else (
         f"livecheck-{a.scenario}-{time.strftime('%H%M%S')}" if a.view else None)
     server = _start_view(case_id, a.view)
-    code = run_scenario(a.scenario, llm, case_id=case_id)
+    code = run_scenario(a.scenario, llm, case_id=case_id, question=getattr(a, "question", None))
     _keep_view(server)
     return code
 
@@ -324,7 +324,8 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="verdict", description="Verdict: an AI engineer that only states facts it has proven.")
     sub = p.add_subparsers(dest="cmd", required=True)
     d = sub.add_parser("demo", help="run a demo scenario on a throwaway repo")
-    d.add_argument("scenario", nargs="?", default="pr", choices=["pr", "build", "incident", "regress"])
+    d.add_argument("scenario", nargs="?", default="pr", choices=["pr", "build", "incident", "regress", "ask"])
+    d.add_argument("--question", help="for `demo ask`: the maintainer's question about the demo PR")
     d.add_argument("--no-ai", action="store_true", help="run with no AI at all: only what code proves")
     d.add_argument("--mock", action="store_true", help="replay recorded AI replies (no keys needed)")
     d.add_argument("--record", action="store_true", help="record AI replies for mock mode")

@@ -73,7 +73,7 @@ class CaseRunner:
             parts.append("CI log excerpt:\n" + wrap(c.ci_log[-4000:], "ci_log", 4000))
         if c.alert and role in ("lead", "incident_responder"):
             parts.append("Alert:\n" + wrap(c.alert.model_dump_json(), "alert", 2000))
-        if c.type == CaseType.PR and role in ("polygraph", "nemesis"):
+        if c.type == CaseType.PR and role in ("polygraph", "nemesis", "answerer"):
             linked = c.meta.get("linked_issue")
             if linked:
                 parts.append("Linked issue:\n" + wrap(json.dumps(linked, default=str)[:1500], "issue_body", 1500))
@@ -88,7 +88,7 @@ class CaseRunner:
                 parts.append("The PR text, linked issue and diff are above: do not spend steps on get_pr / get_issue / "
                              "get_diff unless the diff was truncated.")
         graph = self._graph_text() if role in ("lead", "polygraph", "nemesis", "build_doctor",
-                                                "incident_responder") else ""
+                                                "incident_responder", "answerer") else ""
         if graph:
             parts.append(graph)
         if getattr(self, "baseline_text", "") and role in ("lead", "polygraph", "nemesis", "skeptic", "build_doctor",
@@ -694,6 +694,8 @@ class CaseRunner:
         tracker = BudgetTracker(c.budget)
         findings: list[Finding] = []
 
+        if c.type == CaseType.PR and c.meta.get("question"):
+            return self._answer(tracker)
         if c.type == CaseType.PR:
             self.triage = triage_pr(c, self.judge.repo if self.judge else None, self.llm, tracker, self.trace)
             self._author_record()
@@ -810,6 +812,24 @@ class CaseRunner:
                 self.trace.emit(TraceEvent(case_id=self.case.case_id, actor="baseline", type=TraceType.ERROR,
                                            data={"tool": tool, "error": clean(str(exc), 200)}))
         return out
+
+    def _answer(self, tracker: BudgetTracker) -> Verdict:
+        """Ask mode: a maintainer's question about a PR, answered with experiments (code decides what is proven)."""
+        c = self.case
+        self.deps = AgentDeps(self.llm, self.toolbox, self.policy, self.trace, tracker, c.case_id)
+        board = HypothesisBoard()
+        self.boards["answerer"] = board
+        context = self._case_context("answerer")
+        goal = ("Answer this maintainer question with experiments: "
+                + wrap(str(c.meta.get("question", "")), "maintainer_question", 1000))
+        loop = AgentLoop("answerer", goal, context, self.deps, board, max_steps=10)
+        outcome = loop.run()
+        self.stop_reasons.append(f"answerer:{outcome.stop_reason}")
+        self.raw_findings.extend(outcome.findings)
+        built = self._build(self.raw_findings)
+        self.answer_text = clean(outcome.summary or "", 800)
+        status = VerdictStatus.STOPPED if outcome.stop_reason == "kill_switch" else VerdictStatus.COMPLETE
+        return self._finish(built, status, tracker, None)
 
     def _shadow_replay(self) -> None:
         """Code-only check after the agents: real inputs from the repo's own tests replayed on the new code.
@@ -1009,18 +1029,20 @@ class CaseRunner:
     def _finish(self, findings: list[Finding], status: VerdictStatus, tracker: BudgetTracker,
                 note: str | None) -> Verdict:
         c = self.case
-        labels = self._labels(findings)
-        summary = self._summary(findings, status, tracker, note)
+        ask = bool(c.meta.get("question"))          # ask mode: reply to a maintainer, nothing else
+        labels = [] if ask else self._labels(findings)
+        summary = (getattr(self, "answer_text", "") or "No answer could be proven.") if ask else \
+            self._summary(findings, status, tracker, note)
         regression_tests: list[dict[str, Any]] = []
         fix: dict[str, Any] | None = None
-        if status != VerdictStatus.STOPPED and not self.policy.kill_switch_active(c.case_id):
+        if status != VerdictStatus.STOPPED and not self.policy.kill_switch_active(c.case_id) and not ask:
             try:
                 from . import fixit
                 fix = fixit.run(self, findings) or fixit.from_agent_evidence(self)
             except Exception as exc:
                 self.trace.emit(TraceEvent(case_id=c.case_id, actor="fixit", type=TraceType.ERROR,
                                            data={"fixit": clean(str(exc), 300)}))
-        if status != VerdictStatus.STOPPED and not self.policy.kill_switch_active(c.case_id):
+        if status != VerdictStatus.STOPPED and not self.policy.kill_switch_active(c.case_id) and not ask:
             try:
                 from .regress import protect
                 regression_tests = protect(findings, self.toolbox, self.judge, c)
@@ -1045,8 +1067,9 @@ class CaseRunner:
             ev_path = os.path.join(self.traces_dir, f"{c.case_id}.evidence.json")
             with open(ev_path, "w", encoding="utf-8") as fh:
                 fh.write(blob)
-        actions = [OutputAction(kind="post_comment", payload={"case_id": c.case_id}),
-                   OutputAction(kind="add_labels", payload={"labels": labels})]
+        actions = [OutputAction(kind="post_comment", payload={"case_id": c.case_id})]
+        if not ask:
+            actions.append(OutputAction(kind="add_labels", payload={"labels": labels}))
         if c.type == CaseType.INCIDENT:
             actions.insert(0, OutputAction(kind="open_issue", payload={"title": f"[verdict] incident {c.case_id}"}))
         vaccines = [f for f in findings if f.vaccine and f.verdict == V.PROVEN]
@@ -1082,10 +1105,10 @@ class CaseRunner:
                 "branch": f"agent/verdict-{c.case_id}", "base": docs["base"], "draft": True,
                 "title": f"[verdict] docs change requested in issue #{c.issue_number or c.case_id}",
                 "files": docs["files"], "docs_only": True, "evidence_ids": []}))
-        if c.type == CaseType.PR and c.head_ref and status != VerdictStatus.STOPPED:
+        if c.type == CaseType.PR and c.head_ref and status != VerdictStatus.STOPPED and not ask:
             actions.append(OutputAction(kind="set_status", payload=self._merge_gate(findings)))
         self._remember(c, findings, ev_path)
-        if status != VerdictStatus.STOPPED:
+        if status != VerdictStatus.STOPPED and not ask:
             try:
                 self._ledger_write(c, findings)
             except Exception as exc:

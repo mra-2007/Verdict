@@ -15,6 +15,8 @@ on:
     types: [opened, labeled]
   repository_dispatch:
     types: [verdict-alert]       # monitoring alerts (see docs)
+  issue_comment:
+    types: [created]             # "@verdict <question>" on a PR, by owners/members/collaborators only
 
 permissions:
   contents: write                # only agent/* branches for draft PRs (enforced by Verdict's policy gate)
@@ -29,7 +31,11 @@ concurrency:
 
 jobs:
   verdict:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'failure'
+    if: >-
+      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'failure') &&
+      (github.event_name != 'issue_comment' || (github.event.issue.pull_request &&
+       startsWith(github.event.comment.body, '@verdict') &&
+       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)))
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -41,6 +47,9 @@ jobs:
       - name: Fetch the pull request head as data (not executed here)
         if: github.event_name == 'pull_request_target'
         run: git fetch --no-tags origin "+refs/pull/${{ github.event.pull_request.number }}/head:refs/verdict/pr-head"
+      - name: Fetch the pull request head for a question (data, not executed here)
+        if: github.event_name == 'issue_comment'
+        run: git fetch --no-tags origin "+refs/pull/${{ github.event.issue.number }}/head:refs/verdict/pr-head"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -62,6 +71,8 @@ jobs:
           VERDICT_MODEL_STRONG: ${{ vars.VERDICT_MODEL_STRONG }}
           VERDICT_MODEL_CHEAP: ${{ vars.VERDICT_MODEL_CHEAP }}
           VERDICT_MODEL_FALLBACK: ${{ vars.VERDICT_MODEL_FALLBACK }}
+          VERDICT_MODEL_COUNCIL: ${{ vars.VERDICT_MODEL_COUNCIL }}
+          VERDICT_MODEL_CODER: ${{ vars.VERDICT_MODEL_CODER }}
           VERDICT_SANDBOX: docker
         run: verdict event --repo-path . --live
       - name: Save Verdict memory (only proven findings are ever written to it)

@@ -99,6 +99,34 @@ def render_comment(verdict: Verdict, case: Case | None = None) -> str:
     return redact_secrets("\n".join(lines))
 
 
+def render_answer(verdict: Verdict, case: Case) -> str:
+    """Reply to a maintainer's '@verdict <question>' comment: AI answer limited to the evidence + proven facts."""
+    who = _cell(str(case.meta.get("question_by") or "maintainer"), 40)
+    question = _cell(str(case.meta.get("question") or ""), 300)
+    proven = [f for f in verdict.findings if f.verdict == V.PROVEN]
+    other = [f for f in verdict.findings if f.verdict != V.PROVEN]
+    lines = [f"### 🔎 Verdict's answer to @{who}", "", f"> {question}", "",
+             f"**Answer** (AI, limited to what the evidence below shows): {_cell(verdict.summary, 800)}", ""]
+    if proven:
+        lines += ["**Proven by running code:**", ""]
+        lines += [f"- {_cell(f.fact, 400)} *(evidence {', '.join(f.evidence_ids) or '-'})*" for f in proven[:6]]
+        lines.append("")
+    else:
+        lines += ["**Nothing was proven either way** by the experiments run; treat the answer above as unverified.", ""]
+    if other:
+        lines += ["<details><summary>Not proven</summary>", ""]
+        lines += [f"- {f.verdict.value}: {_cell(f.title or f.category.value, 120)}" for f in other[:6]]
+        lines += ["", "</details>", ""]
+    proofs = [f for f in proven if f.reproduce]
+    if proofs:
+        lines += ["**Check it yourself:**", "", "```"] + [f.reproduce for f in proofs[:4]] + ["```", ""]
+    c = verdict.cost
+    lines += ["---", f"<sub>Case `{verdict.case_id}` · {c.calls} AI calls · evidence sha256 "
+                     f"`{(verdict.evidence_sha256 or '')[:12]}` · only owners, members and collaborators can ask · "
+                     f"Verdict never approves, merges or deploys.</sub>"]
+    return redact_secrets("\n".join(lines))
+
+
 def render_incident_issue(verdict: Verdict, case: Case | None = None) -> tuple[str, str]:
     alert = case.alert if case else None
     title = f"[verdict] Incident: {alert.service + ' ' if alert and alert.service else ''}" \

@@ -34,6 +34,8 @@ ROLE_TOOLS: dict[str, list[str]] = {
                            "check_contracts", "write_test", "run_tests", "list_recent_commits",
                            "bisect", "verify_revert", "read_file", "search_code", "recall_precedent",
                            "get_evidence", "finish"],
+    "answerer": ["update_hypotheses", "get_diff", "read_file", "find_code", "who_calls", "related_tests", "impact", "check_contracts",
+                 "solver_check", "write_test", "compare_before_after", "run_tests", "get_evidence", "finish"],
     "skeptic": ["read_file", "find_code", "who_calls", "related_tests", "get_ci_log", "recall_precedent", "get_evidence", "finish"],
 }
 

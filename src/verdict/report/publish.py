@@ -65,6 +65,9 @@ class FileOutbox:
 
 def _payload(kind: str, verdict: Verdict, case: Case, action_payload: dict[str, Any]) -> dict[str, Any]:
     if kind == "post_comment":
+        if case.meta.get("question"):
+            from .render import render_answer
+            return {"body": render_answer(verdict, case)}
         return {"body": render_comment(verdict, case)}
     if kind == "add_labels":
         return {"labels": [l for l in action_payload.get("labels", []) if str(l).startswith("verdict:")]}

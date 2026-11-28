@@ -212,7 +212,11 @@ def main() -> int:
     return run_scenario(scenario, llm)
 
 
-def run_scenario(scenario: str, llm, case_id: str | None = None, outbox: str = "outbox") -> int:
+ASK_DEFAULT = "Does total() still round 0.005 up to 0.01 like before?"
+
+
+def run_scenario(scenario: str, llm, case_id: str | None = None, outbox: str = "outbox",
+                 question: str | None = None) -> int:
     from ..report import FileOutbox, apply_actions
     case_id = case_id or f"livecheck-{scenario}-{time.strftime('%H%M%S')}"
     os.makedirs("traces", exist_ok=True)
@@ -223,6 +227,13 @@ def run_scenario(scenario: str, llm, case_id: str | None = None, outbox: str = "
                     title=PR_TITLE, body=PR_BODY,
                     meta={"linked_issue": ISSUE_12, "author": "ai-coding-agent[bot]"})
         print(f"Reviewing an AI-written pull request in a throwaway repo ({repo}) ...\n")
+    elif scenario == "ask":
+        repo, base, head = build_pr_repo()
+        case = Case(case_id=case_id, type="pr", repo=repo, base_ref=base, head_ref=head, pr_number=13,
+                    title=PR_TITLE, body=PR_BODY,
+                    meta={"linked_issue": ISSUE_12, "author": "ai-coding-agent[bot]", "mode": "ask",
+                          "question": question or ASK_DEFAULT, "question_by": "maintainer"})
+        print(f"A maintainer asks Verdict a question on the PR: \"{case.meta['question']}\" ({repo}) ...\n")
     elif scenario == "regress":
         repo, good, head = build_repo()
         fixed = _commit(repo, {"calc.py": V1}, "fix: restore the empty-cart guard")
@@ -270,6 +281,11 @@ def run_scenario(scenario: str, llm, case_id: str | None = None, outbox: str = "
         print(f"    FACT: {f.fact}")
         if f.assessment:
             print(f"    AI:   {f.assessment[:200]}")
+    if scenario == "ask":
+        reply = next((p.get("ref") for p in published if p["kind"] == "post_comment" and p.get("allowed")), None)
+        if reply:
+            print("\nReply that would be posted on the PR:\n")
+            print(open(reply, encoding="utf-8").read())
     if scenario == "pr":
         print("\nExpected (planted) answers:")
         for line in PR_EXPECTED:
@@ -281,7 +297,7 @@ def run_scenario(scenario: str, llm, case_id: str | None = None, outbox: str = "
     elif scenario == "regress":
         print("\nExpected answer: immune memory recognises the incident bug (average([]) crashing) coming back, "
               "before any AI step. Run `verdict demo incident --mock` first so the memory has learned it.")
-    else:
+    elif scenario != "ask":
         what = "caused the alert; reverting it fixes the crash" if scenario == "incident" else "broke test_average_empty"
         print(f"\nExpected answer: commit {_git(repo, 'log', '--format=%h', '-1', '--grep=simplify average')} "
               f"('perf: simplify average') {what}.")

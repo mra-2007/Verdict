@@ -5,6 +5,7 @@ Supported events (see .github/workflows/verdict.yml):
 - workflow_run (completed with conclusion failure)                                      -> build_failure case
 - issues (opened / labeled); label `incident` makes it an incident case                  -> issue / incident case
 - repository_dispatch with event_type `verdict-alert` (monitoring webhook)               -> incident case
+- issue_comment starting with "@verdict" by an owner/member/collaborator on a PR        -> PR case, ask mode
 Event text (titles, bodies, logs) is untrusted data and is only stored on the Case, never obeyed.
 """
 from __future__ import annotations
@@ -47,6 +48,43 @@ def _last_green_sha(client, run: dict[str, Any]) -> str | None:
     return None
 
 
+ASK_PREFIX = re.compile(r"^\s*@verdict\b[\s,:]*", re.I)
+ASK_ALLOWED = {"OWNER", "MEMBER", "COLLABORATOR"}
+
+
+def _question_case(payload: dict[str, Any], repo: str, client, reader) -> Case:
+    """A maintainer's '@verdict <question>' comment on a pull request -> a PR case in 'ask' mode."""
+    if payload.get("action") != "created":
+        raise IgnoredEvent("only new comments are answered")
+    issue, comment = payload.get("issue") or {}, payload.get("comment") or {}
+    if not issue.get("pull_request"):
+        raise IgnoredEvent("comment is not on a pull request")
+    body = comment.get("body") or ""
+    if not ASK_PREFIX.match(body):
+        raise IgnoredEvent("comment does not start with @verdict")
+    user = comment.get("user") or {}
+    if user.get("type") == "Bot" or str(user.get("login", "")).endswith("[bot]"):
+        raise IgnoredEvent("comments by bots are ignored")
+    if str(comment.get("author_association", "")).upper() not in ASK_ALLOWED:
+        raise IgnoredEvent("only repository owners, members and collaborators can ask Verdict")
+    question = ASK_PREFIX.sub("", body, count=1).strip()[:1000]
+    if not question:
+        raise IgnoredEvent("empty question")
+    number = int(issue["number"])
+    if client is None:
+        raise IgnoredEvent("answering needs GitHub access to read the pull request")
+    pr = client.repo.get_pull(number)
+    meta: dict[str, Any] = {"author": pr.user.login if pr.user else "", "event": "issue_comment", "mode": "ask",
+                            "question": question, "question_by": user.get("login", ""),
+                            "comment_id": comment.get("id")}
+    linked = _linked_issue(reader, pr.body or "")
+    if linked:
+        meta["linked_issue"] = linked
+    return Case(case_id=f"ask-{number}-{comment.get('id')}", type=CaseType.PR, repo=repo, source=CaseSource.GITHUB,
+                base_ref=pr.base.sha, head_ref=pr.head.sha, pr_number=number, title=pr.title or "",
+                body=pr.body or "", meta=meta)
+
+
 def case_from_event(event_name: str, payload: dict[str, Any], client=None, reader=None,
                     ci_log_fetcher=None) -> Case:
     repo = (payload.get("repository") or {}).get("full_name", "")
@@ -64,6 +102,9 @@ def case_from_event(event_name: str, payload: dict[str, Any], client=None, reade
         return Case(case_id=f"pr-{pr['number']}-{pr['head']['sha'][:7]}", type=CaseType.PR, repo=repo,
                     source=CaseSource.GITHUB, base_ref=pr["base"]["sha"], head_ref=pr["head"]["sha"],
                     pr_number=int(pr["number"]), title=pr.get("title") or "", body=body, meta=meta)
+
+    if event_name == "issue_comment":
+        return _question_case(payload, repo, client, reader)
 
     if event_name == "workflow_run":
         run = payload["workflow_run"]
