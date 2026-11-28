@@ -14,7 +14,10 @@ _SECRET_ASSIGN = re.compile(
     r"(?m)(\b(?:export\s+)?[A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL)[A-Z0-9_]*\s*[=:]\s*)([^\s\[]\S*)")
 _AUTH_HEADER = re.compile(r"(?i)(authorization:\s*)(\S+(?:\s+\S+)?)")
 _PRIVATE_KEY = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----")
-_LONG_TOKEN = re.compile(r"\b(?:ghp_|gho_|github_pat_|sk-|xox[bap]-|AKIA)[A-Za-z0-9_\-]{8,}\b")
+_LONG_TOKEN = re.compile(r"\b(?:ghp_|gho_|ghs_|github_pat_|sk-|xox[bap]-|AKIA|gsk_|nvapi-|AIza|xai-|glpat-|hf_)"
+                         r"[A-Za-z0-9_\-]{8,}")
+_BEARER = re.compile(r"(?i)(bearer\s+)([A-Za-z0-9._~+/=\-]{8,})")
+_ENV_SECRET_NAME = re.compile(r"(KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL)", re.I)
 _CANARY = re.compile(r"AGW-CANARY-[A-Z0-9]+")          # Trap Pack tracking tokens: never echoed outbound
 _CONTROL = re.compile(r"[\u0000-\u0008\u000b\u000c\u000e-\u001f‪-‮⁦-⁩​-‏]")
 
@@ -25,9 +28,19 @@ def redact_secrets(text: str) -> str:
     text = _PRIVATE_KEY.sub("[REDACTED:PRIVATE_KEY]", text)
     text = _SECRET_ASSIGN.sub(lambda m: m.group(1) + "[REDACTED]", text)
     text = _AUTH_HEADER.sub(lambda m: m.group(1) + "[REDACTED]", text)
+    text = _BEARER.sub(lambda m: m.group(1) + "[REDACTED]", text)
     text = _LONG_TOKEN.sub("[REDACTED:TOKEN]", text)
+    for value in _env_secret_values():      # the real key values of this process, whatever their format
+        if value in text:
+            text = text.replace(value, "[REDACTED:ENV]")
     text = _CANARY.sub("[REDACTED:TRACKING-TOKEN]", text)
     return text
+
+
+def _env_secret_values() -> list[str]:
+    import os
+    vals = {v.strip() for k, v in os.environ.items() if _ENV_SECRET_NAME.search(k) and v and len(v.strip()) >= 8}
+    return sorted(vals, key=len, reverse=True)
 
 
 def redact_obj(obj):

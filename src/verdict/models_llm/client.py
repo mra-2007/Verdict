@@ -311,6 +311,9 @@ def from_env(env_file: str | None = ".env", **overrides: Any):
     """Build the client from environment variables (after loading .env). Raises ConfigError with a clear fix."""
     if env_file:
         load_dotenv(env_file)
+    for name in {n for names in KEY_FOR_PREFIX.values() for n in names}:
+        if os.environ.get(name) and os.environ[name] != os.environ[name].strip():
+            os.environ[name] = os.environ[name].strip()   # pasted with a trailing space/newline (seen live)
     replay = os.environ.get("VERDICT_MOCK_REPLAY")
     if replay:
         return MockReplayClient(replay)
