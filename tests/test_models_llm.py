@@ -201,3 +201,36 @@ def test_default_models_from_keys(monkeypatch):
     assert cfg["defaulted"] and cfg["strong"] == ["groq/openai/gpt-oss-120b"]
     cfg = describe_config({"VERDICT_MODEL_STRONG": "nvidia_nim/a,groq/b", "GROQ_API_KEY": "x"})
     assert cfg["strong"] == ["groq/b"] and cfg["skipped_no_key"] == ["nvidia_nim/a"]
+
+
+def test_council_picks_one_model_per_family():
+    from verdict.models_llm.client import LiteLLMClient, family
+    assert family("nvidia_nim/qwen/qwen3-coder-480b-a35b-instruct") == "qwen"
+    assert family("openrouter/qwen/qwen3-coder:free") == "qwen"
+    assert family("groq/openai/gpt-oss-120b") == "openai"
+    assert family("gemini/gemini-3.5-flash") == "gemini"
+    assert family("ollama_chat/qwen3-coder:30b") == "qwen"
+    c = LiteLLMClient(cheap=["groq/openai/gpt-oss-20b"], strong=["nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b",
+                                                                 "groq/openai/gpt-oss-120b"],
+                      council=["nvidia_nim/qwen/qwen3-coder-480b-a35b-instruct", "openrouter/qwen/qwen3-coder:free",
+                               "nvidia_nim/moonshotai/kimi-k2-instruct"])
+    assert c.council_models(0) == ["nvidia_nim/qwen/qwen3-coder-480b-a35b-instruct",
+                                   "nvidia_nim/moonshotai/kimi-k2-instruct",
+                                   "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b", "groq/openai/gpt-oss-120b"]
+    assert c.chain("coder")[0] == "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b"   # no coder set: strong first
+    c.coder = ["nvidia_nim/qwen/qwen3-coder-480b-a35b-instruct"]
+    assert c.chain("coder")[0] == "nvidia_nim/qwen/qwen3-coder-480b-a35b-instruct"
+
+
+def test_open_model_defaults_follow_the_keys_present():
+    from verdict.models_llm.client import describe_config
+    cfg = describe_config({"NVIDIA_NIM_API_KEY": "x", "VERDICT_MODEL_STRONG": "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b"})
+    assert "nvidia_nim/qwen/qwen3-coder-480b-a35b-instruct" in cfg["council"]
+    assert cfg["coder"] == ["nvidia_nim/qwen/qwen3-coder-480b-a35b-instruct"]
+    assert cfg["embed"] == "nvidia_nim/nvidia/nv-embedcode-7b-v1"
+    none = describe_config({"GROQ_API_KEY": "x"})
+    assert none["council"] == [] and none["coder"] == [] and none["embed"] is None
+    local = describe_config({"VERDICT_MODEL_STRONG": "ollama_chat/qwen3-coder:30b"})
+    assert local["strong"] == ["ollama_chat/qwen3-coder:30b"] and local["local"]
+    off = describe_config({"NVIDIA_NIM_API_KEY": "x", "VERDICT_EMBED_MODEL": "off"})
+    assert off["embed"] is None

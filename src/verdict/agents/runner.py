@@ -245,15 +245,16 @@ class CaseRunner:
         msgs = [{"role": "system", "content": prompts.load("council") + "\n\n" + prompts.load("safety")},
                 {"role": "user", "content": user}]
         members = (self.llm.council_models(0) if hasattr(self.llm, "council_models") else []) or [None]
+        size = max(1, int(os.environ.get("VERDICT_COUNCIL_SIZE", "4") or 4))   # answers wanted, one per model family
         tracker = self.deps.budget
         self.trace.emit(TraceEvent(case_id=c.case_id, actor="council", type=TraceType.DISPATCH,
-                                   data={"subagent": "attack council", "models": [m or "default" for m in members[:3]],
+                                   data={"subagent": "attack council", "models": [m or "default" for m in members[:size]],
                                          "goal": "independent attack ideas from different models; code runs all of them"}))
         proposed: dict[str, list[str]] = {}
         order: list[K.Contract] = []
         answered = 0
-        for model in members:                 # up to 3 answers; a failed member is replaced by the next provider
-            if answered >= 3 or tracker.exceeded() or self.policy.kill_switch_active(c.case_id):
+        for model in members:                 # up to `size` answers; a failed member is replaced by the next family
+            if answered >= size or tracker.exceeded() or self.policy.kill_switch_active(c.case_id):
                 break
             try:
                 kwargs = {"only": [model]} if model else {}
@@ -853,7 +854,7 @@ class CaseRunner:
             shown = "\n\n".join(f"--- {p}\n{wrap(t, 'repository_file', 4000)}" for p, t in files.items())
             reply = self.llm.complete([{"role": "system", "content": prompts.load("docs_fixer")},
                                        {"role": "user", "content": wrap(f"{c.title}\n\n{c.body}", "issue_body", 4000)
-                                        + "\n\n" + shown}], tier="cheap")
+                                        + "\n\n" + shown}], tier="coder")
             tracker.add(reply)
             edits = (parse_action(reply.text) or {}).get("edits") or []
             edits = [e for e in edits if isinstance(e, dict) and str(e.get("path", "")).lstrip("/") in files]

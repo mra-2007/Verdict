@@ -77,10 +77,22 @@ def _split(value: str | None) -> list[str]:
     return [m.strip() for m in (value or "").split(",") if m.strip()]
 
 
+def family(model: str) -> str:
+    """Who trained the model (qwen, moonshotai, deepseek, openai, nvidia...), not who hosts it.
+    The attack council wants different families: they make different guesses."""
+    parts = str(model).lower().split("/")
+    name = parts[1] if len(parts) >= 3 else parts[-1]
+    m = re.match(r"[a-z]+", name)
+    return m.group(0) if m else name
+
+
 @dataclass
 class LiteLLMClient:
     cheap: list[str]
     strong: list[str]
+    council: list[str] = field(default_factory=list)   # extra open models for the attack council (other families)
+    coder: list[str] = field(default_factory=list)     # coding specialists: write fixes and docs edits
+    embed_model: str | None = None                      # code embeddings for the big-repo navigator
     timeout_s: int = 90
     retries_per_model: int = 3
     backoff_s: float = 2.0
@@ -96,20 +108,40 @@ class LiteLLMClient:
     exhausted: set[str] = field(default_factory=set)   # models that hit a daily quota in this process
 
     def chain(self, tier: str) -> list[str]:
-        models = self.cheap if tier == "cheap" else self.strong
+        if tier == "cheap":
+            models = self.cheap
+        elif tier == "coder":
+            models = list(self.coder) + list(self.strong)     # coding model first, strong models as fallback
+        else:
+            models = self.strong
         return list(dict.fromkeys(models))
 
     def council_models(self, n: int = 3) -> list[str]:
-        """Models from DIFFERENT providers (strong first), for independent attack ideas; n=0 means all."""
+        """One model per FAMILY (council extras first, then strong, then cheap), for independent attack ideas.
+        n=0 means all."""
         seen: set[str] = set()
         out: list[str] = []
-        for m in list(self.strong) + list(self.cheap):
-            provider = m.split("/", 1)[0]
-            if m in self.exhausted or provider in seen:
+        for m in list(self.council) + list(self.strong) + list(self.cheap):
+            fam = family(m)
+            if m in self.exhausted or fam in seen:
                 continue
-            seen.add(provider)
+            seen.add(fam)
             out.append(m)
         return out[:n] if n else out
+
+    def embed(self, texts: list[str], input_type: str = "passage") -> list[list[float]]:
+        """Code embeddings (big-repo navigator). Raises if no embedding model is configured or it fails."""
+        if not self.embed_model:
+            raise RuntimeError("no embedding model configured")
+        import litellm
+        litellm.suppress_debug_info = True
+        out: list[list[float]] = []
+        for i in range(0, len(texts), 32):
+            resp = litellm.embedding(model=self.embed_model, input=texts[i:i + 32], input_type=input_type,
+                                     timeout=self.timeout_s)
+            data = resp["data"] if isinstance(resp, dict) else resp.data
+            out.extend([list(d["embedding"] if isinstance(d, dict) else d.embedding) for d in data])
+        return out
 
     def complete(self, messages: list[dict[str, str]], tier: str = "strong", json_mode: bool = True,
                  max_tokens: int = 1500, only: list[str] | None = None) -> LLMReply:
@@ -281,6 +313,23 @@ DEFAULT_MODELS = [   # used only when no VERDICT_MODEL_* variable is set: free m
     ("OPENROUTER_API_KEY", "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
      "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"),
 ]
+# Open-weight models from other families, free on the same keys. Used unless VERDICT_MODEL_COUNCIL /
+# VERDICT_MODEL_CODER / VERDICT_EMBED_MODEL are set. A wrong or retired id is skipped at run time (and shown by
+# `verdict doctor --ping`), never fatal.
+DEFAULT_COUNCIL = [
+    ("NVIDIA_NIM_API_KEY", ["nvidia_nim/qwen/qwen3-coder-480b-a35b-instruct", "nvidia_nim/moonshotai/kimi-k2-instruct",
+                            "nvidia_nim/deepseek-ai/deepseek-v3.1-terminus"]),
+    ("OPENROUTER_API_KEY", ["openrouter/qwen/qwen3-coder:free"]),
+]
+DEFAULT_CODER = [
+    ("NVIDIA_NIM_API_KEY", ["nvidia_nim/qwen/qwen3-coder-480b-a35b-instruct"]),
+    ("OPENROUTER_API_KEY", ["openrouter/qwen/qwen3-coder:free"]),
+]
+DEFAULT_FALLBACK = [   # last resort for the strong tier when every configured model failed (a strong coder model)
+    ("OPENROUTER_API_KEY", ["openrouter/qwen/qwen3-coder:free"]),
+]
+DEFAULT_EMBED = [("NVIDIA_NIM_API_KEY", "nvidia_nim/nvidia/nv-embedcode-7b-v1")]
+LOCAL_PREFIXES = ("ollama/", "ollama_chat/")   # models on your own machine: no key, code never leaves it
 
 
 def describe_config(env: dict[str, str] | None = None) -> dict[str, Any]:
@@ -296,14 +345,28 @@ def describe_config(env: dict[str, str] | None = None) -> dict[str, Any]:
                 cheap.append(c_model)
         defaulted = bool(strong)
 
+    council, coder = _split(env.get("VERDICT_MODEL_COUNCIL")), _split(env.get("VERDICT_MODEL_CODER"))
+    if not council:
+        council = [m for key, models in DEFAULT_COUNCIL if env.get(key) for m in models]
+    if not coder:
+        coder = [m for key, models in DEFAULT_CODER if env.get(key) for m in models]
+    if not fb:
+        fb = [m for key, models in DEFAULT_FALLBACK if env.get(key) for m in models if m not in strong]
+    embed = env.get("VERDICT_EMBED_MODEL") or next((m for key, m in DEFAULT_EMBED if env.get(key)), None)
+    if str(embed).lower() in ("off", "none", "0"):
+        embed = None
+
     def usable(m: str) -> bool:           # a model whose provider key is missing is skipped, not fatal
         names = KEY_FOR_PREFIX.get(m.split("/", 1)[0])
-        return not names or any(env.get(n) for n in names)
-    skipped = sorted({m for m in cheap + strong + fb if not usable(m)})
-    cheap, strong, fb = ([m for m in x if usable(m)] for x in (cheap, strong, fb))
+        return m.startswith(LOCAL_PREFIXES) or not names or any(env.get(n) for n in names)
+    skipped = sorted({m for m in cheap + strong + fb + council + coder if not usable(m)})
+    cheap, strong, fb, council, coder = ([m for m in x if usable(m)] for x in (cheap, strong, fb, council, coder))
     # The strong tier never falls back to the cheap model: a weak model doing investigation work produces
     # unproven claims. If all strong models fail, the agents stop and Verdict posts a facts-only report.
-    return {"cheap": cheap + fb, "strong": strong + fb, "keys_present": {k: v for k, v in keys.items() if v},
+    return {"cheap": cheap + fb, "strong": strong + fb, "council": council, "coder": coder,
+            "embed": embed if embed and usable(embed) else None,
+            "local": [m for m in strong + cheap if m.startswith(LOCAL_PREFIXES)],
+            "keys_present": {k: v for k, v in keys.items() if v},
             "skipped_no_key": skipped, "defaulted": defaulted}
 
 
@@ -324,8 +387,10 @@ def from_env(env_file: str | None = ".env", **overrides: Any):
         print(f"[verdict] no VERDICT_MODEL_* set; using free defaults for your keys: {cfg['strong']}", flush=True)
     if not cfg["strong"]:
         raise ConfigError("No usable model: add a free API key (NVIDIA_NIM_API_KEY, GROQ_API_KEY, GEMINI_API_KEY or "
-                          "OPENROUTER_API_KEY) and optionally VERDICT_MODEL_STRONG / VERDICT_MODEL_CHEAP.")
+                          "OPENROUTER_API_KEY) and optionally VERDICT_MODEL_STRONG / VERDICT_MODEL_CHEAP, or run a "
+                          "local model: VERDICT_MODEL_STRONG=ollama_chat/qwen3-coder:30b (needs Ollama running).")
     effort = {"cheap": os.environ.get("VERDICT_REASONING_CHEAP", "low"),
               "strong": os.environ.get("VERDICT_REASONING_STRONG", "low")}
-    return LiteLLMClient(cheap=cfg["cheap"] or cfg["strong"], strong=cfg["strong"], reasoning_effort=effort,
+    return LiteLLMClient(cheap=cfg["cheap"] or cfg["strong"], strong=cfg["strong"], council=cfg["council"],
+                         coder=cfg["coder"], embed_model=cfg["embed"], reasoning_effort=effort,
                          record_path=os.environ.get("VERDICT_RECORD") or None, **overrides)

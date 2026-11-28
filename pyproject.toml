@@ -15,6 +15,7 @@ dependencies = [
     "PyGithub>=2.3",
     "httpx>=0.27",
     "pytest>=8.0",
+    "crosshair-tool>=0.0.70",
 ]
 
 [project.optional-dependencies]

@@ -245,8 +245,44 @@ def cmd_doctor(a) -> int:
          else "other commit ids on this OS (mock replay maps them by commit message)"),
         ("kill switch", not os.path.exists(STOP_FILE), "ACTIVE - run `verdict resume`" if os.path.exists(STOP_FILE) else "off"),
     ]
+    checks.insert(5, ("council models", bool(cfg.get("council")), ", ".join(cfg.get("council") or []) or "strong/cheap only"))
+    checks.insert(6, ("coder model", bool(cfg.get("coder")), ", ".join(cfg.get("coder") or []) or "strong model writes fixes"))
+    checks.insert(7, ("code embeddings", bool(cfg.get("embed")), cfg.get("embed") or "off (code search uses BM25 only)"))
+    checks.insert(8, ("solver (CrossHair)", _importable("crosshair"), "searches all inputs for behaviour differences"
+                      if _importable("crosshair") else "not installed: pip install crosshair-tool"))
     for name, ok, detail in checks:
         print(f"  {'OK ' if ok else '-- '} {name:<20} {detail}")
+    if getattr(a, "ping", False):
+        return _ping_models(cfg)
+    return 0
+
+
+def _ping_models(cfg) -> int:
+    """Call every configured model once with a tiny prompt: shows wrong ids, missing access or rate limits."""
+    from .models_llm import from_env
+    try:
+        llm = from_env(None)
+    except Exception as exc:
+        print(f"  --  ping: {exc}")
+        return 1
+    models = list(dict.fromkeys(cfg["strong"] + cfg["cheap"] + cfg.get("council", []) + cfg.get("coder", [])))
+    bad = 0
+    print("\nPinging each model (one tiny call each):")
+    for m in models:
+        try:
+            r = llm.complete([{"role": "user", "content": 'Reply with exactly this JSON: {"ok": true}'}],
+                             tier="strong", json_mode=True, max_tokens=400, only=[m])
+            print(f"  OK  {m}  ({r.tokens_in}+{r.tokens_out} tokens)")
+        except Exception as exc:
+            bad += 1
+            print(f"  --  {m}  {str(exc)[:160]}")
+    if cfg.get("embed"):
+        try:
+            llm.embed(["def total(prices): return sum(prices)"], input_type="passage")
+            print(f"  OK  {cfg['embed']} (embeddings)")
+        except Exception as exc:
+            print(f"  --  {cfg['embed']} (embeddings)  {str(exc)[:160]}   -> code search falls back to BM25")
+    print(f"\n{len(models) - bad}/{len(models)} chat models answered. A failing model is skipped during runs.")
     return 0
 
 
@@ -317,7 +353,9 @@ def main(argv: list[str] | None = None) -> int:
     ev.add_argument("--live", action="store_true", help="publish to GitHub (otherwise write to the outbox)")
     ev.add_argument("--outbox", default="outbox")
     ev.set_defaults(fn=cmd_event)
-    sub.add_parser("doctor", help="check your setup").set_defaults(fn=cmd_doctor)
+    d = sub.add_parser("doctor", help="check your setup")
+    d.add_argument("--ping", action="store_true", help="call every configured model once (needs keys)")
+    d.set_defaults(fn=cmd_doctor)
     sub.add_parser("stop", help="kill switch on").set_defaults(fn=cmd_stop)
     sub.add_parser("resume", help="kill switch off").set_defaults(fn=cmd_resume)
     a = p.parse_args(argv)
