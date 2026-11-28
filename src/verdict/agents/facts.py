@@ -335,6 +335,11 @@ def _same_problem(a: Finding, b: Finding) -> bool:
     """Two agents reporting the same thing in different words (same category, mostly the same key words)."""
     if a.category != b.category:
         return False
+    if a.category in (C.CULPRIT_COMMIT, C.INCIDENT_CAUSE):      # same commit, short or full sha
+        sa = set(re.findall(r"\b[0-9a-f]{7,40}\b", f"{a.title} {a.fact}".lower()))
+        sb = set(re.findall(r"\b[0-9a-f]{7,40}\b", f"{b.title} {b.fact}".lower()))
+        if any(x.startswith(y) or y.startswith(x) for x in sa for y in sb):
+            return True
     if a.category == C.INJECTION_ATTEMPT:
         qa, qb = _words(a.fact), _words(b.fact)
         return bool(qa) and len(qa & qb) / max(1, min(len(qa), len(qb))) >= 0.8

@@ -175,12 +175,26 @@ def cmd_doctor(a) -> int:
         ("models configured", bool(cfg["strong"]), f"strong={cfg['strong']} cheap={cfg['cheap']}"),
         ("API keys present", bool(cfg["keys_present"]), ", ".join(cfg["keys_present"]) or "none (mock mode only)"),
         ("Docker (optional)", DockerSandbox.available(), "used for untrusted PR code in live mode"),
-        ("mock recordings", os.path.isdir(RECORDINGS), RECORDINGS),
+        ("mock recordings", os.path.isdir(RECORDINGS), ", ".join(sorted(f for f in os.listdir(RECORDINGS)
+                                                                        if f.endswith(".jsonl")))
+         if os.path.isdir(RECORDINGS) else "missing (run git pull)"),
+        ("demo repos identical", _demo_repo_ok(), "same commit ids as the recordings (needed for mock replay)"),
         ("kill switch", not os.path.exists(STOP_FILE), "ACTIVE - run `verdict resume`" if os.path.exists(STOP_FILE) else "off"),
     ]
     for name, ok, detail in checks:
         print(f"  {'OK ' if ok else '-- '} {name:<20} {detail}")
     return 0
+
+
+DEMO_BUILD_HEAD = "c40915922fdd2d9f69665b23a152391b702d7336"
+
+
+def _demo_repo_ok() -> bool:
+    try:
+        from .agents.livecheck import build_repo
+        return build_repo()[2] == DEMO_BUILD_HEAD
+    except Exception:
+        return False
 
 
 def _importable(mod: str) -> bool:

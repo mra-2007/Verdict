@@ -137,3 +137,14 @@ def test_dedupe_merges_same_problem_in_other_words():
     assert "No breaking changes" in titles and any("renamed" in t for t in titles)
     kept = next(x for x in out if x.category == C.CLAIM_FALSE and "crashes" in x.title)
     assert kept.verdict == V.PROVEN and set(kept.evidence_ids) == {"E4", "E5"}
+
+
+def test_dedupe_same_culprit_short_and_full_sha():
+    from verdict.agents.facts import dedupe
+    from verdict.models import Finding, FindingCategory as C, FindingVerdict as V
+    a = Finding(finding_id="F1", category=C.CULPRIT_COMMIT, verdict=V.PROVEN, evidence_ids=["E7"],
+                title="Commit fcfe14e7eada0cd8442ac242f50b220b85ce7f01 introduced the bug", fact="Bisect ... fcfe14e")
+    b = Finding(finding_id="F2", category=C.CULPRIT_COMMIT, verdict=V.INCONCLUSIVE, evidence_ids=["E3"],
+                title='fcfe14e ("perf: simplify average") introduced the regression', fact="suite pass")
+    out = dedupe([a, b])
+    assert len(out) == 1 and out[0].verdict == V.PROVEN

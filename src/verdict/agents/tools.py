@@ -132,9 +132,10 @@ class Toolbox:
         if ref == "head":
             return self.case.head_ref or "HEAD"
         if ref == "base":
-            if not self.case.base_ref:
-                raise ToolError("this case has no base ref")
-            return self.case.base_ref
+            base = self.case.base_ref or self.case.meta.get("last_green")
+            if not base:
+                raise ToolError("this case has no base ref or last green commit")
+            return base
         return ref
 
     def _record_text(self, kind: EvidenceKind, inputs: dict, result: dict, text: str) -> Evidence:

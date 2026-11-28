@@ -22,6 +22,7 @@ from .untrusted import clean, redact_obj, wrap
 ROLE_TIER = {"lead": "strong", "polygraph": "strong", "nemesis": "strong", "build_doctor": "strong",
              "incident_responder": "strong", "skeptic": "cheap"}
 HISTORY_TURNS = 5
+MAX_REPLY_TOKENS = 2500   # 1500 cut off long finish replies (seen live: truncated JSON -> format error)
 OLD_TURN_CHARS = 900     # older observations/replies are shortened: free tiers limit tokens per day
 
 
@@ -184,7 +185,7 @@ class AgentLoop:
 
             prompt_msgs = compact_history(messages)
             try:
-                reply = self.d.llm.complete(prompt_msgs, tier=self.tier, json_mode=True)
+                reply = self.d.llm.complete(prompt_msgs, tier=self.tier, json_mode=True, max_tokens=MAX_REPLY_TOKENS)
             except Exception as exc:          # model layer failure -> stop this agent, keep facts
                 self._emit(TraceType.ERROR, {"llm_error": str(exc)[:2000]})
                 out.stop_reason = "llm_unavailable"
@@ -325,7 +326,7 @@ class AgentLoop:
                "You are out of steps. Reply now with a finish object only: report the findings your evidence "
                "already proves (cite evidence ids). No more tool calls.\n" + self._board_text()}]
         try:
-            reply = self.d.llm.complete(msgs, tier=self.tier, json_mode=True)
+            reply = self.d.llm.complete(msgs, tier=self.tier, json_mode=True, max_tokens=MAX_REPLY_TOKENS)
         except Exception as exc:
             self._emit(TraceType.ERROR, {"llm_error": str(exc)[:300], "during": "final_finish"})
             return

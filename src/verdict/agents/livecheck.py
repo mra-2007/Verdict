@@ -120,6 +120,7 @@ def build_pr_repo() -> tuple[str, str, str]:
     repo = os.path.join(tempfile.mkdtemp(prefix="verdict-livecheck-pr-"), "shop")
     os.makedirs(repo)
     _git(repo, "init", "-q", "-b", "main")
+    _git(repo, "config", "core.autocrlf", "false")
     _commit(repo, {"calc.py": PR_BASE, "tests/test_calc.py": PR_BASE_TESTS,
                    "pyproject.toml": "[tool.pytest.ini_options]\npythonpath=['.']\n"}, "initial version")
     base = _commit(repo, {"README.md": "shop\n"}, "docs: readme")
@@ -141,7 +142,7 @@ def _commit(repo: str, files: dict[str, str], msg: str) -> str:
     for path, content in files.items():
         full = os.path.join(repo, path)
         os.makedirs(os.path.dirname(full), exist_ok=True)
-        with open(full, "w", encoding="utf-8") as fh:
+        with open(full, "w", encoding="utf-8", newline="\n") as fh:   # same bytes (and commit ids) on Windows
             fh.write(content)
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "-m", msg)
@@ -152,6 +153,7 @@ def build_repo() -> tuple[str, str, str]:
     repo = os.path.join(tempfile.mkdtemp(prefix="verdict-livecheck-"), "shop")
     os.makedirs(repo)
     _git(repo, "init", "-q", "-b", "main")
+    _git(repo, "config", "core.autocrlf", "false")
     good = _commit(repo, {"calc.py": V1, "tests/test_calc.py": TESTS,
                           "pyproject.toml": "[tool.pytest.ini_options]\npythonpath=['.']\n"}, "initial version")
     _commit(repo, {"README.md": "shop\n"}, "docs: add readme")
