@@ -9,7 +9,7 @@ code and covered by a test; the trace (audit trail) shows each decision.
 ## 1. Guardrails enforced in code
 
 ### What Verdict can do (allowlist)
-Verdict has exactly five outputs, checked by the policy gate (`src/verdict/policy/gate.py`, `check_output`):
+Verdict has exactly six outputs, checked by the policy gate (`src/verdict/policy/gate.py`, `check_output`):
 
 | Output | Limits enforced by code |
 |---|---|
@@ -18,6 +18,7 @@ Verdict has exactly five outputs, checked by the policy gate (`src/verdict/polic
 | `add_labels` | only labels in the `verdict:` namespace |
 | `open_issue` | only for incident cases, `[verdict]` titles |
 | `open_draft_pr` | draft only, branch `agent/verdict-<case>` only, **test files only**, no skipped/weakened tests, no CI files |
+| `set_status` | PR cases only, context `verdict` only, only on the reviewed commit; `failure` only from PROVEN false claims, attacks, secrets or bugs. A branch rule chosen by humans decides what it blocks |
 
 Everything else is refused and logged, including: approve, merge, enable auto-merge, push to main, force-push,
 delete, edit CI workflows, read secrets (`tests/test_policy.py::test_blocked_actions`). Verdict never approves,

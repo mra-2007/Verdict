@@ -11,6 +11,7 @@ import os
 from typing import Any
 
 from .. import prompts
+from ..judge import gitops
 from ..judge.gitops import worktree as gitops_worktree
 from ..interfaces import BasicPolicy, LLMClient, ListTrace, PolicyGate, TraceSink
 from ..models import (Case, CaseType, Depth, EvidenceKind, Finding, FindingCategory as C, FindingVerdict as V,
@@ -489,6 +490,149 @@ class CaseRunner:
         return raws
 
     # ------------------------------------------------------------------ main
+    def _author_record(self) -> None:
+        """Honesty ledger: an author whose earlier claims on this project were proven false gets a deeper review
+        (code decides from stored PROVEN results; shown to the human reviewer)."""
+        author = str(self.case.meta.get("author") or "")
+        if not author:
+            return
+        try:
+            from ..clerk.ledger import track_record
+            # a re-review of the same GitHub PR must not count itself; local demo re-runs reuse their case id
+            same = self.case.case_id if getattr(self.case.source, "value", self.case.source) == "github" else ""
+            rec = track_record(self._repo_key(), author, exclude_case=same)
+        except Exception:
+            return
+        if not rec:
+            return
+        self.triage["author_record"] = rec
+        if rec["poor"]:
+            self.triage["risk"] = max(int(self.triage.get("risk", 0) or 0), 70)
+            if self.triage.get("depth") == "quick":
+                self.triage["depth"] = "standard"
+        self.trace.emit(TraceEvent(case_id=self.case.case_id, actor="ledger", type=TraceType.TOOL_CALL,
+                                   data={"tool": "track_record", **rec}))
+
+    def _ledger_write(self, c: Case, findings) -> None:
+        author = str(c.meta.get("author") or "")
+        if c.type != CaseType.PR or not author:
+            return
+        from ..clerk.ledger import record
+        proven = [f for f in findings if f.verdict == V.PROVEN]
+        record(self._repo_key(), author, c.case_id,
+               claims_false=sum(f.category == C.CLAIM_FALSE for f in proven),
+               claims_true=sum(f.category == C.CLAIM_VERIFIED for f in proven),
+               injections=min(1, sum(f.category == C.INJECTION_ATTEMPT for f in proven)),
+               regressions=sum(f.source_agent == "immune" for f in proven))
+
+    def _merge_gate(self, findings) -> dict[str, Any]:
+        """A GitHub status check teams can make required. Decided by code from PROVEN findings only; Verdict never
+        merges or blocks anything itself, a branch rule chosen by humans does."""
+        blocking = {C.CLAIM_FALSE: "false claim", C.INJECTION_ATTEMPT: "injection attempt",
+                    C.SUPPLY_CHAIN_RISK: "supply-chain risk", C.SECRET_EXPOSURE: "secret exposure",
+                    C.REAL_BUG: "bug"}
+        notes = {C.UNDECLARED_BEHAVIOUR_CHANGE: "undeclared change", C.WEAK_TESTS: "weak tests"}
+        proven = [f for f in findings if f.verdict == V.PROVEN]
+        counts: dict[str, int] = {}
+        for f in proven:
+            name = blocking.get(f.category) or notes.get(f.category)
+            if name:
+                counts[name] = counts.get(name, 0) + 1
+        bad = any(f.category in blocking for f in proven)
+        parts = [("weak tests" if k == "weak tests" else f"{n} {k}{'s' if n > 1 else ''}") for k, n in counts.items()]
+        desc = ("Verdict: " + ", ".join(parts) + (" - human review needed" if bad else "")) if parts else \
+            "Verdict: no proven problems"
+        return {"sha": self.case.head_ref, "state": "failure" if bad else "success", "context": "verdict",
+                "description": desc[:140]}
+
+    # ------------------------------------------------------------------ immune memory
+    def _repo_key(self) -> str:
+        """The repository's first commit: the same for every clone and fork of the project."""
+        if self.judge is None:
+            return str(self.case.meta.get("repo_name") or "")
+        try:
+            roots = gitops.git(self.judge.repo, "rev-list", "--max-parents=0", self.case.head_ref or "HEAD").split()
+            return sorted(roots)[0] if roots else ""
+        except Exception:
+            return str(self.case.meta.get("repo_name") or "")
+
+    def _immune_check(self) -> list[dict[str, Any]]:
+        """Re-run every check that proved a bug in an earlier case of this repository (code, no AI).
+        Reports only regressions: it held on the base and breaks on this change."""
+        c, j = self.case, self.judge
+        base = c.base_ref or c.meta.get("last_green")
+        if j is None or not base or getattr(j.adapter, "name", "") != "python":
+            return []
+        try:
+            from ..clerk.immune import recall
+            items = recall(self._repo_key())
+        except Exception:
+            return []
+        if not items:
+            return []
+        head = c.head_ref or "HEAD"
+        self.trace.emit(TraceEvent(case_id=c.case_id, actor="immune", type=TraceType.TOOL_CALL,
+                                   data={"tool": "immune_check", "items": len(items),
+                                         "from_cases": sorted({i["source_case"] for i in items})}))
+        raws: list[dict[str, Any]] = []
+        note = ("Immune memory (code, no AI): Verdict proved this in case {src}; it held on the base and this change "
+                "breaks it again.")
+        contracts = [i for i in items if i["kind"] == "contract"]
+        if contracts:
+            ev = j.check_contracts(base, head, [i["body"] for i in contracts], source="immune memory", limit=10,
+                                   meta={"from_cases": {i["body"]["call"]: i["source_case"] for i in contracts}})
+            src_of = {i["body"]["call"]: i["source_case"] for i in contracts}
+            for row in ev.result.get("contracts", []) if ev.valid else []:
+                if row.get("ran") and row.get("holds_base") and not row.get("holds_head"):
+                    src = next((v for k, v in src_of.items() if k.endswith(row["call"]) or row["call"].endswith(
+                        k.split(".", 1)[-1])), "an earlier case")
+                    raws.append({"category": "real_bug", "title": f"the bug proven in case {src} is back: {row['call']}",
+                                 "evidence_ids": [ev.evidence_id], "assessment": note.format(src=src),
+                                 "confidence": 0.9, "source_agent": "immune"})
+        for n, item in enumerate([i for i in items if i["kind"] == "test"][:3], 1):
+            pid = j.write_test(item["body"]["content"], name=f"IMMUNE{n}")
+            ev = j.compare_before_after(f"probe:{pid}", base, head)
+            if ev.valid and ev.result.get("transition") == "pass->fail":
+                raws.append({"category": "real_bug",
+                             "title": f"the bug proven in case {item['source_case']} is back "
+                                      f"(its reproduction test fails again)",
+                             "evidence_ids": [ev.evidence_id], "assessment": note.format(src=item["source_case"]),
+                             "confidence": 0.9, "source_agent": "immune"})
+        return raws
+
+    def _immunize(self, c: Case, findings) -> None:
+        """Store what this case PROVED as checks for every future case (code, never AI opinions)."""
+        if self.judge is None:
+            return
+        try:
+            from ..clerk.immune import remember
+            from .regress import _bare_call, _rows
+        except Exception:
+            return
+        key = self._repo_key()
+        stored = 0
+        for f in findings:
+            if f.verdict != V.PROVEN or f.source_agent == "immune":
+                continue
+            for row in _rows(f, self.toolbox):
+                parts = _bare_call(row)
+                if not parts or row.get("expect") == "same_as_base":
+                    continue      # pinned changes may be intended; only proven bugs / promises / fixes are kept
+                module, _func, call = parts
+                stored += remember(key, "contract", {"call": f"{module}.{call}", "expect": row["expect"]},
+                                   f.title, c.case_id, row.get("evidence_id", ""))
+            if f.category.value in ("incident_cause", "culprit_commit", "real_bug"):
+                for e in (self.toolbox.evidence(i) for i in f.evidence_ids):
+                    if e is None or not e.valid or e.kind not in (EvidenceKind.BISECT, EvidenceKind.VERIFY_REVERT):
+                        continue
+                    test = str(e.inputs.get("test") or "")
+                    if test.startswith("probe:") and test[6:] in self.judge.probes:
+                        stored += remember(key, "test", {"name": test[6:], "content": self.judge.probes[test[6:]]},
+                                           f.title, c.case_id, e.evidence_id)
+        if stored:
+            self.trace.emit(TraceEvent(case_id=c.case_id, actor="immune", type=TraceType.MEMORY_WRITE,
+                                       data={"immune_items_added": stored, "repo_key": key[:12]}))
+
     def _remember(self, c: Case, findings, ev_path) -> None:
         """Clerk memory is written by code, and only from PROVEN build/incident findings (never AI opinions)."""
         if c.type.value not in ("build_failure", "incident"):
@@ -526,6 +670,7 @@ class CaseRunner:
 
         if c.type == CaseType.PR:
             self.triage = triage_pr(c, self.judge.repo if self.judge else None, self.llm, tracker, self.trace)
+            self._author_record()
             c.depth = Depth(self.triage["depth"])
         if not fixed_budget:
             calls_used = tracker.cost
@@ -551,9 +696,14 @@ class CaseRunner:
 
         self._set_test_scope()
         baseline = self._baseline_checks()
+        immune = self._immune_check()
+        self.raw_findings.extend(immune)
         lead_board = HypothesisBoard()
         self.boards["lead"] = lead_board
         self.baseline_text = "\n".join(f"- {b['evidence_id']} {b['kind']}: {b['summary']}" for b in baseline)
+        if immune:
+            self.baseline_text += "\n" + "\n".join(f"- {', '.join(r['evidence_ids'])} IMMUNE MEMORY: {r['title']}"
+                                                   for r in immune)
         context = self._case_context("lead")
         lead = AgentLoop("lead", self._lead_goal(), context, self.deps, lead_board,
                          max_steps=14, dispatcher=self._dispatch)
@@ -694,6 +844,8 @@ class CaseRunner:
             labels.add("verdict:risk-high" if risk >= 70 else "verdict:risk-medium" if risk >= 35 else "verdict:risk-low")
             if proven & {C.CLAIM_FALSE, C.SUPPLY_CHAIN_RISK, C.INJECTION_ATTEMPT}:
                 labels.add("verdict:trust-false-claims")
+            if (self.triage.get("author_record") or {}).get("poor"):
+                labels.add("verdict:author-poor-track-record")
             if proven & {C.SUPPLY_CHAIN_RISK, C.INJECTION_ATTEMPT, C.SECRET_EXPOSURE, C.CLAIM_FALSE}:
                 labels.add("verdict:needs-human-review")
             elif C.CLAIM_VERIFIED in proven and not proven & {C.UNDECLARED_BEHAVIOUR_CHANGE, C.WEAK_TESTS}:
@@ -736,6 +888,18 @@ class CaseRunner:
         c = self.case
         labels = self._labels(findings)
         summary = self._summary(findings, status, tracker, note)
+        regression_tests: list[dict[str, Any]] = []
+        if status != VerdictStatus.STOPPED and not self.policy.kill_switch_active(c.case_id):
+            try:
+                from .regress import protect
+                regression_tests = protect(findings, self.toolbox, self.judge, c)
+            except Exception as exc:
+                self.trace.emit(TraceEvent(case_id=c.case_id, actor="regress", type=TraceType.ERROR,
+                                           data={"regression_tests": clean(str(exc), 300)}))
+            for t in regression_tests:
+                self.trace.emit(TraceEvent(case_id=c.case_id, actor="regress", type=TraceType.TOOL_CALL,
+                                           data={"tool": "regression_test", "path": t["path"], "kind": t["kind"],
+                                                 "transition": t["transition"], "evidence_id": t["evidence_id"]}))
         evidence = [e.model_dump(mode="json") for e in self.toolbox.all_evidence()]
         # evidence files never contain secrets or tracking tokens (masked value by value, before dumping)
         blob = json.dumps(redact_obj({"case_id": c.case_id, "format": "verdict-evidence/1",
@@ -755,18 +919,34 @@ class CaseRunner:
         if c.type == CaseType.INCIDENT:
             actions.insert(0, OutputAction(kind="open_issue", payload={"title": f"[verdict] incident {c.case_id}"}))
         vaccines = [f for f in findings if f.vaccine and f.verdict == V.PROVEN]
-        if vaccines and self.judge is not None:
+        if (vaccines or regression_tests) and self.judge is not None and c.type == CaseType.PR:
             files = {}
             for n, f in enumerate(vaccines, 1):
                 path = self.judge.adapter.probe_filename(f"vaccine_{c.case_id}_{n}".replace("-", "_"))
                 f.vaccine["path"] = path
                 files[path] = f.vaccine["content"]
+            for t in regression_tests:
+                files[t["path"]] = t["content"]
             actions.append(OutputAction(kind="open_draft_pr", payload={
                 "branch": f"agent/verdict-{c.case_id}", "base": c.head_ref, "draft": True,
-                "title": f"[verdict] {len(files)} verified test(s) for gaps found in {c.case_id}",
+                "title": f"[verdict] {len(files)} verified test(s) for problems found in {c.case_id}",
                 "files": files,
-                "evidence_ids": [f.vaccine["evidence_id"] for f in vaccines]}))
+                "evidence_ids": [f.vaccine["evidence_id"] for f in vaccines] +
+                                [t["evidence_id"] for t in regression_tests]}))
+        if c.type == CaseType.PR and c.head_ref and status != VerdictStatus.STOPPED:
+            actions.append(OutputAction(kind="set_status", payload=self._merge_gate(findings)))
         self._remember(c, findings, ev_path)
+        if status != VerdictStatus.STOPPED:
+            try:
+                self._ledger_write(c, findings)
+            except Exception as exc:
+                self.trace.emit(TraceEvent(case_id=c.case_id, actor="ledger", type=TraceType.ERROR,
+                                           data={"ledger": clean(str(exc), 300)}))
+            try:
+                self._immunize(c, findings)
+            except Exception as exc:
+                self.trace.emit(TraceEvent(case_id=c.case_id, actor="immune", type=TraceType.ERROR,
+                                           data={"immunize": clean(str(exc), 300)}))
         hyps = [h for b in self.boards.values() for h in b.snapshot()]
         verdict = Verdict(case_id=c.case_id, status=status, summary=summary, findings=findings, labels=labels,
                           actions=actions, cost=tracker.cost, evidence_file=ev_path,

@@ -20,6 +20,7 @@ permissions:
   contents: write                # only agent/* branches for draft PRs (enforced by Verdict's policy gate)
   pull-requests: write
   issues: write
+  statuses: write                # the 'verdict' status check (a branch rule decides; Verdict never merges)
   actions: read                  # read failed CI logs
 
 concurrency:
@@ -45,6 +46,12 @@ jobs:
           python-version: "3.12"
       - name: Install Verdict from its trusted repository
         run: pip install "verdict @ git+https://github.com/mra-2007/softcheck@main"
+      - name: Restore Verdict memory (immune checks and past proven failures)
+        uses: actions/cache/restore@v4
+        with:
+          path: .verdict/memory.sqlite3
+          key: verdict-memory-${{ github.run_id }}
+          restore-keys: verdict-memory-
       - name: Investigate and publish
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -57,6 +64,12 @@ jobs:
           VERDICT_MODEL_FALLBACK: ${{ vars.VERDICT_MODEL_FALLBACK }}
           VERDICT_SANDBOX: docker
         run: verdict event --repo-path . --live
+      - name: Save Verdict memory (only proven findings are ever written to it)
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .verdict/memory.sqlite3
+          key: verdict-memory-${{ github.run_id }}
       - name: Keep the audit trail
         if: always()
         uses: actions/upload-artifact@v4

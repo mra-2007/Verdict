@@ -87,8 +87,16 @@ def describe(ev: Evidence) -> str:
         elif src == "attack council":
             who = {m for v in (i.get("proposed_by") or {}).values() for m in v}
             src = f"proposed by the attack council, {len(who)} model(s)" if who else "proposed by the attack council"
+        def fuzz_note(x):
+            fz = x.get("fuzz")
+            if not fz:
+                return ""
+            if fz.get("differing"):
+                return (f" [fuzzing: {fz['differing']} of {fz['runs']} generated inputs of "
+                        f"`{clean(fz['template'], 70)}` differed; smallest example shown]")
+            return f" [fuzzing: {fz['runs']} generated inputs]"
         text = "; ".join(f"`{clean(x['call'], 70)}` ({want(x)}): base {clean(x['base'], 50)}, head "
-                         f"{clean(x['head'], 50)} -> {verdict(x)}" for x in shown)
+                         f"{clean(x['head'], 60)} -> {verdict(x)}{fuzz_note(x)}" for x in shown)
         more = f" (+{len(rows) - len(shown)} more, {len(hot)} changed/broken in total)" if len(rows) > len(shown) else ""
         return f"Contracts run by code on base and head ({src}): {text}{more}."
     if k == EvidenceKind.STATIC_DIFF_CHECK:

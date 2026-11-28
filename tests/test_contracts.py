@@ -172,3 +172,68 @@ def test_policy_ignores_empty_path():
     assert p.check_tool("build_doctor", "get_diff", {"path": ""}).allowed
     assert p.check_tool("build_doctor", "get_diff", {"path": None}).allowed
     assert not p.check_tool("build_doctor", "read_file", {"path": "../etc/passwd"}).allowed
+
+
+def test_fuzzing_finds_and_shrinks_hidden_change(pr_repo):
+    """The AI only describes the input shape; code tries 200 inputs and shrinks the difference."""
+    repo, base, head = pr_repo
+    j = Judge(repo)
+    contracts = [{"call": "total(lists(floats(0, 100, decimals=3), max_size=4))", "expect": "same_as_base"},
+                 {"call": "average(lists(ints(0, 50), max_size=3))", "expect": "no_error"}]
+    ev = j.check_contracts(base, head, contracts)
+    rows = {r["fuzz"]["template"]: r for r in ev.result["contracts"]}
+    t = rows[contracts[0]["call"]]
+    assert t["changed"] and t["fuzz"]["differing"] > 0 and len(t["call"]) <= len("total([1.375])")
+    a = rows[contracts[1]["call"]]
+    assert a["call"] == "average([])" and not a["holds_head"]
+    again = j.check_contracts(base, head, contracts)          # seeded: a replay sees the same inputs
+    assert [r["call"] for r in again.result["contracts"]] == [r["call"] for r in ev.result["contracts"]]
+
+
+def test_fuzz_specs_are_validated():
+    for bad in ("total(lists(os.system('x')))", "total(floats(10, 1))", "total(randint(1, 2))"):
+        with pytest.raises(K.ContractError):
+            K.parse({"call": bad})
+    with pytest.raises(K.ContractError):
+        K.parse({"call": "total(lists(ints(0, 5)))", "expect": "equals:3"})
+    c = K.parse({"call": "total(lists(floats(0, 1)), code=one_of('TEN', None))", "runs": 9999})
+    assert c.fuzz and c.runs == 300
+
+
+def test_proven_contracts_become_verified_tests_and_one_liners(tmp_path, monkeypatch):
+    """Proof -> protection: a proven claim_false and a proven behaviour change become pytest tests that code ran
+    (bug test fail->fail, regression test pass->fail) plus commands anyone can run."""
+    import json
+    from verdict.agents.livecheck import run_scenario
+    from verdict.interfaces import ScriptedLLM
+    monkeypatch.chdir(tmp_path)
+
+    def model(messages, tier):
+        if tier == "council":
+            return {"contracts": [{"call": "total([1.006])"}], "why": "rounding"}
+        return {"finish": {"summary": "-", "findings": []}}
+
+    run_scenario("pr", ScriptedLLM(fn=model), case_id="prot")
+    events = [json.loads(line) for line in open(tmp_path / "traces" / "prot.jsonl")]
+    regs = [e["data"] for e in events if e["type"] == "tool_call" and e["data"].get("tool") == "regression_test"]
+    kinds = {r["kind"]: r["transition"] for r in regs}
+    assert kinds.get("regression") == "pass->fail" and kinds.get("bug") == "fail->fail"
+    comment = (tmp_path / "outbox" / "prot" / "01-comment.md").read_text()
+    assert 'python -c "from calc import average; print(repr(average([])))"' in comment
+    pr = json.loads((tmp_path / "outbox" / "prot" / "03-draft-pr.json").read_text())
+    body = json.dumps(pr)
+    assert "assert total([1.006]) == 1.01" in body
+
+
+def test_honesty_ledger_tracks_author_across_prs(tmp_path, monkeypatch):
+    """Second PR by the same author on the same project: the comment shows the proven track record."""
+    import json
+    from verdict.agents.livecheck import run_scenario
+    from verdict.interfaces import OfflineLLM
+    monkeypatch.chdir(tmp_path)
+    run_scenario("pr", OfflineLLM(), case_id="first")
+    run_scenario("pr", OfflineLLM(), case_id="second")
+    comment = (tmp_path / "outbox" / "second" / "01-comment.md").read_text()
+    assert "Track record of `ai-coding-agent[bot]`" in comment and "1 earlier PR" in comment
+    labels = json.loads((tmp_path / "outbox" / "second" / "02-labels.json").read_text())
+    assert "verdict:author-poor-track-record" in labels

@@ -310,3 +310,17 @@ def test_invalid_hourly_limit():
 
     with pytest.raises(ValueError):
         CaseRateLimiter(max_cases=0)
+
+
+def test_status_check_rules():
+    from verdict.models import Case
+    from verdict.policy import VerdictPolicy
+    pr = Case(case_id="c", type="pr", repo="/r", base_ref="a", head_ref="abc123")
+    p = VerdictPolicy(pr, sandbox_enabled=True)
+    ok = {"sha": "abc123", "state": "failure", "context": "verdict", "description": "Verdict: 1 false claim"}
+    assert p.check_output("set_status", ok).allowed
+    assert not p.check_output("set_status", {**ok, "sha": "other"}).allowed          # only the reviewed commit
+    assert not p.check_output("set_status", {**ok, "context": "ci/required"}).allowed  # never pose as other checks
+    assert not p.check_output("set_status", {**ok, "state": "approved"}).allowed
+    inc = Case(case_id="i", type="incident", repo="/r", head_ref="abc123")
+    assert not VerdictPolicy(inc, sandbox_enabled=True).check_output("set_status", ok).allowed

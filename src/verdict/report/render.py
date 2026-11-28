@@ -51,13 +51,36 @@ def render_comment(verdict: Verdict, case: Case | None = None) -> str:
         lines.append("")
     else:
         lines += ["No finding could be proven.", ""]
+    rec = (verdict.triage or {}).get("author_record")
+    if rec:
+        bits = [f"{rec['claims_false']} of {rec['claims_checked']} checked claims were false"] if rec.get(
+            "claims_checked") else []
+        if rec.get("injections"):
+            bits.append(f"{rec['injections']} PR(s) with instructions aimed at AI reviewers")
+        if rec.get("regressions"):
+            bits.append(f"{rec['regressions']} returning bug(s)")
+        lines += [f"📒 **Track record of `{_cell(rec['author'], 60)}` on this project** "
+                  f"({rec['prs']} earlier PR(s), proven by code): " + ("; ".join(bits) or "no problems proven")
+                  + (". Reviewed more deeply because of it." if rec.get("poor") else "."), ""]
     if "verdict:needs-human-review" in verdict.labels:
         lines += ["> ⚠️ **Human review required.** Verdict found proven risks above. It will not approve or merge; "
                   "a maintainer must decide.", ""]
+    proofs = [f for f in verdict.findings if f.reproduce]
+    if proofs:
+        lines += ["**Check it yourself** (no Verdict needed; run in the repository at each commit):", "", "```"]
+        lines += [f"# {f.finding_id}: {_cell(f.title, 80)}\n{f.reproduce}" for f in proofs[:6]]
+        lines += ["```", ""]
     vaccines = [f for f in verdict.findings if f.vaccine and f.vaccine.get("path")]
-    if vaccines:
-        lines += [f"🧪 **{len(vaccines)} verified new test(s)** are offered in a draft PR "
-                  "(each passes on this PR and catches at least one planted bug).", ""]
+    regs = [f for f in verdict.findings if f.regression_test]
+    if vaccines or regs:
+        bits = []
+        if regs:
+            bits.append(f"{len(regs)} test(s) generated from the proofs above (verified: "
+                        + ", ".join(f"`{f.regression_test['path'].rsplit('/', 1)[-1]}` "
+                                    f"{f.regression_test['transition']}" for f in regs) + ")")
+        if vaccines:
+            bits.append(f"{len(vaccines)} test(s) that pass on this PR and catch planted bugs the suite missed")
+        lines += [f"🧪 **Draft PR with verified tests:** {'; '.join(bits)}.", ""]
     if verdict.hypotheses:
         lines += ["<details><summary>Hypotheses the agents investigated</summary>", ""]
         lines += [f"- `{h.id}` {h.status.value} ({h.confidence:.2f}) {_cell(h.text, 200)}"
@@ -86,9 +109,16 @@ def render_incident_issue(verdict: Verdict, case: Case | None = None) -> tuple[s
 
 def render_draft_pr(verdict: Verdict, files: dict[str, str]) -> tuple[str, str]:
     title = f"[verdict] {len(files)} verified test(s) for gaps found in {verdict.case_id}"
-    lines = ["Tests written by Verdict. Each one **passes on the reviewed code and catches at least one planted bug** "
-             "that the existing tests missed (evidence below). Review before merging; Verdict never merges.", ""]
+    lines = ["Tests written by Verdict and verified by running them. Vaccine tests pass on the reviewed code and "
+             "catch planted bugs the existing tests missed; contract tests turn proven findings into checks. "
+             "Review before merging; Verdict never merges.", ""]
     for f in verdict.findings:
         if f.vaccine and f.vaccine.get("path"):
             lines.append(f"- `{f.vaccine['path']}` — {_cell(f.fact, 250)} (evidence {f.vaccine.get('evidence_id')})")
+        if f.regression_test:
+            t = f.regression_test
+            what = ("passes on the base branch and **fails on this PR** (it catches this change)" if t["kind"] ==
+                    "regression" else "fails today and **passes once the promised fix really exists**")
+            lines.append(f"- `{t['path']}` — generated from a proven contract; {what} "
+                         f"(evidence {t['evidence_id']}). {_cell(f.title, 120)}")
     return title, redact_secrets("\n".join(lines))

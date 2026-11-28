@@ -102,3 +102,21 @@ def test_failure_fallback_bisects_when_agent_stops_after_reproducing(tmp_path, m
     found = [e["data"] for e in events if e["type"] == "finding" and e["data"].get("category") == "incident_cause"]
     assert found and found[0]["verdict"] == "proven" and found[0]["source_agent"] == "fallback"
     assert "simplify average" in found[0]["fact"]
+
+
+def test_immune_memory_catches_a_returning_bug_without_ai(tmp_path, monkeypatch):
+    """Incident (recorded AI run) proves a reproduction test -> stored; a later PR that re-breaks the code is
+    caught by immune memory with zero AI calls."""
+    import json
+    import os
+    from verdict.agents.livecheck import run_scenario
+    from verdict.interfaces import OfflineLLM
+    from verdict.models_llm.client import MockReplayClient
+    rec = os.path.join(os.path.dirname(__file__), "..", "demo", "recordings", "incident.jsonl")
+    monkeypatch.chdir(tmp_path)
+    run_scenario("incident", MockReplayClient(rec), case_id="inc")
+    run_scenario("regress", OfflineLLM(), case_id="later-pr")
+    events = [json.loads(line) for line in open(tmp_path / "traces" / "later-pr.jsonl")]
+    back = [e["data"] for e in events if e["type"] == "finding" and e["data"].get("source_agent") == "immune"]
+    assert back and back[0]["verdict"] == "proven" and "inc" in back[0]["title"]
+    assert not [e for e in events if e["type"] == "llm_call"]

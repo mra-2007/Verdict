@@ -24,6 +24,7 @@ class Publisher(Protocol):
     def open_issue(self, case: Case, title: str, body: str) -> str: ...
     def open_draft_pr(self, case: Case, branch: str, base: str | None, title: str, body: str,
                       files: dict[str, str]) -> str: ...
+    def set_status(self, case: Case, sha: str, state: str, description: str, context: str) -> str: ...
 
 
 @dataclass
@@ -56,6 +57,10 @@ class FileOutbox:
         return self._write(case, "draft-pr.json", json.dumps({"branch": branch, "base": base, "draft": True,
                                                                "title": title, "body": body, "files": files},
                                                               indent=1))
+
+    def set_status(self, case, sha, state, description, context):
+        return self._write(case, "status.json", json.dumps({"sha": sha, "state": state, "context": context,
+                                                            "description": description}, indent=1))
 
 
 def _payload(kind: str, verdict: Verdict, case: Case, action_payload: dict[str, Any]) -> dict[str, Any]:
@@ -97,6 +102,9 @@ def apply_actions(verdict: Verdict, case: Case, policy: PolicyGate, publisher: P
                 elif action.kind == "open_draft_pr":
                     record["ref"] = publisher.open_draft_pr(case, payload["branch"], payload.get("base"),
                                                             payload["title"], payload["body"], payload["files"])
+                elif action.kind == "set_status" and hasattr(publisher, "set_status"):
+                    record["ref"] = publisher.set_status(case, payload["sha"], payload["state"],
+                                                         payload["description"], payload["context"])
                 else:
                     record.update(allowed=False, rule="unsupported_action")
             except Exception as exc:  # a failed post must not crash the case
