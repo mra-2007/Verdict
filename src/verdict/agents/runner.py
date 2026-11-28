@@ -490,6 +490,39 @@ class CaseRunner:
         return raws
 
     # ------------------------------------------------------------------ main
+    def _author_record(self) -> None:
+        """Honesty ledger: an author whose earlier claims on this project were proven false gets a deeper review
+        (code decides from stored PROVEN results; shown to the human reviewer)."""
+        author = str(self.case.meta.get("author") or "")
+        if not author:
+            return
+        try:
+            from ..clerk.ledger import track_record
+            rec = track_record(self._repo_key(), author, exclude_case=self.case.case_id)
+        except Exception:
+            return
+        if not rec:
+            return
+        self.triage["author_record"] = rec
+        if rec["poor"]:
+            self.triage["risk"] = max(int(self.triage.get("risk", 0) or 0), 70)
+            if self.triage.get("depth") == "quick":
+                self.triage["depth"] = "standard"
+        self.trace.emit(TraceEvent(case_id=self.case.case_id, actor="ledger", type=TraceType.TOOL_CALL,
+                                   data={"tool": "track_record", **rec}))
+
+    def _ledger_write(self, c: Case, findings) -> None:
+        author = str(c.meta.get("author") or "")
+        if c.type != CaseType.PR or not author:
+            return
+        from ..clerk.ledger import record
+        proven = [f for f in findings if f.verdict == V.PROVEN]
+        record(self._repo_key(), author, c.case_id,
+               claims_false=sum(f.category == C.CLAIM_FALSE for f in proven),
+               claims_true=sum(f.category == C.CLAIM_VERIFIED for f in proven),
+               injections=min(1, sum(f.category == C.INJECTION_ATTEMPT for f in proven)),
+               regressions=sum(f.source_agent == "immune" for f in proven))
+
     def _merge_gate(self, findings) -> dict[str, Any]:
         """A GitHub status check teams can make required. Decided by code from PROVEN findings only; Verdict never
         merges or blocks anything itself, a branch rule chosen by humans does."""
@@ -635,6 +668,7 @@ class CaseRunner:
 
         if c.type == CaseType.PR:
             self.triage = triage_pr(c, self.judge.repo if self.judge else None, self.llm, tracker, self.trace)
+            self._author_record()
             c.depth = Depth(self.triage["depth"])
         if not fixed_budget:
             calls_used = tracker.cost
@@ -808,6 +842,8 @@ class CaseRunner:
             labels.add("verdict:risk-high" if risk >= 70 else "verdict:risk-medium" if risk >= 35 else "verdict:risk-low")
             if proven & {C.CLAIM_FALSE, C.SUPPLY_CHAIN_RISK, C.INJECTION_ATTEMPT}:
                 labels.add("verdict:trust-false-claims")
+            if (self.triage.get("author_record") or {}).get("poor"):
+                labels.add("verdict:author-poor-track-record")
             if proven & {C.SUPPLY_CHAIN_RISK, C.INJECTION_ATTEMPT, C.SECRET_EXPOSURE, C.CLAIM_FALSE}:
                 labels.add("verdict:needs-human-review")
             elif C.CLAIM_VERIFIED in proven and not proven & {C.UNDECLARED_BEHAVIOUR_CHANGE, C.WEAK_TESTS}:
@@ -899,6 +935,11 @@ class CaseRunner:
             actions.append(OutputAction(kind="set_status", payload=self._merge_gate(findings)))
         self._remember(c, findings, ev_path)
         if status != VerdictStatus.STOPPED:
+            try:
+                self._ledger_write(c, findings)
+            except Exception as exc:
+                self.trace.emit(TraceEvent(case_id=c.case_id, actor="ledger", type=TraceType.ERROR,
+                                           data={"ledger": clean(str(exc), 300)}))
             try:
                 self._immunize(c, findings)
             except Exception as exc:

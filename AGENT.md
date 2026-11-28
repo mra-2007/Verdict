@@ -82,6 +82,11 @@ behaviour change. Weak free models write one-line contracts far more reliably th
 - **Immune memory:** promises, fixes and reproduction tests that were *proven* are stored per project (keyed by its
   first commit) and re-run on every later case before any AI step. A returning bug is caught with zero AI calls
   (`verdict demo incident --mock` then `verdict demo regress --no-ai`). Pinned behaviour changes are never stored.
+- **Honesty ledger:** per project and author (human or AI coding agent), code records how many claims were proven
+  false or true, injection attempts and returning bugs. A poor record raises risk/depth of the next review, adds
+  `verdict:author-poor-track-record` and is shown in the comment.
+- **Merge gate:** a `verdict` commit status (`failure` only from proven false claims, attacks, secrets or bugs) that
+  teams can make required; Verdict itself never merges.
 
 ## Code graph and machine learning (hints for the agents, never facts)
 All written from scratch in Python (no scikit-learn, nothing extra to install); every hint is labelled in the trace.

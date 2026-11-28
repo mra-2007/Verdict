@@ -29,8 +29,9 @@ The AI turns each promise into an executable **contract** — `average([])` *mus
 
 **From proof to protection:** contracts can be *fuzzed* (the AI describes the input shape, code tries 200 inputs
 and shrinks the difference), every proven finding comes with a one-line command you can run yourself, proven
-contracts become verified pytest tests in a draft PR, and an **immune memory** re-checks every bug Verdict ever
-proved on each later change of the same project, with no AI calls.
+contracts become verified pytest tests in a draft PR, an **immune memory** re-checks every bug Verdict ever
+proved on each later change of the same project, and an **honesty ledger** remembers how often each author's (or
+AI coding agent's) claims were proven false and reviews repeat offenders more deeply. All with no AI calls.
 
 ## Quick start for judges (no keys, about 5 minutes)
 
@@ -123,7 +124,7 @@ CI-log analysis, git experiments and AI review; contracts and mutation testing a
 ## Docs
 
 [AGENT.md](AGENT.md) (architecture, agents, tools, models) · [SAFETY.md](SAFETY.md) (guardrails, kill switch,
-monitoring, audit trail) · `traces/` (real run logs) · `tests/` (197 tests, Trap Pack results)
+monitoring, audit trail) · `traces/` (real run logs) · `tests/` (199 tests, Trap Pack results)
 
 ## Developer setup
 

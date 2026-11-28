@@ -223,3 +223,17 @@ def test_proven_contracts_become_verified_tests_and_one_liners(tmp_path, monkeyp
     pr = json.loads((tmp_path / "outbox" / "prot" / "03-draft-pr.json").read_text())
     body = json.dumps(pr)
     assert "assert total([1.006]) == 1.01" in body
+
+
+def test_honesty_ledger_tracks_author_across_prs(tmp_path, monkeypatch):
+    """Second PR by the same author on the same project: the comment shows the proven track record."""
+    import json
+    from verdict.agents.livecheck import run_scenario
+    from verdict.interfaces import OfflineLLM
+    monkeypatch.chdir(tmp_path)
+    run_scenario("pr", OfflineLLM(), case_id="first")
+    run_scenario("pr", OfflineLLM(), case_id="second")
+    comment = (tmp_path / "outbox" / "second" / "01-comment.md").read_text()
+    assert "Track record of `ai-coding-agent[bot]`" in comment and "1 earlier PR" in comment
+    labels = json.loads((tmp_path / "outbox" / "second" / "02-labels.json").read_text())
+    assert "verdict:author-poor-track-record" in labels

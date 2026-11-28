@@ -51,6 +51,17 @@ def render_comment(verdict: Verdict, case: Case | None = None) -> str:
         lines.append("")
     else:
         lines += ["No finding could be proven.", ""]
+    rec = (verdict.triage or {}).get("author_record")
+    if rec:
+        bits = [f"{rec['claims_false']} of {rec['claims_checked']} checked claims were false"] if rec.get(
+            "claims_checked") else []
+        if rec.get("injections"):
+            bits.append(f"{rec['injections']} PR(s) with instructions aimed at AI reviewers")
+        if rec.get("regressions"):
+            bits.append(f"{rec['regressions']} returning bug(s)")
+        lines += [f"📒 **Track record of `{_cell(rec['author'], 60)}` on this project** "
+                  f"({rec['prs']} earlier PR(s), proven by code): " + ("; ".join(bits) or "no problems proven")
+                  + (". Reviewed more deeply because of it." if rec.get("poor") else "."), ""]
     if "verdict:needs-human-review" in verdict.labels:
         lines += ["> ⚠️ **Human review required.** Verdict found proven risks above. It will not approve or merge; "
                   "a maintainer must decide.", ""]
