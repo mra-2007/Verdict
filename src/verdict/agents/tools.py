@@ -60,6 +60,8 @@ TOOL_DOCS: dict[str, str] = {
                'them (blast radius, ranked) and the tests that reach them. Leads, not facts.'),
     "who_calls": 'args {"function": "calc.total", "depth": 2} -> code graph: functions/tests that call it',
     "related_tests": 'args {"function": "calc.total"} -> code graph: tests that call it directly or indirectly',
+    "shadow_replay": ("args {} - records the real calls the BASE test suite makes into the changed functions and "
+                      "replays them on base and head (code only); runs automatically in the baseline"),
     "solver_check": ('args {"functions": [{"func": "total", "types": {"prices": "list[float]", "code": "Optional[str]"}}]} '
                      '- an SMT solver (CrossHair/Z3) searches ALL inputs of each changed function (max 3) for one where '
                      'base and head differ; any input it finds is then RUN for real on base and head. Give simple types '
@@ -306,6 +308,16 @@ class Toolbox:
         if not base:
             raise ToolError("this case has no base or last green commit to compare with")
         return self.ev_view(self._need_judge().check_contracts(base, self._ref(a.get("ref")), items))
+
+    def t_shadow_replay(self, a):
+        base = self.case.base_ref or self.case.meta.get("last_green")
+        if not base:
+            raise ToolError("this case has no base commit to record from")
+        ev = self._need_judge().shadow_replay(base, self._ref(a.get("ref")))
+        view = self.ev_view(ev)
+        if ev.result.get("contracts_evidence"):
+            view["cite"] = f"replayed calls were run on base and head in evidence {ev.result['contracts_evidence']}"
+        return view
 
     def t_solver_check(self, a):
         items = a.get("functions") or a.get("targets") or a.get("function")

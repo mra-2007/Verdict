@@ -60,6 +60,7 @@ class EvidenceKind(str, Enum):
     VERIFY_PATCH = "verify_patch"
     VERIFY_FIX = "verify_fix"
     SOLVER_DIFF = "solver_diff"
+    SHADOW_REPLAY = "shadow_replay"
     VERIFY_REVERT = "verify_revert"
     API_DIFF = "api_diff"
     DETECT_COMMANDS = "detect_commands"

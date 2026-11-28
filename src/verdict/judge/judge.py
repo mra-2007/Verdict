@@ -5,6 +5,7 @@ Every method returns an `Evidence` record. Nothing here calls a model.
 from __future__ import annotations
 
 import ast
+import json
 import os
 import shutil
 import tempfile
@@ -490,6 +491,53 @@ class Judge:
         return self._record(EvidenceKind.SOLVER_DIFF, inputs,
                             {"results": results, "contracts_evidence": confirm.evidence_id if confirm else None,
                              "confirmed": [r["call"] for r in results if r.get("confirmed")]})
+
+    def shadow_replay(self, base: str, head: str) -> Evidence:
+        """Record real calls into the changed functions while the BASE test suite runs, replay them on base and
+        head as contracts (same_as_base), and learn simple rules base always followed (code only, no AI)."""
+        from . import shadow as SH
+        inputs = {"base": base, "head": head}
+        if self.adapter.name != "python":
+            return self._record(EvidenceKind.SHADOW_REPLAY, inputs, {"recorded": {}}, valid=False,
+                                reason="shadow replay is supported for Python repositories")
+        changed = self.changed_functions(base, head)[:SH.MAX_FUNCS]
+        targets = [f"{m}.{f}" for m, f, _ in changed]
+        inputs["targets"] = targets
+        if not targets:
+            return self._record(EvidenceKind.SHADOW_REPLAY, inputs, {"recorded": {}}, valid=False,
+                                reason="no changed module-level Python function")
+        with gitops.worktree(self.repo, base) as wb:
+            folder = os.path.join(wb, SH.FOLDER)
+            os.makedirs(folder, exist_ok=True)
+            with open(os.path.join(folder, SH.PLUGIN + ".py"), "w", encoding="utf-8") as fh:
+                fh.write(SH.PLUGIN_SOURCE)
+            path = (f"{SH.FOLDER}:.verdict-deps:." if self.in_container else os.pathsep.join([folder, wb]))
+            env = {"VERDICT_SHADOW_TARGETS": json.dumps(targets), "VERDICT_SHADOW_MAX": str(SH.MAX_PER_FUNC),
+                   "PYTEST_ADDOPTS": f"-p {SH.PLUGIN}", "PYTHONPATH": path}
+            tr = self._run(wb, None, env=env)
+            recorded = SH.read(wb)
+        counts = {t: len(recorded.get(t, [])) for t in targets}
+        calls = SH.calls_from(recorded)
+        result: dict[str, Any] = {"recorded": counts, "suite": tr.status, "untested": [t for t in targets if not counts[t]]}
+        if not calls:
+            return self._record(EvidenceKind.SHADOW_REPLAY, inputs, result, tr.output[-1500:],
+                                valid=tr.ran > 0, reason=None if tr.ran > 0 else "the base test suite could not run")
+        ev = self.check_contracts(base, head, [{"call": c, "expect": "same_as_base"} for _, c in calls],
+                                  source="shadow replay", limit=len(calls))
+        rows = ev.result.get("contracts", []) if ev.valid else []
+        by_func: dict[str, list[dict[str, Any]]] = {}
+        for x in rows:
+            by_func.setdefault(f"{x.get('module')}.{x.get('func')}", []).append(x)
+        rules = {t: SH.learn_rules(by_func.get(t, [])) for t in targets}
+        broken = []
+        for t, xs in by_func.items():
+            for x in xs:
+                if x.get("changed"):
+                    hit = [r for r in rules.get(t, []) if SH.broken_rule(r, str(x.get("head", "")))]
+                    broken.append({"call": x["call"], "base": x.get("base"), "head": x.get("head"), "rules_broken": hit})
+        result.update({"replayed": len(rows), "changed": len(broken), "rules": rules, "differences": broken[:10],
+                       "contracts_evidence": ev.evidence_id})
+        return self._record(EvidenceKind.SHADOW_REPLAY, inputs, result, tr.output[-1500:])
 
     def _simplest_difference(self, base: str, head: str, call: str) -> str | None:
         """One shrinking round: simpler literal inputs that still differ between base and head (or None)."""

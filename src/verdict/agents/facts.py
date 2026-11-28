@@ -67,6 +67,21 @@ def describe(ev: Evidence) -> str:
     if k == EvidenceKind.VERIFY_VACCINE:
         return (f"New test `{_test_name(i.get('test'))}` {r.get('head')} on head and caught {r.get('killed')} of "
                 f"{r.get('total')} planted bugs -> {'verified vaccine' if r.get('verified') else 'not a vaccine'}.")
+    if k == EvidenceKind.SHADOW_REPLAY:
+        rec = r.get("recorded") or {}
+        got = ", ".join(f"`{t}` {n} call(s)" for t, n in rec.items()) or "nothing"
+        text = f"Shadow replay: the base test suite called the changed functions with real inputs ({got})"
+        if r.get("untested"):
+            text += f"; NO existing test calls {', '.join('`' + t + '`' for t in r['untested'])}"
+        if r.get("replayed") is not None:
+            text += f"; replayed {r['replayed']} call(s) on base and head: {r.get('changed', 0)} gave a different result"
+        diffs = r.get("differences") or []
+        if diffs:
+            d = diffs[0]
+            why = f" (breaks a rule base always followed: {', '.join(d['rules_broken'])})" if d.get("rules_broken") else ""
+            text += f", e.g. `{clean(d['call'], 70)}`: base {clean(d.get('base'), 40)}, head {clean(d.get('head'), 50)}{why}"
+        ref = f" Proof run: evidence {r['contracts_evidence']}." if r.get("contracts_evidence") else ""
+        return text + "." + ref
     if k == EvidenceKind.SOLVER_DIFF:
         parts = []
         for x in r.get("results", []):

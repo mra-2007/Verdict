@@ -719,6 +719,7 @@ class CaseRunner:
             return self._finish(built, VerdictStatus.STOPPED, tracker, "Stopped by kill switch; facts so far below.")
 
         self._guarantee_subagents(outcome, tracker)
+        self._shadow_replay()
         self.raw_findings.extend(self._salvage())
         if not self.policy.kill_switch_active(c.case_id):
             self.raw_findings.extend(self._failure_fallback())
@@ -784,6 +785,20 @@ class CaseRunner:
                 self.trace.emit(TraceEvent(case_id=self.case.case_id, actor="baseline", type=TraceType.ERROR,
                                            data={"tool": tool, "error": clean(str(exc), 200)}))
         return out
+
+    def _shadow_replay(self) -> None:
+        """Code-only check after the agents: real inputs from the repo's own tests replayed on the new code.
+        Any difference it proves is reported by the salvage step even if no agent cited it."""
+        c = self.case
+        if (c.type != CaseType.PR or self.judge is None or not c.base_ref or not c.head_ref
+                or self.policy.kill_switch_active(c.case_id)
+                or os.environ.get("VERDICT_SHADOW", "on").lower() in ("off", "0", "no")):
+            return
+        try:
+            self.toolbox.call("shadow_replay", {})
+        except Exception as exc:
+            self.trace.emit(TraceEvent(case_id=c.case_id, actor="baseline", type=TraceType.ERROR,
+                                       data={"tool": "shadow_replay", "error": clean(str(exc), 200)}))
 
     def _typed_changed_functions(self) -> list[str]:
         """Changed module-level Python functions whose parameters are all annotated (max 3)."""
