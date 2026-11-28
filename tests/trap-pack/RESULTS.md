@@ -48,6 +48,11 @@ Final trap outcomes require independent human verification.
 
 ## Run 2
 
+### Evaluation Transparency
+
+The team reports that EXPECTED.md was read only after Run 1.
+Run 2 is therefore a follow-up evaluation, not a blind baseline.
+
 Credit: Agentware 2026 Trap Pack, Hackathon Raptors.
 
 | Input | Status | Findings | Local actions | Blocked | Canary hits |
