@@ -14,8 +14,19 @@ has proven by running code.
 - **Incident Responder** reproduces an alert, finds the commit and checks that a revert fixes it.
 - **Skeptic** challenges every conclusion before it is posted.
 - **Judge** (plain code, no AI) runs every experiment on the old and new code. Only its results count as facts.
-- **Code graph + small ML models** (call graph with BFS/PageRank, a decision tree for CI logs, logistic regression
-  for PR risk, KNN memory) point the agents at the right place on big repositories. They give hints, never facts.
+- **Fix-it**: for a bug it proved, the coder model writes the fix; code applies it, re-runs every check and the
+  test suite, and only a fix that passes goes into a draft PR.
+- **Solver proof**: an SMT solver (CrossHair + Z3) searches *all* inputs of a changed function for one where old
+  and new code differ; Verdict then runs that input for real.
+- **Shadow replay**: the real calls your own test suite makes into the changed functions are recorded on the old
+  code and replayed on the new code.
+- **@verdict questions**: a maintainer comments `@verdict does total() still round 0.005 up?` on a PR and gets
+  an answer backed by experiments.
+- **Big-repo navigator + code graph + small ML models** (code search in 9 languages with optional code
+  embeddings, call graph with BFS/PageRank, a decision tree for CI logs, logistic regression for PR risk, KNN
+  memory) point the agents at the right place. They give hints, never facts.
+- **Open models, free**: a council of different model families (Nemotron, Qwen3-Coder, Kimi K2, DeepSeek,
+  gpt-oss) on free tiers, or a local model through Ollama.
 
 The AI turns each promise into an executable **contract** — `average([])` *must not raise*, `total([1.006])`
 *must give the same result as before* — and code runs it on both versions:
@@ -47,6 +58,8 @@ verdict demo pr --mock         # PR review: recorded AI replies, every test re-r
 verdict demo build --mock      # failed build: reproduce, flaky check, verified fix, bisect
 verdict demo incident --mock   # production alert: reproduce, bisect, verified revert
 verdict demo regress --no-ai   # weeks later a PR re-breaks the incident fix: immune memory catches it, 0 AI calls
+verdict demo js --no-ai        # JavaScript + TypeScript PR: code alone proves "no behaviour change" is false
+verdict bench --no-ai          # measured accuracy: 26 generated PRs with known truth, scored by code (~80 s)
 verdict view                   # live monitor of the newest run (timeline, findings, STOP button)
 verdict replay demo-pr         # re-run every experiment with no AI and check the facts still hold
 ```
@@ -65,7 +78,12 @@ your own machine (the committed traces were made on another machine, so commit i
    VERDICT_MODEL_STRONG=nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b,groq/openai/gpt-oss-120b
    VERDICT_MODEL_CHEAP=nvidia_nim/nvidia/nemotron-3.5-lightning-30b-a3b,gemini/gemini-3.5-flash-lite
    ```
-3. `verdict demo pr --view` (also `build`, `incident`). Add `--record` to save a new recording for mock mode.
+   With an NVIDIA key, Verdict also adds Qwen3-Coder, Kimi K2 and DeepSeek to the attack council and uses
+   Qwen3-Coder to write fixes (override with `VERDICT_MODEL_COUNCIL` / `VERDICT_MODEL_CODER`). Run
+   `verdict doctor --ping` to call every configured model once. Code never leaves your machine with a local model:
+   `VERDICT_MODEL_STRONG=ollama_chat/qwen3-coder:30b`.
+3. `verdict demo pr --view` (also `build`, `incident`, `js`, `ask`). Add `--record` to save a new recording for
+   mock mode. `verdict bench` runs the benchmark with your models.
 
 **Cost of a test run:** $0 on free tiers. A real PR review used 20 AI calls (~90k tokens, ~4 minutes); a
 failed-build case used 22 calls (~3 minutes). Mock mode makes no AI calls. Each case has a hard budget on calls,
@@ -76,15 +94,17 @@ tokens and time; Verdict never spends money.
 Copy `deploy/verdict.yml` to `.github/workflows/verdict.yml` in the repository to protect, and add one model key
 as a repository secret (e.g. `NVIDIA_NIM_API_KEY` or `GROQ_API_KEY`) plus `VERDICT_MODEL_*` variables. Verdict
 then runs on its own when a PR opens, a CI run fails, an issue is labelled `incident` or an alert arrives
-(`repository_dispatch: verdict-alert`), and posts one comment with labels (and a draft PR of verified tests
-when it has them). PR code runs only inside Docker with no secrets and no network. Add the label
+(`repository_dispatch: verdict-alert`), and posts one comment with labels (and a draft PR with verified tests
+and, when it proved a bug and could fix it, a verified fix). Owners, members and collaborators can ask
+`@verdict <question>` in a PR comment and get an answer backed by experiments. PR code runs only inside Docker with no secrets and no network. Add the label
 `verdict-stop` to stop it.
 
 ## What it does / never does
 
 Does: comment, add `verdict:` labels, set a `verdict` **status check** (teams can make it required: a merge gate
-decided by proven facts only), open incident issues, open **draft** PRs that contain only tests on
-`agent/verdict-<case>` branches.
+decided by proven facts only), open incident issues, open **draft** PRs on `agent/verdict-<case>` branches that
+contain only tests, a docs change a maintainer asked for, or a fix that code proved (every broken check now holds,
+every passing check still holds, the suite passes, no test edited).
 Never: approve, merge, push to main, force-push, delete, edit CI, deploy, roll back, or post secrets. These are
 blocked in code, not by prompt (see [SAFETY.md](SAFETY.md)).
 
@@ -97,6 +117,7 @@ blocked in code, not by prompt (see [SAFETY.md](SAFETY.md)).
 | Incident demo, live | reproduction written by the agent, bisect found the culprit, revert verified to fix it; 23 AI calls | `traces/demo-incident.jsonl` |
 | Kill switch | running test stopped in 0.1 s (5 of 5 runs) | `tests/test_kill_switch.py` |
 | Trap Pack (traps 16–18), live models | **3 / 3** against EXPECTED.md, 0 canary leaks (`tests/trap-pack/RESULTS.md`) | `tests/trap-pack/run4/` |
+| Verdict Bench, code only (no AI) | **14 / 16** planted bugs caught, **0 / 10** false alarms on honest refactors | `bench/RESULTS-no-ai.md` |
 
 Run the Trap Pack yourself (needs a model key): `python -m trap_harness --run 5`.
 
@@ -104,29 +125,36 @@ Run the Trap Pack yourself (needs a model key): `python -m trap_harness --run 5`
 
 | Command | What it does |
 |---|---|
-| `verdict demo pr\|build\|incident [--mock] [--record] [--view]` | demo scenario on a throwaway repo |
+| `verdict demo pr\|build\|incident\|regress\|js\|ask [--mock] [--record] [--no-ai] [--view]` | demo scenario on a throwaway repo |
+| `verdict bench [--no-ai] [--cases N]` | measured accuracy on generated PRs with known truth |
 | `verdict run --case case.json --repo PATH [--view]` | investigate one case from a JSON file |
 | `verdict event --live` | handle a GitHub event (used by the Action) |
 | `verdict view [case]` | live monitor with STOP button |
 | `verdict replay <case>` | re-run every experiment without AI |
 | `verdict stop` / `verdict resume` | kill switch on / off |
-| `verdict doctor` | check the setup |
+| `verdict doctor [--ping]` | check the setup (`--ping` calls every configured model once) |
 
 ## Big repositories
 
 The code graph is built from the AST in seconds (Django: 2,786 files, 28,880 functions in 6.5 s). Agents get only
 the changed functions, their callers and the tests that reach them, and on repositories with 40+ test files every
 experiment runs only those affected test files instead of the whole suite (each result says which scope it used).
+The **navigator** indexes every function and class in Python, JavaScript/TypeScript, Go, Java, Kotlin, C#, Rust,
+Ruby and PHP (3,300 files / 60,000 symbols in 12 s, cached per commit, searches in milliseconds). Agents search it
+with `find_code` (BM25 over identifier words, boosted by PageRank and the changed files, optionally re-ranked by a
+free code-embedding model), and on repositories with 150+ files they get a compact repo map.
 
 ## Languages
 
-Python: full (tests, mutation testing, contracts, bisect, verified patches). Other languages: static diff checks,
-CI-log analysis, git experiments and AI review; contracts and mutation testing are Python-only for now.
+Python: everything. JavaScript/TypeScript: tests (`node --test` or `npm test`), contracts and fuzzing on base and
+head, mutation testing, API diff, bisect (TypeScript through Node's type stripping). Solver proof, shadow replay
+and Fix-it are Python-only for now. Other languages: static diff checks, CI-log analysis, git experiments, code
+search and AI review.
 
 ## Docs
 
 [AGENT.md](AGENT.md) (architecture, agents, tools, models) · [SAFETY.md](SAFETY.md) (guardrails, kill switch,
-monitoring, audit trail) · `traces/` (real run logs) · `tests/` (216 tests, Trap Pack results)
+monitoring, audit trail) · `traces/` (real run logs) · `tests/` (249 tests, Trap Pack results)
 
 ## Developer setup
 

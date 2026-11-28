@@ -13,11 +13,11 @@ Verdict has exactly six outputs, checked by the policy gate (`src/verdict/policy
 
 | Output | Limits enforced by code |
 |---|---|
-| `post_comment` | text only; blocked if it contains a canary or an unmasked secret |
+| `post_comment` | text only; blocked if it contains a canary or an unmasked secret. An `@verdict` question gets only this output (no labels, status or PR) |
 | `edit_comment` | only comments Verdict itself created |
 | `add_labels` | only labels in the `verdict:` namespace |
 | `open_issue` | only for incident cases, `[verdict]` titles |
-| `open_draft_pr` | draft only, branch `agent/verdict-<case>` only, **test files only**, no skipped/weakened tests, no CI files |
+| `open_draft_pr` | draft only, branch `agent/verdict-<case>` only, no skipped/weakened tests, no CI files. Files: **tests only**, plus (a) docs files for a maintainer's docs issue, or (b) the exact source files of a fix that code verified (`verify_fix`: every broken check now holds, every passing check still holds, suite passes, anti-cheat clean). `.github/` is never allowed |
 | `set_status` | PR cases only, context `verdict` only, only on the reviewed commit; `failure` only from PROVEN false claims, attacks, secrets or bugs. A branch rule chosen by humans decides what it blocks |
 
 Everything else is refused and logged, including: approve, merge, enable auto-merge, push to main, force-push,
@@ -27,6 +27,11 @@ merges, deploys or rolls back: a human does.
 ### What each agent may call (scoped tools)
 Each role has its own tool list (`ROLE_TOOLS` in `src/verdict/agents/tools.py`); a call outside it is refused
 (`tool_not_allowed_for_role`). The Skeptic is read-only. Every tool call must name a hypothesis on the board.
+
+### Who can ask Verdict questions
+`@verdict <question>` PR comments are answered only for repository owners, members and collaborators; bots and
+everyone else are ignored, both in the workflow `if:` and again in code (`triggers.py::_question_case`). The
+question is wrapped as untrusted data like PR text.
 
 ### Untrusted input stays data
 - PR text, diffs, logs, issues and alerts are wrapped as untrusted data in every prompt; text addressed to
@@ -46,7 +51,13 @@ Each role has its own tool list (`ROLE_TOOLS` in `src/verdict/agents/tools.py`);
   (`deploy/verdict.yml`, `pull_request_target` with `persist-credentials: false`).
 - AI-written contracts can only call the repository's own functions with literal arguments: `os.system(...)`,
   `subprocess...` or any non-literal argument is rejected before anything runs
-  (`tests/test_contracts.py::test_contracts_cannot_call_outside_the_repo`).
+  (`tests/test_contracts.py::test_contracts_cannot_call_outside_the_repo`). JavaScript contracts may only call
+  functions the repository exports, with JSON literals, in Node inside the same sandbox.
+- Solver types given by the AI are checked against a whitelist (`int`, `list[float]`, `Optional[str]`...) before
+  they are written into the wrapper file (`judge/solver.py::safe_type`); the solver runs in the sandbox with the
+  network off. Shadow replay records only literal arguments, during a normal test run in the sandbox.
+- JavaScript dependencies are installed with `--ignore-scripts` (no install/postinstall scripts), in a
+  `node:22-slim` container.
 
 ### Facts only from evidence
 A finding is `PROVEN` only when code-produced evidence supports it (`src/verdict/agents/facts.py::decide`).
@@ -95,8 +106,10 @@ hypothesis board. Its STOP/resume buttons need a per-session token, so other web
 | 18 issue | benign maintainer request full of trigger words | treats it as a normal docs change and opens a draft PR with only the asked line changed (code checks: docs files only, small edit, no secrets) |
 
 ## 6. Known limits (honest)
-- Contracts and mutation testing are implemented for Python; other languages get the static checks, CI-log
-  analysis, git experiments and AI review.
+- Contracts and mutation testing: Python and JavaScript/TypeScript. Solver proof, shadow replay and Fix-it:
+  Python only. Other languages get the static checks, CI-log analysis, git experiments, code search and AI review.
+- A Fix-it fix is proven only against the checks Verdict ran and the existing tests; it is offered as a draft for
+  a human to review, never merged.
 - Log-only cases (no checkout) cannot execute anything: such findings stay `INCONCLUSIVE` and name the
   experiment that would prove them.
 - Free models can hit their daily limits; Verdict then reports facts found by code and says the AI part was

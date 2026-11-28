@@ -12,7 +12,13 @@
     `gemini/gemini-3.5-flash-lite`
   - fallback: `openrouter/nvidia/nemotron-3-ultra-550b-a55b:free`, `openrouter/google/gemma-4-31b-it:free`,
     `gemini/gemini-3.6-flash`, `gemini/gemini-3.5-flash`
-  - The strong tier never falls back to a cheap model. Rate limits are waited out, daily quotas skip the model.
+  - council extras (one model per family, free on the NVIDIA key): `nvidia_nim/qwen/qwen3-coder-480b-a35b-instruct`,
+    `nvidia_nim/moonshotai/kimi-k2-instruct`, `nvidia_nim/deepseek-ai/deepseek-v3.1-terminus` (+ strong tier)
+  - coder tier (writes fixes and docs edits): Qwen3-Coder, then the strong tier
+  - code embeddings (navigator, optional): `nvidia_nim/nvidia/nv-embedcode-7b-v1`; BM25 alone when absent
+  - local, nothing leaves the machine: `ollama_chat/<model>` needs no key
+  - The strong tier never falls back to a cheap model. Rate limits are waited out, daily quotas skip the model, a
+    wrong or retired model id is skipped (`verdict doctor --ping` calls each configured model once).
 - AI coding tools used to build it: Claude.
 
 ## Architecture
@@ -21,14 +27,17 @@
 trigger (GitHub Action / CLI: PR opened, CI failed, incident issue, alert)
   -> case (PR, build failure, incident, issue)
   -> baseline checks by code (no AI): static diff scan, API diff, old tests on new code, mutation testing,
-     CI-log parsing, injection scan
+     solver search of fully typed changed functions, CI-log parsing, injection scan
   -> triage (AI): depth quick / standard / deep -> budget (calls, tokens, time)
   -> Lead Investigator (agent) -- dispatches --> Polygraph | Nemesis (+ attack council) | Build Doctor |
                                                 Incident Responder          (all real agent loops)
   -> Judge (plain code): every experiment in a throwaway git worktree / Docker sandbox -> Evidence
   -> findings built by code from Evidence (facts.decide): PROVEN / INCONCLUSIVE / CANNOT_VERIFY
+  -> shadow replay by code: real calls from the base test suite replayed on head
   -> Skeptic (agent, read-only) objects; objections are settled by experiments, not by argument
-  -> policy gate -> one comment + verdict: labels (+ draft PR of verified tests, incident issue)
+  -> Fix-it: coder model writes a fix for a proven bug; code re-runs every check on it
+  -> policy gate -> one comment + verdict: labels (+ draft PR of verified tests / verified fix, incident issue)
+  (PR comment "@verdict <question>" by a maintainer -> Answerer agent -> one reply, nothing else)
   -> audit trail: traces/<case>.jsonl + <case>.evidence.json (SHA-256), replayable without AI
 ```
 
@@ -43,7 +52,13 @@ trigger (GitHub Action / CLI: PR opened, CI failed, incident issue, alert)
 | Nemesis | sub-agent | strong | how to break the change; which changes were undeclared; vaccine tests | get_pr, get_diff, read_file, search_code, check_contracts, write_test, compare_before_after, check_vaccine |
 | Build Doctor | sub-agent | strong | flaky or real, culprit commit, the fix | get_ci_log, parse_ci_log, check_contracts, write_test, run_tests, rerun, bisect, read_file, get_diff, list_recent_commits, propose_patch, recall_precedent |
 | Incident Responder | sub-agent | strong | reproduction, culprit, whether a revert fixes it | get_alert, check_contracts, write_test, run_tests, list_recent_commits, bisect, verify_revert, read_file, search_code, recall_precedent |
-| Skeptic | agent, read-only | cheap | objections to draft findings | read_file, get_ci_log, recall_precedent, get_evidence |
+| Skeptic | agent, read-only | cheap | objections to draft findings | read_file, find_code, get_ci_log, recall_precedent, get_evidence |
+| Fix-it | AI step + code loop | coder | the code change that fixes a proven bug (max 2 tries, the second with the failing facts) | edits only; `verify_fix` runs every check |
+| Answerer | agent | strong | how to answer a maintainer's `@verdict` question with experiments | get_diff, read_file, find_code, who_calls, related_tests, impact, check_contracts, solver_check, write_test, compare_before_after, run_tests |
+
+Lead, Polygraph, Nemesis also have `solver_check` (SMT search of all inputs) and every investigating agent has
+`find_code` (repository search). The attack council now takes one model per *family* (Qwen, Kimi, DeepSeek,
+Nemotron, gpt-oss), up to 4 answers.
 
 All agents share one loop (`src/verdict/agents/loop.py`): think -> choose a tool for a named hypothesis ->
 observe -> update the hypothesis board. There is no fixed sequence of steps; the order comes from the model.
@@ -57,6 +72,9 @@ Code reviews a sub-agent's finish once or twice (e.g. "you have a checkout: run 
 | reading PR text, issues, logs, alerts | parsing logs, diffs, APIs (AST), test reports |
 | choosing hypotheses, sub-agents and experiments | running every experiment (tests, contracts, mutation, bisect, patches, reverts) |
 | writing contracts, reproduction tests, fixes | validating them (literals only, repository functions only, anti-cheat) |
+| giving parameter types for the solver | the SMT search of all inputs, then running what it found |
+| writing the Fix-it change | applying it, re-running every broken and passing check and the suite |
+| answering a maintainer's question | the experiments behind the answer and which facts are proven |
 | interpreting results, declared vs undeclared | deciding PROVEN / INCONCLUSIVE from evidence (`facts.decide`) |
 | objections (Skeptic) | settling objections with an experiment |
 | the summary sentence | labels, outputs and every safety rule (`policy/gate.py`) |
@@ -88,6 +106,19 @@ behaviour change. Weak free models write one-line contracts far more reliably th
 - **Merge gate:** a `verdict` commit status (`failure` only from proven false claims, attacks, secrets or bugs) that
   teams can make required; Verdict itself never merges.
 
+## Deeper proofs (code, no AI calls)
+- **Solver proof (`judge/solver.py`):** CrossHair turns a changed function's base and head versions into
+  symbolic programs and asks Z3 for an input where they differ (types from annotations or from the AI, checked
+  against a whitelist). NaN/inf are skipped, the input is simplified to readable numbers, then run for real:
+  on the demo PR it found `total([-0.001])` (base -0.0, head -0.01) in about 9 s.
+- **Shadow replay (`judge/shadow.py`):** a 60-line pytest plugin records the literal arguments of every call the
+  base test suite makes into the changed functions; code replays them on base and head as `same_as_base`
+  contracts and learns rules base always followed (never raises, never negative, at most 2 decimals, same type)
+  to say which one a change breaks. It also reports changed functions that no existing test calls.
+- **Verdict Bench (`bench.py`):** PRs generated from a small shop with tests: planted bugs (operator, boundary,
+  constant, removed guard) kept only if hidden oracle inputs prove a real change, honest refactors kept only if
+  they change nothing, all claiming "No behaviour change". Code only: 14/16 caught, 0/10 false alarms.
+
 ## Code graph and machine learning (hints for the agents, never facts)
 All written from scratch in Python (no scikit-learn, nothing extra to install); every hint is labelled in the trace.
 
@@ -98,6 +129,7 @@ All written from scratch in Python (no scikit-learn, nothing extra to install); 
 | CI-log classifier (`ml/tree.py`) | CART decision tree (gini) on 11 yes/no log features | first guess for Build Doctor: flaky / real bug / dependency / infra / environment, shown with its rule path | 84% leave-one-out on 37 hand-labelled logs |
 | PR risk (`ml/logreg.py`) | logistic regression (gradient descent, L2) on code-measured diff metrics | risk hint for triage, with the factors that raised it; can raise risk, never lower it | 90% leave-one-out on 31 labelled PRs |
 | Clerk memory recall (`ml/knn.py`) | k-nearest neighbours, TF-IDF vectors, cosine similarity | finds the most similar past *proven* failure even when worded differently | — |
+| Navigator (`judge/navigator.py`) | symbol index (AST for Python, declaration patterns for 8 more languages), BM25 with identifier splitting, PageRank and changed-file boosts, optional embedding re-rank | `find_code` and the repo map on big repositories | 3,300 files / 60k symbols indexed in 12 s, search in ms, cached per commit |
 
 The training sets are small and hand-labelled (`ml/data.py`, none copied from the Trap Pack): the models point the
 agents at a likely cause; only experiments decide what is true.
@@ -109,7 +141,9 @@ tokens), `dispatch`, `tool_call` (tool, hypothesis, reasoning), `evidence` (kind
 `case_end`. `verdict view <case>` shows the same trail as a live page.
 
 ## Limits (honest)
-- Contracts and mutation testing are Python-only; other languages get static checks, log analysis, git
-  experiments and AI review.
+- Contracts, fuzzing and mutation testing: Python and JavaScript/TypeScript. Solver proof, shadow replay and
+  Fix-it: Python only. Other languages get static checks, log analysis, git experiments, code search and AI review.
+- The solver needs simple parameter types and can miss differences that take longer than its time limit; what it
+  does not find is not reported as safe.
 - The AI will not always find a bug; Verdict never reports one it could not prove as PROVEN.
 - Free-tier daily limits can stop the AI part of a run; the code-proven facts are still reported.
