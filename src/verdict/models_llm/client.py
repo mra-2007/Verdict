@@ -100,7 +100,7 @@ class LiteLLMClient:
         return list(dict.fromkeys(models))
 
     def council_models(self, n: int = 3) -> list[str]:
-        """Up to n models from DIFFERENT providers (strong first), for independent attack ideas."""
+        """Models from DIFFERENT providers (strong first), for independent attack ideas; n=0 means all."""
         seen: set[str] = set()
         out: list[str] = []
         for m in list(self.strong) + list(self.cheap):
@@ -109,7 +109,7 @@ class LiteLLMClient:
                 continue
             seen.add(provider)
             out.append(m)
-        return out[:n]
+        return out[:n] if n else out
 
     def complete(self, messages: list[dict[str, str]], tier: str = "strong", json_mode: bool = True,
                  max_tokens: int = 1500, only: list[str] | None = None) -> LLMReply:
@@ -137,6 +137,8 @@ class LiteLLMClient:
                     if self.temperature is not None and not model.startswith("gemini/gemini-3"):
                         kwargs["temperature"] = self.temperature
                     effort = self.reasoning_effort.get(tier, self.reasoning_effort.get("cheap"))
+                    if model.startswith("nvidia_nim/"):
+                        effort = None        # NIM ignores it (and LiteLLM warns on every call)
                     if effort and effort != "off":
                         kwargs["reasoning_effort"] = effort
                     if use_json:
@@ -241,7 +243,7 @@ class MockReplayClient:
 
     def council_models(self, n: int = 3) -> list[str]:
         models = list(dict.fromkeys(it.get("model", "?") for it in self.items if it.get("tier") == "council"))
-        return models[:n]
+        return models[:n] if n else models
 
     def complete(self, messages, tier="strong", json_mode=True, max_tokens=1500, only=None) -> LLMReply:
         sha = sha256_text(json.dumps(messages, sort_keys=True))

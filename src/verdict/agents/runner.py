@@ -178,24 +178,26 @@ class CaseRunner:
                 + wrap(f"{c.title}\n{c.body}", "pr_body", 800) + "\n\nDiff:\n" + wrap(diff, "diff", 3000))
         msgs = [{"role": "system", "content": prompts.load("council") + "\n\n" + prompts.load("safety")},
                 {"role": "user", "content": user}]
-        members = (self.llm.council_models() if hasattr(self.llm, "council_models") else []) or [None]
+        members = (self.llm.council_models(0) if hasattr(self.llm, "council_models") else []) or [None]
         tracker = self.deps.budget
         self.trace.emit(TraceEvent(case_id=c.case_id, actor="council", type=TraceType.DISPATCH,
-                                   data={"subagent": "attack council", "models": [m or "default" for m in members],
+                                   data={"subagent": "attack council", "models": [m or "default" for m in members[:3]],
                                          "goal": "independent attack ideas from different models; code runs all of them"}))
         proposed: dict[str, list[str]] = {}
         order: list[K.Contract] = []
-        for model in members:
-            if tracker.exceeded() or self.policy.kill_switch_active(c.case_id):
+        answered = 0
+        for model in members:                 # up to 3 answers; a failed member is replaced by the next provider
+            if answered >= 3 or tracker.exceeded() or self.policy.kill_switch_active(c.case_id):
                 break
             try:
                 kwargs = {"only": [model]} if model else {}
-                reply = self.llm.complete(msgs, tier="council", json_mode=True, max_tokens=900, **kwargs)
+                reply = self.llm.complete(msgs, tier="council", json_mode=True, max_tokens=2000, **kwargs)
             except Exception as exc:
                 self.trace.emit(TraceEvent(case_id=c.case_id, actor="council", type=TraceType.ERROR,
                                            data={"model": model, "llm_error": clean(str(exc), 300)}))
                 continue
             tracker.add(reply)
+            answered += 1
             self.trace.emit(TraceEvent(case_id=c.case_id, actor="council", type=TraceType.LLM_CALL,
                                        data={"model": reply.model, "tier": "council", "tokens_in": reply.tokens_in,
                                              "tokens_out": reply.tokens_out, "cached": reply.cached,

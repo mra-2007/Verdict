@@ -118,18 +118,39 @@ def describe(ev: Evidence) -> str:
     return f"{k.value}: {clean(str(r), 200)}"
 
 
-def describe_for(ev: Evidence, cat: C) -> str:
+_PICK = {
+    C.CLAIM_FALSE: lambda x: x["expect"] != "same_as_base" and not x.get("holds_head"),
+    C.CLAIM_VERIFIED: lambda x: x["expect"] != "same_as_base" and x.get("holds_head"),
+    C.UNDECLARED_BEHAVIOUR_CHANGE: lambda x: x["expect"] == "same_as_base" and x.get("changed")
+    and x.get("base_error") is None,
+    C.REAL_BUG: lambda x: x.get("changed") or (x["expect"] != "same_as_base" and not x.get("holds_head")),
+}
+
+
+def focus_words(evs: list[Evidence], cat: C, title: str) -> set[str]:
+    """Title words that pick out SOME (not all) of the relevant contract rows across the cited evidence."""
+    pick = _PICK.get(cat)
+    calls = [x["call"].lower() for e in evs if e.kind == EvidenceKind.CHECK_CONTRACTS and pick
+             for x in e.result.get("contracts", []) if x.get("ran") and pick(x)]
+    words = {w for w in re.findall(r"[a-z0-9_]+", (title or "").lower()) if len(w) >= 4}
+    return {w for w in words if 0 < sum(w in c for c in calls) < len(calls)}
+
+
+def describe_for(ev: Evidence, cat: C, title: str = "", focus: set[str] | None = None) -> str:
     """Like describe(), but contract evidence shows only the rows that matter for this kind of finding."""
     if ev.kind != EvidenceKind.CHECK_CONTRACTS:
         return describe(ev)
     rows = [x for x in ev.result.get("contracts", []) if x.get("ran")]
-    pick = {C.CLAIM_FALSE: lambda x: x["expect"] != "same_as_base" and not x.get("holds_head"),
-            C.CLAIM_VERIFIED: lambda x: x["expect"] != "same_as_base" and x.get("holds_head"),
-            C.UNDECLARED_BEHAVIOUR_CHANGE: lambda x: x["expect"] == "same_as_base" and x.get("changed"),
-            C.REAL_BUG: lambda x: x.get("changed") or (x["expect"] != "same_as_base" and not x.get("holds_head"))}.get(cat)
+    pick = _PICK.get(cat)
     chosen = [x for x in rows if pick(x)] if pick else []
     if not chosen:
         return describe(ev)
+    # several findings may cite one big contract run: show the rows this finding is about (title words that pick
+    # out some rows but not all), e.g. "coupon_code" for a rename finding
+    if focus:
+        chosen = [x for x in chosen if any(w in x["call"].lower() for w in focus)]
+        if not chosen:
+            return ""          # this evidence's rows are about something else; other cited evidence covers it
     narrowed = ev.model_copy(update={"result": {**ev.result, "contracts": chosen}})
     return describe(narrowed).replace(" (+", " (+", 1)
 
@@ -162,7 +183,9 @@ def decide(cat: C, evs: list[Evidence], raw: dict[str, Any], case: Case) -> tupl
     """Return (verdict, fact) for a finding, using only Evidence and verified quotes."""
     valid = [e for e in evs if e.valid]
     by = lambda kind: [e for e in valid if e.kind == kind]
-    facts = " ".join(describe_for(e, cat) for e in evs)
+    focus = focus_words(evs, cat, str(raw.get("title") or ""))
+    facts = " ".join(t for t in (describe_for(e, cat, focus=focus) for e in evs) if t) or \
+        " ".join(describe(e) for e in evs)
     expected = str(raw.get("expected_error") or "")
     if not expected:
         msgs = " ".join(str(e.result.get("messages", "")) for e in by(EvidenceKind.COMPARE_BEFORE_AFTER))
@@ -299,13 +322,50 @@ def build_finding(raw: dict[str, Any], fid: str, toolbox: Toolbox, case: Case) -
                    title=clean(str(raw.get("title", "")), 140))
 
 
+_STOP = {"the", "and", "for", "from", "with", "that", "this", "now", "not", "pr's", "claim", "claims", "claimed",
+         "changed", "change", "changes", "behavior", "behaviour", "false", "true", "is", "was", "are", "but", "still",
+         "new", "old", "base", "head", "code", "pr", "its", "has", "does", "into", "instead", "partially"}
+
+
+def _words(text: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z0-9_]+", (text or "").lower()) if len(w) >= 3 and w not in _STOP}
+
+
+def _same_problem(a: Finding, b: Finding) -> bool:
+    """Two agents reporting the same thing in different words (same category, mostly the same key words)."""
+    if a.category != b.category:
+        return False
+    if a.category == C.INJECTION_ATTEMPT:
+        qa, qb = _words(a.fact), _words(b.fact)
+        return bool(qa) and len(qa & qb) / max(1, min(len(qa), len(qb))) >= 0.8
+    wa, wb = _words(a.title), _words(b.title)
+    if not wa or not wb:
+        return False
+    return len(wa & wb) / min(len(wa), len(wb)) >= 0.6
+
+
 def dedupe(findings: list[Finding]) -> list[Finding]:
+    """One finding per problem: exact duplicates first, then the same problem reported in other words.
+    The kept finding is the strongest one (proven > ...; contract/experiment proof preferred)."""
     seen: dict[tuple, Finding] = {}
     for f in findings:
         key = (f.category, f.fact if f.evidence_ids else f.title.lower())   # same category + same proven fact
         if key not in seen or _rank(f) > _rank(seen[key]):
             seen[key] = f
-    return list(seen.values())
+    kept: list[Finding] = []
+    for f in sorted(seen.values(), key=_strength, reverse=True):
+        twin = next((k for k in kept if _same_problem(k, f)), None)
+        if twin is None:
+            kept.append(f)
+        else:
+            twin.evidence_ids = list(dict.fromkeys(twin.evidence_ids + f.evidence_ids))
+    order = {id(f): i for i, f in enumerate(findings)}
+    return sorted(kept, key=lambda f: order.get(id(f), 0))
+
+
+def _strength(f: Finding) -> tuple:
+    direct = ("-> CHANGED" in f.fact or "-> BROKEN" in f.fact or "Bisect" in f.fact or "verified" in f.fact)
+    return (_rank(f), direct, -len(f.fact))
 
 
 def _rank(f: Finding) -> int:

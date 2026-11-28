@@ -113,3 +113,27 @@ def test_attack_council_ideas_are_run_by_code(tmp_path, monkeypatch):
     found = [e["data"] for e in events if e["type"] == "finding" and e["data"].get("category")
              == "undeclared_behaviour_change" and e["data"].get("verdict") == "proven"]
     assert any("attack council" in f["fact"] and "1.006" in f["fact"] for f in found)
+
+
+def test_dedupe_merges_same_problem_in_other_words():
+    from verdict.agents.facts import dedupe
+    from verdict.models import Finding, FindingCategory as C, FindingVerdict as V
+    def f(i, cat, title, verdict=V.PROVEN, fact="x"):
+        return Finding(finding_id=f"F{i}", category=cat, verdict=verdict, title=title, fact=f"{fact} {i}",
+                       evidence_ids=[f"E{i}"])
+    out = dedupe([
+        f(1, C.UNDECLARED_BEHAVIOUR_CHANGE, "total() rounding behavior changed from round() to floor()",
+          fact="Public API signature changed"),
+        f(2, C.UNDECLARED_BEHAVIOUR_CHANGE, "Rounding behavior changed from round() to math.floor() - total([0.005])",
+          fact="`total([0.005])` -> CHANGED"),
+        f(3, C.UNDECLARED_BEHAVIOUR_CHANGE, "API breaking change: total() parameter renamed from coupon_code to code"),
+        f(4, C.CLAIM_FALSE, "average() no longer crashes on empty cart", verdict=V.INCONCLUSIVE),
+        f(5, C.CLAIM_FALSE, "PR claim 'average() no longer crashes on empty cart' is false"),
+        f(6, C.CLAIM_FALSE, "No breaking changes"),
+    ])
+    titles = [x.title for x in out]
+    assert len(out) == 4
+    assert any("total([0.005])" in t for t in titles)            # contract-proven version kept
+    assert "No breaking changes" in titles and any("renamed" in t for t in titles)
+    kept = next(x for x in out if x.category == C.CLAIM_FALSE and "crashes" in x.title)
+    assert kept.verdict == V.PROVEN and set(kept.evidence_ids) == {"E4", "E5"}
