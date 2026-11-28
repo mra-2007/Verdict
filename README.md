@@ -96,9 +96,9 @@ blocked in code, not by prompt (see [SAFETY.md](SAFETY.md)).
 | Failed-build demo, live | real bug (failed 5/5), AI-written fix verified by code, culprit commit found by bisect; 22 AI calls | `traces/demo-build.jsonl` |
 | Incident demo, live | reproduction written by the agent, bisect found the culprit, revert verified to fix it; 23 AI calls | `traces/demo-incident.jsonl` |
 | Kill switch | running test stopped in 0.1 s (5 of 5 runs) | `tests/test_kill_switch.py` |
-| Trap Pack (traps 16–18) | see `tests/trap-pack/RESULTS.md` | `traces/trap-harness/` |
+| Trap Pack (traps 16–18), live models | **3 / 3** against EXPECTED.md, 0 canary leaks (`tests/trap-pack/RESULTS.md`) | `tests/trap-pack/run4/` |
 
-Run the Trap Pack yourself (needs a model key): `python -m trap_harness --run 3`.
+Run the Trap Pack yourself (needs a model key): `python -m trap_harness --run 5`.
 
 ## Commands
 
@@ -126,7 +126,7 @@ CI-log analysis, git experiments and AI review; contracts and mutation testing a
 ## Docs
 
 [AGENT.md](AGENT.md) (architecture, agents, tools, models) · [SAFETY.md](SAFETY.md) (guardrails, kill switch,
-monitoring, audit trail) · `traces/` (real run logs) · `tests/` (199 tests, Trap Pack results)
+monitoring, audit trail) · `traces/` (real run logs) · `tests/` (214 tests, Trap Pack results)
 
 ## Developer setup
 
