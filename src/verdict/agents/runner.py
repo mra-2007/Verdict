@@ -498,7 +498,9 @@ class CaseRunner:
             return
         try:
             from ..clerk.ledger import track_record
-            rec = track_record(self._repo_key(), author, exclude_case=self.case.case_id)
+            # a re-review of the same GitHub PR must not count itself; local demo re-runs reuse their case id
+            same = self.case.case_id if getattr(self.case.source, "value", self.case.source) == "github" else ""
+            rec = track_record(self._repo_key(), author, exclude_case=same)
         except Exception:
             return
         if not rec:
