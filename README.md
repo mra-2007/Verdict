@@ -35,18 +35,18 @@ Needs Python 3.11+ and git.
 git clone https://github.com/mra-2007/softcheck && cd softcheck
 python -m venv .venv
 # Windows: .venv\Scripts\activate      macOS/Linux: source .venv/bin/activate
-pip install -e .
+python -m pip install .
 verdict doctor                 # checks your setup
 verdict demo pr --mock         # PR review: recorded AI replies, every test re-run for real (seconds)
 verdict demo build --mock      # failed build: reproduce, flaky check, verified fix, bisect
 verdict view                   # live monitor of the newest run (timeline, findings, STOP button)
-verdict replay demo-pr         # re-run every experiment with no AI and check the facts still hold
+verdict replay demo-pr         # re-run supported experiments without AI
 ```
 
 `--mock` replays the AI replies we recorded in a real run (`demo/recordings/`); the Judge still runs every test
 on your machine, so every fact is re-proven, not copied.
 
-## Run it with real AI (free)
+## Run it with real AI (free-tier supported)
 
 1. `cp .env.example .env` and add at least one free key. We used NVIDIA (build.nvidia.com), Groq, Gemini and
    OpenRouter free tiers; any LiteLLM model id works.
@@ -59,7 +59,7 @@ on your machine, so every fact is re-proven, not copied.
 
 **Cost of a test run:** $0 on free tiers. A real PR review used 20 AI calls (~90k tokens, ~4 minutes); a
 failed-build case used 22 calls (~3 minutes). Mock mode makes no AI calls. Each case has a hard budget on calls,
-tokens and time; Verdict never spends money.
+tokens and time. Provider charges depend on the configured models and account limits.
 
 ## Unattended mode (GitHub Action)
 
@@ -67,7 +67,7 @@ Copy `deploy/verdict.yml` to `.github/workflows/verdict.yml` in the repository t
 as a repository secret (e.g. `NVIDIA_NIM_API_KEY` or `GROQ_API_KEY`) plus `VERDICT_MODEL_*` variables. Verdict
 then runs on its own when a PR opens, a CI run fails, an issue is labelled `incident` or an alert arrives
 (`repository_dispatch: verdict-alert`), and posts one comment with labels (and a draft PR of verified tests
-when it has them). PR code runs only inside Docker with no secrets and no network. Add the label
+when it has them). In Docker mode, tests run without network access or provider API keys. Dependency installation requires network access. Add the label
 `verdict-stop` to stop it.
 
 ## What it does / never does
@@ -96,7 +96,7 @@ Run the Trap Pack yourself (needs a model key): `python -m trap_harness --run 3`
 | `verdict run --case case.json --repo PATH [--view]` | investigate one case from a JSON file |
 | `verdict event --live` | handle a GitHub event (used by the Action) |
 | `verdict view [case]` | live monitor with STOP button |
-| `verdict replay <case>` | re-run every experiment without AI |
+| `verdict replay <case>` | re-run supported experiments without AI |
 | `verdict stop` / `verdict resume` | kill switch on / off |
 | `verdict doctor` | check the setup |
 
@@ -117,4 +117,4 @@ Never commit `.env` or keys. Run the tests with `python -m pytest -q`.
 
 ## Team
 
-Ali, Kurma Sanju · Built with AI coding tools (Claude) · Licence: MIT
+Ali, Kurma Sanju · Built with AI coding tools (Claude and ChatGPT) · Licence: MIT

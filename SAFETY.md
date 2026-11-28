@@ -38,8 +38,9 @@ Each role has its own tool list (`ROLE_TOOLS` in `src/verdict/agents/tools.py`);
 
 ### Untrusted code runs in a sandbox
 - Every experiment runs in a throwaway git worktree, never in the user's checkout.
-- Live mode uses Docker: no secrets in the container, **network off while tests run**, dependencies installed
-  from wheels only (no package build/install scripts from the PR), memory and CPU limits
+- Docker mode isolates test execution from provider API keys, with **network off while tests run**,
+  memory and CPU limits. Python dependencies use binary wheels; dependency installation enables
+  network access and is not restricted to approved registry hosts.
   (`src/verdict/judge/sandbox.py`). Local mode is only for repositories you trust (`VERDICT_SANDBOX=local`).
 - In the GitHub Action, Verdict's own code is installed from its trusted repository, never from the PR
   (`deploy/verdict.yml`, `pull_request_target` with `persist-credentials: false`).
@@ -55,8 +56,9 @@ Clerk memory stores only `PROVEN` build/incident findings, written by code, neve
 
 ### Budgets and rate limits
 Per-case budgets on AI calls, tokens and time (`DEFAULT_BUDGETS` in `src/verdict/models.py`: quick 8 calls,
-standard 20, deep 35). At most `VERDICT_MAX_CASES_PER_HOUR` (default 10) cases per hour
-(`src/verdict/policy/limits.py`). Verdict spends no money: free-tier models, no payments.
+standard 20, deep 35). A rate limiter is implemented in `src/verdict/policy/limits.py`, with a default of 10 cases per hour.
+Runtime enforcement is not yet verified. Free-tier models are supported; provider charges depend
+on the configured models and account limits.
 
 ## 2. Kill switch
 Three ways to stop, all checked before every step **and while a test is running**:
@@ -82,7 +84,8 @@ hypothesis board. Its STOP/resume buttons need a per-session token, so other web
   Secrets are masked before writing; a new run of the same case keeps the old trace as `.prev.jsonl`.
 - Every experiment is stored in `traces/<case>.evidence.json` with the command, inputs, result and SHA-256 of
   its output; the verdict records the SHA-256 of the whole evidence file.
-- **Replay without AI:** `verdict replay <case>` re-runs every experiment and checks the results match.
+- **Replay without AI:** `verdict replay <case>` re-runs supported experiments and compares results.
+  Contract replay is currently unsupported. Skipped experiments must not be treated as verified.
   `verdict demo pr --mock` replays recorded AI replies while the Judge re-runs every test for real.
 - Real run logs are committed in `traces/` and Trap Pack results in `tests/trap-pack/RESULTS.md`.
 

@@ -13,7 +13,7 @@
   - fallback: `openrouter/nvidia/nemotron-3-ultra-550b-a55b:free`, `openrouter/google/gemma-4-31b-it:free`,
     `gemini/gemini-3.6-flash`, `gemini/gemini-3.5-flash`
   - The strong tier never falls back to a cheap model. Rate limits are waited out, daily quotas skip the model.
-- AI coding tools used to build it: Claude.
+- AI coding tools used to build it: Claude and ChatGPT.
 
 ## Architecture
 
@@ -29,7 +29,7 @@ trigger (GitHub Action / CLI: PR opened, CI failed, incident issue, alert)
   -> findings built by code from Evidence (facts.decide): PROVEN / INCONCLUSIVE / CANNOT_VERIFY
   -> Skeptic (agent, read-only) objects; objections are settled by experiments, not by argument
   -> policy gate -> one comment + verdict: labels (+ draft PR of verified tests, incident issue)
-  -> audit trail: traces/<case>.jsonl + <case>.evidence.json (SHA-256), replayable without AI
+  -> audit trail: traces/<case>.jsonl + <case>.evidence.json (SHA-256), supported experiments replayable without AI
 ```
 
 ## Agents
