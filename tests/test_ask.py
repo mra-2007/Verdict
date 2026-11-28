@@ -56,7 +56,7 @@ def test_ask_mode_answers_with_experiments_and_only_replies(tmp_path):
     trace = ListTrace()
     judge = Judge(repo, trace=trace, case_id="ask-1")
     policy = VerdictPolicy(case, sandbox_enabled=True)
-    v = run_case(case, llm, judge=judge, policy=policy, trace=trace)
+    v = run_case(case, llm, judge=judge, policy=policy, trace=trace, traces_dir=str(tmp_path))
     assert [a.kind for a in v.actions] == ["post_comment"] and not v.labels
     assert v.summary.startswith("No: total([0.005]) returned 0.0") and len(llm.calls) == 3
     out = apply_actions(v, case, policy, FileOutbox(str(tmp_path)), trace)
