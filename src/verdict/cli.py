@@ -187,7 +187,7 @@ def cmd_doctor(a) -> int:
     return 0
 
 
-DEMO_BUILD_HEAD = "c40915922fdd2d9f69665b23a152391b702d7336"
+DEMO_BUILD_HEAD = "519b249b59673bc5528550eb1b795bf06461f19e"
 
 
 def _demo_repo_ok() -> bool:

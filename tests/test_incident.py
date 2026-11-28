@@ -75,3 +75,30 @@ def test_incident_demo_scenario_runs_offline(tmp_path, monkeypatch):
     assert run_scenario("incident", ScriptedLLM(fn=lambda m, t: {"finish": {"summary": "s", "findings": []}}),
                         case_id="inc-demo") == 0
     assert (tmp_path / "traces" / "inc-demo.evidence.json").exists()
+
+
+def test_failure_fallback_bisects_when_agent_stops_after_reproducing(tmp_path, monkeypatch):
+    """Incident Responder reproduces the crash (failing test on head) and then stops: code bisects with that test
+    and checks the revert, labelled as fallback."""
+    import json
+    from verdict.agents.livecheck import run_scenario
+    monkeypatch.chdir(tmp_path)
+
+    def model(messages, tier):
+        r, n = role_of(messages), step(messages)
+        if r == "lead" and n == 0:
+            return {"reasoning": "go", "update_hypotheses": {"add": [{"text": "recent commit"}]},
+                    "hypothesis_id": "H1", "tool": "dispatch_subagent",
+                    "args": {"name": "incident_responder", "goal": "reproduce"}}
+        if r == "incident_responder" and n == 0:
+            return {"reasoning": "repro", "update_hypotheses": {"add": [{"text": "average crashes"}]},
+                    "hypothesis_id": "H1", "tool": "run_tests", "args": {"ref": "head"}}
+        if r == "summary":
+            return {"summary": "s"}
+        return {"reasoning": "out of ideas", "finish": {"summary": "s", "findings": []}}
+
+    run_scenario("incident", ScriptedLLM(fn=model), case_id="fb-inc")
+    events = [json.loads(line) for line in open(tmp_path / "traces" / "fb-inc.jsonl")]
+    found = [e["data"] for e in events if e["type"] == "finding" and e["data"].get("category") == "incident_cause"]
+    assert found and found[0]["verdict"] == "proven" and found[0]["source_agent"] == "fallback"
+    assert "simplify average" in found[0]["fact"]

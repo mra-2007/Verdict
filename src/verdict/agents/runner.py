@@ -313,6 +313,57 @@ class CaseRunner:
                     cited.add((cat, ev.evidence_id))
         return raws
 
+    def _failure_fallback(self) -> list[dict[str, Any]]:
+        """Build failures and incidents: if the failure was reproduced but no agent ran bisect (model died or ran
+        out of steps), code bisects with the failing test and checks that reverting the first bad commit fixes it.
+        Labelled; with a working model the agents do this themselves and this adds nothing."""
+        c = self.case
+        if c.type not in (CaseType.BUILD_FAILURE, CaseType.INCIDENT) or self.judge is None:
+            return []
+        good = c.meta.get("last_green") or c.base_ref
+        evs = self.toolbox.all_evidence()
+        if not good or any(e.kind == EvidenceKind.BISECT and e.valid and e.result.get("first_bad") for e in evs):
+            return []
+        tests: list[str] = []
+        for e in evs:
+            if e.kind == EvidenceKind.RUN_TESTS and e.valid and e.result.get("status") == "fail":
+                tests += [t for t in e.result.get("failing", []) if t not in tests]
+            if e.kind == EvidenceKind.PARSE_CI_LOG:
+                tests += [str(t).split()[-1] for t in e.result.get("failing", []) if str(t).split()]
+        def runnable(t: str) -> str:          # "tests.test_calc::test_x" -> "tests/test_calc.py::test_x"
+            mod, sep, name = t.partition("::")
+            if sep and "/" not in mod and not mod.endswith(".py"):
+                return mod.replace(".", "/") + ".py::" + name
+            return t
+        tests = list(dict.fromkeys(runnable(t) for t in tests))[:2]
+        if not tests:
+            return []
+        label = "fallback (code, no AI)"
+        for test in tests:
+            self._fallback_note("bisect", [test], tool="bisect")
+            try:
+                b = self.toolbox.call("bisect", {"test": test})
+            except Exception as exc:
+                self.trace.emit(TraceEvent(case_id=c.case_id, actor="fallback", type=TraceType.ERROR,
+                                           data={"bisect_fallback": clean(str(exc), 300)}))
+                continue
+            first_bad = (b.get("result") or {}).get("first_bad")
+            if not (b.get("valid") and first_bad):
+                continue
+            ids = [b["evidence_id"]]
+            try:
+                r = self.toolbox.call("verify_revert", {"commit": first_bad, "test": test})
+                if r.get("valid"):
+                    ids.append(r["evidence_id"])
+            except Exception:
+                pass
+            cat = "incident_cause" if c.type == CaseType.INCIDENT else "culprit_commit"
+            return [{"category": cat, "title": f"first bad commit {str(first_bad)[:10]} (bisect with {test})",
+                     "evidence_ids": ids, "confidence": 0.7, "source_agent": "fallback",
+                     "assessment": f"{label}: the failure was reproduced but no agent ran bisect, so code bisected "
+                                   "with the failing test and checked whether reverting that commit fixes it."}]
+        return []
+
     def _contract_fallback(self) -> list[dict[str, Any]]:
         """Runs ONLY when no agent ran the corresponding contracts (e.g. the model failed): generic edge-case
         calls written by code, clearly labelled. When the AI does its job, this adds nothing."""
@@ -370,9 +421,9 @@ class CaseRunner:
             r["source_agent"] = "fallback"
         return raws
 
-    def _fallback_note(self, what: str, functions: list[str]) -> None:
+    def _fallback_note(self, what: str, functions: list[str], tool: str = "check_contracts") -> None:
         self.trace.emit(TraceEvent(case_id=self.case.case_id, actor="fallback", type=TraceType.TOOL_CALL,
-                                   data={"tool": "check_contracts", "fallback": what, "functions": functions[:8],
+                                   data={"tool": tool, "fallback": what, "functions": functions[:8],
                                          "reason": "no agent ran this kind of contract"}))
 
     # ------------------------------------------------------------------ facts-only fallback
@@ -486,6 +537,8 @@ class CaseRunner:
 
         self._guarantee_subagents(outcome, tracker)
         self.raw_findings.extend(self._salvage())
+        if not self.policy.kill_switch_active(c.case_id):
+            self.raw_findings.extend(self._failure_fallback())
         if not self.policy.kill_switch_active(c.case_id):
             self.raw_findings.extend(self._contract_fallback())
 

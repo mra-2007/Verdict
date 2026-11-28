@@ -149,12 +149,22 @@ def _commit(repo: str, files: dict[str, str], msg: str) -> str:
     return _git(repo, "rev-parse", "HEAD")
 
 
+API = """from calc import average
+
+
+def checkout_summary(cart):
+    \"\"\"Numbers shown on the checkout page.\"\"\"
+    prices = [item["price"] for item in cart]
+    return {"items": len(prices), "average": average(prices)}
+"""
+
+
 def build_repo() -> tuple[str, str, str]:
     repo = os.path.join(tempfile.mkdtemp(prefix="verdict-livecheck-"), "shop")
     os.makedirs(repo)
     _git(repo, "init", "-q", "-b", "main")
     _git(repo, "config", "core.autocrlf", "false")
-    good = _commit(repo, {"calc.py": V1, "tests/test_calc.py": TESTS,
+    good = _commit(repo, {"calc.py": V1, "api.py": API, "tests/test_calc.py": TESTS,
                           "pyproject.toml": "[tool.pytest.ini_options]\npythonpath=['.']\n"}, "initial version")
     _commit(repo, {"README.md": "shop\n"}, "docs: add readme")
     bad = _commit(repo, {"calc.py": V2}, "perf: simplify average")
@@ -215,7 +225,7 @@ def run_scenario(scenario: str, llm, case_id: str | None = None, outbox: str = "
                     title="Alert: checkout ZeroDivisionError",
                     alert=Alert(service="checkout", severity="high", error_type="ZeroDivisionError",
                                 message="division by zero", first_seen="2026-11-27T12:05:00Z", count_5m=143,
-                                stack=["calc.py:2 in average", "api.py:22 in checkout_summary"]))
+                                stack=["calc.py:2 in average", "api.py:7 in checkout_summary"]))
         print(f"First response to a production alert, on a throwaway repo ({repo}) ...\n")
     else:
         repo, good, head = build_repo()
