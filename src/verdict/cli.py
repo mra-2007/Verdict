@@ -90,6 +90,18 @@ def cmd_demo(a) -> int:
 
 
 
+def cmd_arena(a) -> int:
+    from . import arena
+    from .models_llm import from_env
+    llm = from_env(".env")
+    mode = ", ".join(getattr(llm, "strong", [])[:2]) or "your models"
+    res = arena.main(llm, mode, out_dir=a.out, bugs=a.cases, honest=a.honest)
+    print(f"\nPlain AI reviewer: proved {res['proven']}/{res['bug_prs']} planted bugs, {res['false_alarms']}/"
+          f"{res['honest_prs']} false alarms, {res['hallucinations']} of {res['comments']} comments refuted by running "
+          f"code. Report: {a.out}/RESULTS-arena.md")
+    return 0
+
+
 def cmd_bench(a) -> int:
     from . import bench
     if a.no_ai:
@@ -549,6 +561,11 @@ def main(argv: list[str] | None = None) -> int:
     bn.add_argument("--honest", type=int, default=10, help="honest refactor PRs (default 10)")
     bn.add_argument("--out", default="bench")
     bn.set_defaults(fn=cmd_bench)
+    ar = sub.add_parser("arena", help="a plain AI reviewer vs Verdict on the same PRs, scored by running code")
+    ar.add_argument("--cases", type=int, default=8, help="planted-bug PRs (default 8, as in bench/RESULTS-ai.md)")
+    ar.add_argument("--honest", type=int, default=4, help="honest refactor PRs (default 4)")
+    ar.add_argument("--out", default="bench")
+    ar.set_defaults(fn=cmd_arena)
     r = sub.add_parser("run", help="run one case from a JSON file")
     r.add_argument("--case", required=True)
     r.add_argument("--repo")
