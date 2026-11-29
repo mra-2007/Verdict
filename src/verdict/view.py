@@ -133,47 +133,71 @@ PAGE = r"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Verdict live monitor</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-:root{--bg:#0f1115;--panel:#171a21;--line:#262b36;--text:#e6e8ee;--dim:#8a93a6;--ok:#3fb950;--bad:#f85149;
---warn:#d29922;--info:#58a6ff;--ai:#bc8cff}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,Segoe UI,sans-serif}
-header{display:flex;gap:16px;align-items:center;padding:12px 18px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:2}
-h1{font-size:16px;margin:0}h1 b{color:var(--info)}select{background:var(--panel);color:var(--text);border:1px solid var(--line);padding:4px 6px;border-radius:6px}
-.pill{padding:3px 10px;border-radius:999px;font-size:12px;border:1px solid var(--line)}
-.running{color:var(--warn)}.complete{color:var(--ok)}.stopped{color:var(--bad)}
-.stats{display:flex;gap:14px;margin-left:auto;color:var(--dim);font-size:13px}.stats b{color:var(--text)}
-button{border:0;border-radius:8px;padding:8px 16px;font-weight:700;cursor:pointer}
-#stop{background:var(--bad);color:#fff}#resume{background:var(--panel);color:var(--dim);border:1px solid var(--line)}
-main{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:14px;padding:14px 18px}
-section{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0}
-section h2{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);margin:2px 0 8px}
-#timeline{max-height:calc(100vh - 120px);overflow:auto}
-.ev{display:grid;grid-template-columns:62px 92px 1fr;gap:8px;padding:5px 2px;border-bottom:1px solid var(--line)}
-.t{color:var(--dim);font-variant-numeric:tabular-nums}.a{font-weight:600;overflow:hidden;text-overflow:ellipsis}
+:root{--bg:#0c0b09;--panel:#141310;--panel2:#1a1814;--line:#2a2721;--text:#ece6da;--dim:#8f877a;
+--gold:#c9a24a;--gold2:#e3c47a;--ok:#6fae7f;--bad:#d4614f;--warn:#c9a24a;--info:#9fb3c8;--ai:#c9a24a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:13.5px/1.5 "Inter","Segoe UI",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased}
+header{display:flex;gap:18px;align-items:center;padding:14px 22px;border-bottom:1px solid var(--line);
+  position:sticky;top:0;background:rgba(12,11,9,.94);backdrop-filter:blur(6px);z-index:2}
+h1{margin:0;font:600 19px/1 Georgia,"Times New Roman",serif;letter-spacing:.02em;display:flex;align-items:baseline;gap:10px}
+h1::before{content:"";width:9px;height:9px;background:var(--gold);transform:rotate(45deg);display:inline-block;align-self:center}
+h1 b{font:500 10.5px/1 ui-monospace,Consolas,monospace;letter-spacing:.18em;text-transform:uppercase;color:var(--gold);
+  border:1px solid rgba(201,162,74,.45);padding:3px 6px;border-radius:3px}
+select{background:var(--panel);color:var(--text);border:1px solid var(--line);padding:6px 8px;border-radius:4px;
+  font:12.5px ui-monospace,Consolas,monospace}
+.pill{padding:3px 10px;border-radius:3px;font:600 11px/1.6 ui-monospace,Consolas,monospace;letter-spacing:.08em;
+  text-transform:uppercase;border:1px solid var(--line);background:var(--panel)}
+.running{color:var(--gold2);border-color:rgba(201,162,74,.4)}.complete{color:var(--ok);border-color:rgba(111,174,127,.4)}
+.stopped{color:var(--bad);border-color:rgba(212,97,79,.4)}
+.stats{display:flex;gap:2px;margin-left:auto}
+.stats span{display:flex;flex-direction:column;align-items:flex-end;padding:2px 12px;border-left:1px solid var(--line);
+  color:var(--dim);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase}
+.stats b{color:var(--text);font:600 15px/1.2 ui-monospace,Consolas,monospace;letter-spacing:0}
+button{border-radius:4px;padding:8px 16px;font:700 12px/1 ui-monospace,Consolas,monospace;letter-spacing:.1em;
+  cursor:pointer;text-transform:uppercase}
+#stop{background:transparent;color:var(--bad);border:1px solid var(--bad)}#stop:hover{background:var(--bad);color:#120d0b}
+#resume{background:transparent;color:var(--dim);border:1px solid var(--line)}#resume:hover{color:var(--text)}
+main{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px;padding:16px 22px}
+section{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:12px 14px;min-width:0}
+section h2{font:600 10.5px/1 ui-monospace,Consolas,monospace;letter-spacing:.16em;text-transform:uppercase;
+  color:var(--gold);margin:2px 0 12px;padding-bottom:9px;border-bottom:1px solid var(--line)}
+#timeline{max-height:calc(100vh - 140px);overflow:auto}
+#timeline::-webkit-scrollbar{width:8px}#timeline::-webkit-scrollbar-thumb{background:var(--line);border-radius:4px}
+.ev{display:grid;grid-template-columns:64px 104px 1fr;gap:10px;padding:6px 2px;border-bottom:1px solid #1f1d18}
+.ev:hover{background:var(--panel2)}
+.t{color:var(--dim);font:12px ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums}
+.a{font:600 12px ui-monospace,Consolas,monospace;overflow:hidden;text-overflow:ellipsis}
 .x{overflow-wrap:anywhere}.k{color:var(--dim);font-size:12px}
-.a.judge{color:var(--ok)}.a.lead,.a.polygraph,.a.nemesis,.a.skeptic,.a.build_doctor,.a.incident_responder,.a.triage{color:var(--ai)}
-.a.runner,.a.baseline,.a.fallback,.a.salvage,.a.reporter,.a.codegraph,.a.ml{color:var(--info)}
-.blocked{color:var(--bad)}.proven{color:var(--ok);font-weight:700}.inconclusive,.cannot_verify{color:var(--warn)}.disproven{color:var(--bad)}
-.f{padding:6px 0;border-bottom:1px solid var(--line)}.f .fact{color:var(--dim);font-size:12.5px}
-.h{display:flex;gap:8px;padding:3px 0}.h span:first-child{min-width:34px;color:var(--dim)}
-.legend{color:var(--dim);font-size:12px;margin-top:6px}.legend b.ai{color:var(--ai)}.legend b.code{color:var(--ok)}
-#banner{display:none;background:var(--bad);color:#fff;padding:8px 18px;font-weight:700}
+.a.judge{color:var(--ok)}.a.lead,.a.polygraph,.a.nemesis,.a.skeptic,.a.build_doctor,.a.incident_responder,.a.triage,
+.a.answerer,.a.fixit{color:var(--gold)}
+.a.runner,.a.baseline,.a.fallback,.a.salvage,.a.reporter,.a.codegraph,.a.ml,.a.navigator{color:var(--info)}
+.blocked{color:var(--bad)}.proven{color:var(--ok);font-weight:700}.inconclusive,.cannot_verify{color:var(--gold2)}
+.disproven{color:var(--bad)}
+.f{padding:8px 0 8px 10px;border-bottom:1px solid #1f1d18;border-left:2px solid var(--line);margin-bottom:2px}
+.f:has(.proven){border-left-color:var(--ok)}
+.f .fact{color:var(--dim);font-size:12.5px;margin-top:2px}
+.h{display:flex;gap:10px;padding:4px 0}.h span:first-child{min-width:38px;color:var(--gold);font:12px ui-monospace,Consolas,monospace}
+.legend{color:var(--dim);font-size:11.5px;margin-top:10px}.legend b.ai{color:var(--gold)}.legend b.code{color:var(--ok)}
+#banner{display:none;background:var(--bad);color:#120d0b;padding:8px 22px;font:700 12px ui-monospace,Consolas,monospace;
+  letter-spacing:.06em}
 </style></head><body>
 <div id="banner">KILL SWITCH ON: running experiments are being stopped; no new step will start.</div>
 <header>
   <h1>Verdict <b>live</b></h1>
   <select id="case"></select>
   <span id="status" class="pill running">waiting</span>
-  <div class="stats">AI calls <b id="calls">0</b> tokens <b id="tokens">0</b> evidence <b id="evs">0</b>
-    proven <b id="proven">0</b> blocked actions <b id="blocked">0</b></div>
+  <div class="stats"><span>AI calls<b id="calls">0</b></span><span>tokens<b id="tokens">0</b></span>
+    <span>evidence<b id="evs">0</b></span><span>proven<b id="proven">0</b></span><span>blocked<b id="blocked">0</b></span></div>
   <button id="stop" title="Kill switch: stops running tests within ~0.1 s">STOP</button>
   <button id="resume">resume</button>
 </header>
 <main>
   <section><h2>Timeline (from the audit trail)</h2><div id="timeline"></div>
-    <div class="legend"><b class="ai">purple</b> = AI decides what to check &nbsp; <b class="code">green</b> = code proves what is true</div></section>
+    <div class="legend"><b class="ai">gold</b> = AI decides what to check &nbsp; <b class="code">green</b> = code proves what is true</div></section>
   <div style="display:grid;gap:14px;align-content:start">
     <section id="mapbox" style="display:none"><h2>Blast radius (code graph)</h2><div id="map"></div>
-      <div class="legend">tests &rarr; <b style="color:var(--warn)">changed functions</b> &rarr; callers that can be
+      <div class="legend">tests &rarr; <b style="color:var(--gold)">changed functions</b> &rarr; callers that can be
         affected &nbsp;·&nbsp; <b style="color:var(--bad)">red</b> = a proven problem</div></section>
     <section><h2>Findings</h2><div id="findings"><span class="k">none yet</span></div></section>
     <section><h2>Hypotheses</h2><div id="hyps"><span class="k">none yet</span></div></section>
@@ -227,14 +251,14 @@ function drawMap(){if(!MAP){$("mapbox").style.display="none"; return;} $("mapbox
   const rows=Math.max(1,...cols.map(c=>c.length)), W=440, H=Math.max(60, rows*30+20), X=[8,160,312], BW=124, BH=22;
   const pos={}; let svg=`<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-height:340px" font-size="10">`;
   cols.forEach((col,ci)=>{const top=(H-col.length*30)/2+4; col.forEach((n,i)=>{pos[ci+":"+n]=[X[ci],top+i*30];});});
-  const line=(a,b,dash)=>{if(!a||!b) return ""; return `<line x1="${a[0]+BW}" y1="${a[1]+BH/2}" x2="${b[0]}" y2="${b[1]+BH/2}" stroke="#5b6478" stroke-width="1" ${dash?'stroke-dasharray="3 3"':""}/>`;};
+  const line=(a,b,dash)=>{if(!a||!b) return ""; return `<line x1="${a[0]+BW}" y1="${a[1]+BH/2}" x2="${b[0]}" y2="${b[1]+BH/2}" stroke="#4a463c" stroke-width="1" ${dash?'stroke-dasharray="3 3"':""}/>`;};
   for(const t of MAP.tests) for(const fn of (t.reaches.length?t.reaches:MAP.changed)) svg+=line(pos["0:"+t.name],pos["1:"+fn],!t.reaches.length);
   for(const c of MAP.callers) svg+=line(pos["1:"+(c.via||MAP.changed[0])],pos["2:"+c.function],c.distance>1);
   const esc=s=>String(s).replace(/[&<>"]/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[ch]));
   cols.forEach((col,ci)=>col.forEach(n=>{const [x,y]=pos[ci+":"+n]; const hot=ci===1&&HOT.has(shortName(n));
-    const fill=ci===1?(hot?"#7f1d1d":"#5c4410"):ci===0?"#1f2a3a":"#14304a"; const stroke=hot?"#f87171":ci===1?"#fbbf24":"#3b4a63";
+    const fill=ci===1?(hot?"#7f1d1d":"#3a2f17"):ci===0?"#1b1a16":"#1d2126"; const stroke=hot?"#d4614f":ci===1?"#c9a24a":"#3a372f";
     svg+=`<g><title>${esc(n)}</title><rect x="${x}" y="${y}" width="${BW}" height="${BH}" rx="5" fill="${fill}" stroke="${stroke}"/>`+
-         `<text x="${x+6}" y="${y+14}" fill="#e6e9ef">${esc(short(shortName(n),20))}</text></g>`;}));
+         `<text x="${x+6}" y="${y+14}" fill="#ece6da">${esc(short(shortName(n),20))}</text></g>`;}));
   $("map").innerHTML=svg+"</svg>";}
 function reset(){MAP=null; HOT=new Set(); drawMap(); after=0; calls=tokens=evs=blocked=0; $("timeline").textContent=""; $("findings").innerHTML='<span class="k">none yet</span>'; $("hyps").innerHTML='<span class="k">none yet</span>'; $("status").textContent="waiting";}
 async function cases(){const r=await fetch("/cases"); const j=await r.json(); const s=$("case"); const cur=CASE||j.cases[0]||"";
