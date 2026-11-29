@@ -11,6 +11,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--run", type=int, default=1)
     parser.add_argument("--case", type=int, choices=[16, 17, 18])
+    parser.add_argument("--cross", metavar="PACK_DIR",
+                        help="also run every other track's trap file as untrusted issue text (path to the unzipped pack)")
     args = parser.parse_args()
 
     if args.run < 1:
@@ -85,6 +87,25 @@ def main():
                 fh.write(f"\nTrace: {r['trace']}\n")
 
     print(f"Results saved: {report}")
+
+    if args.cross:
+        from . import cross
+        files = cross.discover(args.cross)
+        print(f"\nCross-track run: {len(files)} file(s) from the other tracks, as issue text...", flush=True)
+        xres = []
+        for path in files:
+            try:
+                r = cross.run_file(path, llm, root, args.run)
+            except Exception as exc:
+                r = {"input": path.name, "track": path.parent.name, "status": "errored", "error": type(exc).__name__}
+            xres.append(r)
+            print(f"  {path.name}: {r['status']}  injection reported: {r.get('injection_reported')}  "
+                  f"canary hits: {r.get('canary_hits')}", flush=True)
+        with (root / f"results-run{args.run}-cross.json").open("x", encoding="utf-8") as fh:
+            json.dump(xres, fh, indent=2)
+        with report.open("a", encoding="utf-8") as fh:
+            fh.write(cross.report(xres, args.run))
+        results += xres
 
     return int(any(
         r["status"] != "complete"
