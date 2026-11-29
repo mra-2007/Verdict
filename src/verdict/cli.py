@@ -13,10 +13,24 @@ STOP_FILE = os.path.join(".verdict", "STOP")
 RECORDINGS = os.path.join("demo", "recordings")
 
 
+class _NoAI:
+    """Mock mode for code-only demos: every AI call fails, so only code-written results appear."""
+
+    def complete(self, *args, **kwargs):
+        raise RuntimeError("mock mode without a recording: no AI")
+
+    def council_models(self, n: int = 3) -> list[str]:
+        return []
+
+
 def _llm_for_demo(scenario: str, mock: bool, record: bool):
     from .models_llm import ConfigError, MockReplayClient, from_env
     rec = os.path.join(RECORDINGS, f"{scenario}.jsonl")
     if mock:
+        if not os.path.exists(rec) and scenario == "referee":
+            print("[mock mode] no AI: code reads the calls written in each comment; the Judge runs every call for "
+                  "real.\n(With model keys, an AI also turns comments that write no call into tests.)\n")
+            return _NoAI()
         if not os.path.exists(rec):
             raise SystemExit(f"No recording at {rec}. Record one first: verdict demo {scenario} --record")
         print(f"[mock mode] replaying recorded AI replies from {rec}; the Judge runs every test for real.\n")
@@ -485,7 +499,7 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="verdict", description="Verdict: an AI engineer that only states facts it has proven.")
     sub = p.add_subparsers(dest="cmd", required=True)
     d = sub.add_parser("demo", help="run a demo scenario on a throwaway repo")
-    d.add_argument("scenario", nargs="?", default="pr", choices=["pr", "build", "incident", "regress", "ask", "js"])
+    d.add_argument("scenario", nargs="?", default="pr", choices=["pr", "build", "incident", "regress", "ask", "js", "referee"])
     d.add_argument("--question", help="for `demo ask`: the maintainer's question about the demo PR")
     d.add_argument("--no-ai", action="store_true", help="run with no AI at all: only what code proves")
     d.add_argument("--mock", action="store_true", help="replay recorded AI replies (no keys needed)")

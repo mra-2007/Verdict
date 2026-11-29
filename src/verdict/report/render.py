@@ -104,6 +104,9 @@ def render_comment(verdict: Verdict, case: Case | None = None) -> str:
         lines += ["</details>", ""]
     else:
         lines += ["No finding could be proven.", ""]
+    if verdict.referee:
+        lines += _referee_lines(verdict.referee, verdict.case_id,
+                                "### 🧑‍⚖️ Referee: other reviewers' comments, checked by running code")
     rec = (verdict.triage or {}).get("author_record")
     if rec:
         bits = [f"{rec['claims_false']} of {rec['claims_checked']} checked claims were false"] if rec.get(
@@ -199,6 +202,67 @@ def render_answer(verdict: Verdict, case: Case) -> str:
                      f"`{(verdict.evidence_sha256 or '')[:12]}` · only owners, members and collaborators can ask · "
                      f"Verdict never approves, merges or deploys.</sub>"]
     return redact_secrets("\n".join(lines))
+
+
+def _referee_lines(results: list[dict], case_id: str, heading: str) -> list[str]:
+    """Other reviewers' comments, each turned into predictions and checked by running code."""
+    from ..agents.referee import ICON as R_ICON, LABEL as R_LABEL, describe, Prediction, summary_line
+    if not results:
+        return []
+    lines = [heading, "", f"**{summary_line(results)}** — each comment was turned into predictions *before* "
+             "anything ran; code ran them on the old and the new version and compared. The AI only translated "
+             "comments into tests (when a comment wrote no call); code decided every verdict.", "",
+             "| | Comment | Verdict | What running the code showed |", "|---|---|---|---|"]
+    for r in results:
+        where = f" · `{_cell(r['path'], 60)}:{r['line']}`" if r.get("path") else ""
+        said = (f"“{_cell(r['excerpt'], 160)}”" if r.get("excerpt") else
+                "*instructions aimed at AI reviewers (not shown)*")
+        lines.append(f"| {R_ICON.get(r['status'], '•')} | **{_cell(r['author'], 40)}**{where}<br>{said} | "
+                     f"**{R_LABEL.get(r['status'], r['status'])}** | {_cell(r['reason'], 300)} |")
+    detail = [r for r in results if r.get("predictions")]
+    if detail:
+        lines += ["", "<details><summary>Every prediction and its result</summary>", ""]
+        for r in detail:
+            lines.append(f"**{_cell(r['author'], 40)}** — {R_LABEL.get(r['status'], r['status'])}")
+            for p in r["predictions"]:
+                pred = Prediction(**{k: p[k] for k in ("call", "expect", "side", "negate")})
+                who = "written in the comment" if p["origin"] == "comment" else "chosen by AI from the comment's words"
+                if p["origin"] == "comment" and p.get("strength") == "loose":
+                    who += ", loosely worded or hedged"
+                got = p.get("observed") or p.get("note") or "not run"
+                mark = {"held": "held", "failed": "did not hold", "not_run": "could not run"}.get(p["outcome"], p["outcome"])
+                lines.append(f"- `{_cell(p['call'], 90)}` {describe(pred)} *({who})* → **{mark}**: {_cell(got, 200)}"
+                             + (f" *(evidence {p['evidence_id']})*" if p.get("evidence_id") else ""))
+            lines.append("")
+        lines += ["</details>", ""]
+    evs = sorted({e for r in results for e in r.get("evidence_ids", [])})
+    lines += [f"<sub>Refuted = a call or value written in the comment was contradicted by running it, or the "
+              f"function it names does not exist. Not reproduced = only an input chosen by AI (or a hedged claim) was "
+              f"tested, so the comment may still be right. Evidence: {', '.join(evs) or '—'} · re-check without AI: "
+              f"`verdict replay {case_id}`.</sub>", ""]
+    return lines
+
+
+def render_referee(verdict: Verdict, case: Case) -> str:
+    """Reply to '@verdict referee': every review comment on the PR, checked by running code."""
+    who = _cell(str(case.meta.get("referee_by") or "maintainer"), 40)
+    results = verdict.referee or []
+    n = len(results)
+    intro = ""
+    if case.meta.get("referee_by"):
+        intro = (f"Checked automatically after **{who}** posted a review." if case.meta.get("referee_auto")
+                 else f"Requested by @{who}.")
+    lines = [f"### 🧑‍⚖️ Verdict referee — {n} review comment{'s' if n != 1 else ''} checked by running code", "",
+             intro, ""]
+    if results:
+        lines += _referee_lines(results, verdict.case_id, "")[1:]
+    else:
+        lines += ["No review comments from other reviewers to check.", ""]
+    c = verdict.cost
+    lines += ["---", f"<sub>Case `{verdict.case_id}` · {c.calls} AI calls · evidence sha256 "
+                     f"`{(verdict.evidence_sha256 or '')[:12]}` · only owners, members and collaborators can ask · "
+                     f"Verdict never approves, merges or deploys.</sub>"]
+    return redact_secrets("\n".join(l for l in lines if l is not None))
 
 
 def render_incident_issue(verdict: Verdict, case: Case | None = None) -> tuple[str, str]:

@@ -76,6 +76,9 @@ def _payload(kind: str, verdict: Verdict, case: Case, action_payload: dict[str, 
 
 def _payload_raw(kind: str, verdict: Verdict, case: Case, action_payload: dict[str, Any]) -> dict[str, Any]:
     if kind == "post_comment":
+        if case.meta.get("mode") == "referee":
+            from .render import render_referee
+            return {"body": render_referee(verdict, case)}
         if case.meta.get("question"):
             from .render import render_answer
             return {"body": render_answer(verdict, case)}

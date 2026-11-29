@@ -42,6 +42,36 @@ class GitHubReader:
             "files": files,
         }
 
+    def review_comments(self, pr_number, limit=40, review_id=None):
+        """Comments other reviewers left on a pull request (conversation, review bodies, inline), oldest first.
+        Untrusted text: cleaned here, checked for injections by the referee before anything runs."""
+        pr = self.repo.get_pull(int(pr_number))
+        out = []
+
+        def add(kind, obj, **extra):
+            user = getattr(obj, "user", None)
+            body = getattr(obj, "body", None) or ""
+            if not body.strip():
+                return
+            out.append({"id": f"{kind[0]}{obj.id}", "kind": kind, "body": clean(body, 4000),
+                        "author": clean(getattr(user, "login", "") or "", 100),
+                        "author_type": getattr(user, "type", "") or "",
+                        "url": getattr(obj, "html_url", None),
+                        "created": str(getattr(obj, "created_at", "") or ""), **extra})
+
+        if review_id is None:
+            for c in islice(pr.get_issue_comments(), 100):
+                add("conversation", c)
+        for r in islice(pr.get_reviews(), 50):
+            if review_id is None or r.id == review_id:
+                add("review", r)
+        for c in islice(pr.get_review_comments(), 100):
+            if review_id is None or getattr(c, "pull_request_review_id", None) == review_id:
+                add("inline", c, path=clean(c.path or "", 300),
+                    line=getattr(c, "line", None) or getattr(c, "original_line", None))
+        out.sort(key=lambda x: x["created"])
+        return out[-limit:]
+
     def get_issue(self, number):
         issue = self.repo.get_issue(int(number))
 

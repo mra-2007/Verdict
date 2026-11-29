@@ -721,6 +721,8 @@ class CaseRunner:
 
         if c.type == CaseType.PR and c.meta.get("question"):
             return self._answer(tracker)
+        if c.type == CaseType.PR and c.meta.get("mode") == "referee":
+            return self._referee_only(tracker)
         if c.type == CaseType.PR:
             self.triage = triage_pr(c, self.judge.repo if self.judge else None, self.llm, tracker, self.trace)
             self._author_record()
@@ -795,6 +797,8 @@ class CaseRunner:
             if not run_skeptic(findings, self.deps, case_text, rnd, counter):
                 break
 
+        if c.meta.get("review_comments") and not self.policy.kill_switch_active(c.case_id):
+            self.referee_results = self._run_referee(tracker)     # other reviewers' comments, checked by code
         for board in self.boards.values():
             board.close_open()
         budget_hit = any("budget" in r for r in self.stop_reasons)
@@ -876,6 +880,29 @@ class CaseRunner:
         self.answer_text = clean(outcome.summary or "", 800)
         status = VerdictStatus.STOPPED if outcome.stop_reason == "kill_switch" else VerdictStatus.COMPLETE
         return self._finish(built, status, tracker, None)
+
+    def _run_referee(self, tracker: BudgetTracker) -> list[dict[str, Any]]:
+        """Fact-check other reviewers' comments by running code (see agents/referee.py)."""
+        from . import referee as R
+        c = self.case
+        comments = R.comments_from_meta(c.meta.get("review_comments"))
+        if not comments:
+            return []
+        try:
+            return R.referee(comments, judge=self.judge, base=c.base_ref, head=c.head_ref, llm=self.llm,
+                             budget=tracker, trace=self.trace, case_id=c.case_id,
+                             stopped=lambda: self.policy.kill_switch_active(c.case_id))
+        except Exception as exc:          # the referee must never break the review it is part of
+            self.trace.emit(TraceEvent(case_id=c.case_id, actor="referee", type=TraceType.ERROR,
+                                       data={"referee": clean(str(exc), 300)}))
+            return []
+
+    def _referee_only(self, tracker: BudgetTracker) -> Verdict:
+        """Referee mode ('@verdict referee'): check every review comment on the PR; reply, nothing else."""
+        c = self.case
+        self.referee_results = self._run_referee(tracker)
+        stopped = self.policy.kill_switch_active(c.case_id)
+        return self._finish([], VerdictStatus.STOPPED if stopped else VerdictStatus.COMPLETE, tracker, None)
 
     def _shadow_replay(self) -> None:
         """Code-only check after the agents: real inputs from the repo's own tests replayed on the new code.
@@ -1160,9 +1187,14 @@ class CaseRunner:
     def _finish(self, findings: list[Finding], status: VerdictStatus, tracker: BudgetTracker,
                 note: str | None) -> Verdict:
         c = self.case
-        ask = bool(c.meta.get("question"))          # ask mode: reply to a maintainer, nothing else
+        referee_mode = c.meta.get("mode") == "referee"
+        ask = bool(c.meta.get("question")) or referee_mode   # reply-only modes: answer a maintainer, nothing else
         labels = [] if ask else self._labels(findings)
-        if ask:
+        if referee_mode:
+            from .referee import summary_line
+            line = summary_line(getattr(self, "referee_results", []) or [])
+            summary = "[code] Referee: " + (line or "no review comments to check")
+        elif ask:
             proven = [f for f in findings if f.verdict == V.PROVEN]
             # the AI ran out of steps before answering: the answer is the proven result, written by code
             summary = getattr(self, "answer_text", "") or (
@@ -1268,7 +1300,8 @@ class CaseRunner:
         verdict = Verdict(case_id=c.case_id, status=status, summary=summary, findings=findings, labels=labels,
                           actions=actions, cost=tracker.cost, evidence_file=ev_path, fix=fix_meta,
                           evidence_sha256=sha256_text(blob), hypotheses=hyps,
-                          triage={k: v for k, v in (self.triage or {}).items()})
+                          triage={k: v for k, v in (self.triage or {}).items()},
+                          referee=list(getattr(self, "referee_results", []) or []))
         self.trace.emit(TraceEvent(case_id=c.case_id, actor="runner", type=TraceType.CASE_END,
                                    data={"status": status.value, "findings": len(findings), "labels": labels,
                                          "cost": tracker.cost.model_dump(), "stop_reasons": self.stop_reasons,

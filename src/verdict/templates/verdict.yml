@@ -16,7 +16,9 @@ on:
   repository_dispatch:
     types: [verdict-alert]       # monitoring alerts (see docs)
   issue_comment:
-    types: [created]             # "@verdict <question>" on a PR, by owners/members/collaborators only
+    types: [created]             # "@verdict <question>" or "@verdict referee" on a PR, by owners/members/collaborators only
+  pull_request_review:
+    types: [submitted]           # another AI reviewer (a bot) posted a review: Verdict referees it by running code
 
 permissions:
   contents: write                # only agent/verdict-* branches for draft PRs (enforced by Verdict's policy gate)
@@ -26,13 +28,16 @@ permissions:
   actions: read                  # read failed CI logs
 
 concurrency:
-  group: verdict-${{ github.event.pull_request.number || github.event.issue.number || github.run_id }}
+  # per event kind: a question or a referee run never cancels a running review of the same PR
+  group: verdict-${{ github.event_name }}-${{ github.event.pull_request.number || github.event.issue.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
   verdict:
     if: >-
       (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'failure') &&
+      (github.event_name != 'pull_request_review' || (github.event.review.user.type == 'Bot' &&
+       github.event.pull_request.head.repo.full_name == github.repository)) &&
       (github.event_name != 'issue_comment' || (github.event.issue.pull_request &&
        startsWith(github.event.comment.body, '@verdict') &&
        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)))
@@ -45,7 +50,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Fetch the pull request head as data (not executed here)
-        if: github.event_name == 'pull_request_target'
+        if: github.event_name == 'pull_request_target' || github.event_name == 'pull_request_review'
         run: git fetch --no-tags origin "+refs/pull/${{ github.event.pull_request.number }}/head:refs/verdict/pr-head"
       - name: Fetch the pull request head for a question (data, not executed here)
         if: github.event_name == 'issue_comment'

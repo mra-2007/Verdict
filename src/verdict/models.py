@@ -260,6 +260,7 @@ class Verdict(BaseModel):
     hypotheses: list[Hypothesis] = Field(default_factory=list)
     triage: dict[str, Any] = Field(default_factory=dict)
     fix: dict[str, Any] | None = None      # a fix Verdict wrote and proved (Fix-it), or None
+    referee: list[dict[str, Any]] = Field(default_factory=list)   # other reviewers' comments, checked by code
 
 
 class TraceEvent(BaseModel):
