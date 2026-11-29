@@ -234,3 +234,24 @@ def test_open_model_defaults_follow_the_keys_present():
     assert local["strong"] == ["ollama_chat/qwen3-coder:30b"] and local["local"]
     off = describe_config({"NVIDIA_NIM_API_KEY": "x", "VERDICT_EMBED_MODEL": "off"})
     assert off["embed"] is None
+
+
+def test_discovery_picks_live_models_per_family(monkeypatch, tmp_path):
+    from verdict.models_llm import client as cl
+    ids = ["nvidia/nemotron-3-ultra-550b-a55b", "qwen/qwen3.5-397b-a17b", "qwen/qwen3-coder-next-80b",
+           "moonshotai/kimi-k2.6", "deepseek-ai/deepseek-v4-flash", "z-ai/glm-5.1", "nvidia/nv-embedcode-8b-v2",
+           "qwen/qwen3-vl-235b"]
+
+    class R:
+        def __init__(self, data): self._d = data
+        def json(self): return self._d
+    import httpx
+    monkeypatch.setattr(httpx, "get", lambda url, **k: R({"data": [{"id": i} for i in ids]}) if "nvidia" in url
+                        else R({"data": [{"id": "qwen/qwen3-coder:free"}, {"id": "openai/gpt-oss-120b:free"}]}))
+    got = cl.discover_models({"NVIDIA_NIM_API_KEY": "k", "OPENROUTER_API_KEY": "k"}, cache_dir=str(tmp_path))
+    assert got["council"][:4] == ["nvidia_nim/qwen/qwen3-coder-next-80b", "nvidia_nim/moonshotai/kimi-k2.6",
+                                  "nvidia_nim/deepseek-ai/deepseek-v4-flash", "nvidia_nim/z-ai/glm-5.1"]
+    assert got["coder"][0] == "nvidia_nim/qwen/qwen3-coder-next-80b"
+    assert got["embed"] == "nvidia_nim/nvidia/nv-embedcode-8b-v2"
+    cfg = cl.describe_config({"NVIDIA_NIM_API_KEY": "k"}, discover=lambda env: got)
+    assert cfg["council"][0] == "nvidia_nim/qwen/qwen3-coder-next-80b" and cfg["embed"] == got["embed"]

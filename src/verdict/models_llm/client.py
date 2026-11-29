@@ -200,6 +200,11 @@ class LiteLLMClient:
                         errors.append(f"{model}: daily quota reached ({_redact(msg)[:200]})")
                         self.failures.append({"model": model, "error": "DailyQuota", "detail": msg})
                         break
+                    if name == "NotFoundError" or "error code: 410" in low or " gone" in low or "end of life" in low:
+                        self.exhausted.add(model)   # retired or unknown model id: never call it again this run
+                        errors.append(f"{model}: model not available ({_redact(msg)[:160]})")
+                        self.failures.append({"model": model, "error": "ModelGone", "detail": msg})
+                        break
                     if name == "ValueError" and "empty reply" in low and not shrunk:
                         shrunk = True        # reasoning used the whole budget: same model, bigger budget
                         out_tokens = min(4000, out_tokens * 2)
@@ -332,7 +337,88 @@ DEFAULT_EMBED = [("NVIDIA_NIM_API_KEY", "nvidia_nim/nvidia/nv-embedcode-7b-v1")]
 LOCAL_PREFIXES = ("ollama/", "ollama_chat/")   # models on your own machine: no key, code never leaves it
 
 
-def describe_config(env: dict[str, str] | None = None) -> dict[str, Any]:
+# ------------------------------------------------------------------ model discovery
+# Free model lists change (NVIDIA retired Qwen3-Coder/Kimi K2 ids in 2026). When the council/coder/embedding
+# defaults are in use, Verdict asks each provider which models it serves today and picks the best open model of
+# each family from that list. Cached for a day; any error keeps the static defaults.
+FAMILY_PREFS = [   # (family, preferred name fragments in order)
+    ("qwen", ["qwen3-coder", "qwen3.6", "qwen3.5", "qwen3"]),
+    ("moonshotai", ["kimi-k3", "kimi-k2.6", "kimi-k2.5", "kimi-k2"]),
+    ("deepseek", ["deepseek-v4", "deepseek-v3.2", "deepseek-v3.1", "deepseek-v3"]),
+    ("glm", ["glm-5", "glm5", "glm-4.7", "glm4.7"]),
+    ("minimax", ["minimax-m3", "minimax-m2"]),
+]
+CODER_PREFS = ["qwen3-coder", "devstral", "deepseek-v4", "kimi-k2", "glm-5", "qwen3"]
+
+
+def _rank_pick(ids: list[str], prefs: list[str], exclude: tuple[str, ...] = ("embed", "vl", "vision", "guard",
+                                                                              "reward", "safety", "rerank")) -> str | None:
+    usable = [i for i in ids if not any(x in i.lower() for x in exclude)]
+    for frag in prefs:
+        hits = sorted((i for i in usable if frag in i.lower()), key=lambda i: ("instruct" not in i.lower(), -len(i)))
+        if hits:
+            return hits[0]
+    return None
+
+
+def discover_models(env: dict[str, str], cache_dir: str = os.path.join(".verdict", "cache"),
+                    max_age_s: int = 86400) -> dict[str, list[str] | str | None]:
+    """{'council': [...], 'coder': [...], 'embed': str|None} from the providers' live model lists."""
+    import time as _t
+    path = os.path.join(cache_dir, "models.json")
+    try:
+        if _t.time() - os.path.getmtime(path) < max_age_s:
+            with open(path, encoding="utf-8") as fh:
+                return json.load(fh)
+    except (OSError, ValueError):
+        pass
+    import httpx
+    out: dict[str, Any] = {"council": [], "coder": [], "embed": None}
+    if env.get("NVIDIA_NIM_API_KEY"):
+        try:
+            r = httpx.get("https://integrate.api.nvidia.com/v1/models", timeout=15,
+                          headers={"Authorization": f"Bearer {env['NVIDIA_NIM_API_KEY'].strip()}"})
+            ids = [m["id"] for m in r.json().get("data", [])]
+            for fam, prefs in FAMILY_PREFS:
+                pick = _rank_pick(ids, prefs)
+                if pick:
+                    out["council"].append(f"nvidia_nim/{pick}")
+            coder = _rank_pick(ids, CODER_PREFS)
+            if coder:
+                out["coder"].append(f"nvidia_nim/{coder}")
+            emb = next((i for i in ids if "embedcode" in i.lower()), None) or \
+                next((i for i in ids if "embed" in i.lower() and "code" in i.lower()), None)
+            out["embed"] = f"nvidia_nim/{emb}" if emb else None
+        except Exception:
+            pass
+    if env.get("OPENROUTER_API_KEY"):
+        try:
+            r = httpx.get("https://openrouter.ai/api/v1/models", timeout=15)
+            free = [m["id"] for m in r.json().get("data", []) if str(m.get("id", "")).endswith(":free")]
+            have = {family(m) for m in out["council"]}
+            for fam, prefs in FAMILY_PREFS:
+                pick = _rank_pick(free, prefs)
+                if pick and family(f"openrouter/{pick}") not in have:
+                    out["council"].append(f"openrouter/{pick}")
+            coder = _rank_pick(free, CODER_PREFS)
+            if coder:
+                out["coder"].append(f"openrouter/{coder}")
+        except Exception:
+            pass
+    if out["council"] or out["coder"] or out["embed"]:
+        try:
+            os.makedirs(cache_dir, exist_ok=True)
+            with open(path, "w", encoding="utf-8") as fh:
+                json.dump(out, fh)
+        except OSError:
+            pass
+    return out
+
+
+def describe_config(env: dict[str, str] | None = None, discover=None) -> dict[str, Any]:
+    if discover is None and env is None and os.environ.get("VERDICT_DISCOVER", "on").lower() not in ("off", "0", "no") \
+            and not os.environ.get("VERDICT_MOCK_REPLAY"):
+        discover = discover_models      # real runs: ask providers which models they serve today
     env = env if env is not None else dict(os.environ)
     cheap, strong, fb = (_split(env.get(k)) for k in ("VERDICT_MODEL_CHEAP", "VERDICT_MODEL_STRONG",
                                                       "VERDICT_MODEL_FALLBACK"))
@@ -346,13 +432,16 @@ def describe_config(env: dict[str, str] | None = None) -> dict[str, Any]:
         defaulted = bool(strong)
 
     council, coder = _split(env.get("VERDICT_MODEL_COUNCIL")), _split(env.get("VERDICT_MODEL_CODER"))
+    found = discover(env) if discover and not (council and coder and env.get("VERDICT_EMBED_MODEL")) else {}
     if not council:
-        council = [m for key, models in DEFAULT_COUNCIL if env.get(key) for m in models]
+        council = list(found.get("council") or []) or \
+            [m for key, models in DEFAULT_COUNCIL if env.get(key) for m in models]
     if not coder:
-        coder = [m for key, models in DEFAULT_CODER if env.get(key) for m in models]
+        coder = list(found.get("coder") or []) or [m for key, models in DEFAULT_CODER if env.get(key) for m in models]
     if not fb:
         fb = [m for key, models in DEFAULT_FALLBACK if env.get(key) for m in models if m not in strong]
-    embed = env.get("VERDICT_EMBED_MODEL") or next((m for key, m in DEFAULT_EMBED if env.get(key)), None)
+    embed = env.get("VERDICT_EMBED_MODEL") or (found.get("embed") if found else None) or \
+        (None if found else next((m for key, m in DEFAULT_EMBED if env.get(key)), None))
     if str(embed).lower() in ("off", "none", "0"):
         embed = None
 
