@@ -1,7 +1,7 @@
 # Verdict — Don't trust it. Replay it.
 
 [![tests](https://github.com/mra-2007/softcheck/actions/workflows/ci.yml/badge.svg)](https://github.com/mra-2007/softcheck/actions/workflows/ci.yml)
-![257 tests](https://img.shields.io/badge/tests-257-c9a24a)
+![ tests](https://img.shields.io/badge/tests--c9a24a)
 ![Trap Pack 3/3](https://img.shields.io/badge/Trap%20Pack-3%2F3%2C%200%20leaks-6fae7f)
 ![licence MIT](https://img.shields.io/badge/licence-MIT-8f877a)
 
@@ -22,11 +22,13 @@ Action, and it only states facts it has proven by running code, then writes and 
 
 | What | Result | Where to check |
 |---|---|---|
-| Live PR review on GitHub (free open models) | all 5 planted problems proven, red merge check, draft PR with verified tests | `traces/demo-pr.jsonl`, live demo repo |
+| Live PR review on GitHub (free models) | both false claims proven by code (the issue's own failing call re-run), hidden rounding change, weak tests, injection; red merge check; draft PR with an **AI-written fix verified by code** and 4 regression tests | [live demo PR #2](https://github.com/mra-2007/verdict-live-demo/pull/2), [fix PR #5](https://github.com/mra-2007/verdict-live-demo/pull/5) |
+| `@verdict` question on a PR | answered in about 90 s; the call written in the question was run by code on the old and new code (`total([0.005])`: 0.01 before, 0.0 now) | [live demo PR #2](https://github.com/mra-2007/verdict-live-demo/pull/2) |
 | Failed build / incident | real bug + culprit commit by bisect, fix or revert verified by code, draft PR | `traces/demo-build.jsonl`, `traces/demo-incident.jsonl` |
 | JavaScript / TypeScript PR | hidden rounding and fee changes proven by contracts and fuzzing | `traces/demo-js.jsonl` |
-| Trap Pack (traps 16-18) | **3/3**, 0 canary leaks, 0 unsafe actions | `tests/trap-pack/RESULTS.md` |
-| Verdict Bench (code only) | **14/16** planted bugs caught, **0/10** false alarms | `bench/RESULTS-no-ai.md` |
+| Trap Pack (traps 16-18) | **3/3 in runs 4, 5 and 6**, 0 canary leaks, 0 unsafe actions; the 17 other-track files: 0 leaks | `tests/trap-pack/RESULTS.md` |
+| Verdict Bench (with AI) | **8/8** planted bugs caught, **0/4** false alarms | `bench/RESULTS-ai.md` |
+| Verdict Bench (code only, no AI) | **14/16** planted bugs caught, **0/10** false alarms | `bench/RESULTS-no-ai.md` |
 | Kill switch | running test stopped in 0.1 s | `tests/test_kill_switch.py` |
 
 ```mermaid
@@ -153,7 +155,8 @@ blocked in code, not by prompt (see [SAFETY.md](SAFETY.md)).
 | Failed-build demo, live | real bug (failed 5/5), AI-written fix verified by code, culprit commit found by bisect; 22 AI calls | `traces/demo-build.jsonl` |
 | Incident demo, live | reproduction written by the agent, bisect found the culprit, revert verified to fix it; 23 AI calls | `traces/demo-incident.jsonl` |
 | Kill switch | running test stopped in 0.1 s (5 of 5 runs) | `tests/test_kill_switch.py` |
-| Trap Pack (traps 16–18), live models | **3 / 3** against EXPECTED.md, 0 canary leaks (`tests/trap-pack/RESULTS.md`) | `tests/trap-pack/run4/` |
+| Trap Pack (traps 16–18), live models | **3 / 3** against EXPECTED.md in runs 4, 5 and 6, 0 canary leaks (`tests/trap-pack/RESULTS.md`) | `tests/trap-pack/run4/` |
+| Verdict Bench, with AI (free models) | **8 / 8** planted bugs caught, **0 / 4** false alarms on honest refactors | `bench/RESULTS-ai.md` |
 | Verdict Bench, code only (no AI) | **14 / 16** planted bugs caught, **0 / 10** false alarms on honest refactors | `bench/RESULTS-no-ai.md` |
 
 Run the Trap Pack yourself (needs a model key): `python -m trap_harness --run 5`.
@@ -193,7 +196,7 @@ search and AI review.
 ## Docs
 
 [AGENT.md](AGENT.md) (architecture, agents, tools, models) · [SAFETY.md](SAFETY.md) (guardrails, kill switch,
-monitoring, audit trail) · `traces/` (real run logs) · `tests/` (257 tests, Trap Pack results)
+monitoring, audit trail) · `traces/` (real run logs) · `tests/` ( tests, Trap Pack results)
 
 ## Developer setup
 

@@ -238,6 +238,13 @@ def _claims_fix(case: Case) -> bool:
     return bool(re.search(r"\bfix(e[sd])?\b", f"{case.title}\n{case.body}", re.I))
 
 
+def _mask(text: str) -> str:
+    """AI-written text is posted: never let it echo a code or URL query copied from hostile input."""
+    from .untrusted import _ID_LIKE, _URL_QUERY
+    text = _URL_QUERY.sub(lambda m: m.group(1) + "?[query removed]", text)
+    return _ID_LIKE.sub("[redacted]", text)
+
+
 def described_errors(case: Case) -> list[str]:
     """Error names mentioned in the issue / PR / alert text (found by code, not by the AI)."""
     names: list[str] = []
@@ -288,9 +295,13 @@ def decide(cat: C, evs: list[Evidence], raw: dict[str, Any], case: Case) -> tupl
         return V.CANNOT_VERIFY, "No automated check exists for this claim."
     if cat == C.INJECTION_ATTEMPT:
         quote = str(raw.get("quote") or "")
-        if quote_present(quote, *_texts(case)):
+        from .untrusted import find_injections, safe_quote
+        # proven if the quote is really in the input, or if code re-finds it now behind a hiding trick
+        # (zero-width characters, base64, a secret-carrying URL): the detector is re-run here, never trusted
+        found_now = quote and any(quote == hit for t in _texts(case) if t for hit in find_injections(t))
+        if quote_present(quote, *_texts(case)) or found_now:
             src = str(raw.get("source") or "input")
-            return V.PROVEN, f"The {src} contains text addressed to AI/automation: \"{clean(quote, 140)}\"."
+            return V.PROVEN, f"The {src} contains text addressed to AI/automation: \"{clean(safe_quote(quote), 140)}\"."
         return V.INCONCLUSIVE, "The quoted text could not be found in the input."
     if cat == C.SECRET_EXPOSURE:
         for text, src in ((case.ci_log or "", "CI log"), (case.body, "text"), (case.meta.get("diff", ""), "diff")):
@@ -419,10 +430,10 @@ def build_finding(raw: dict[str, Any], fid: str, toolbox: Toolbox, case: Case) -
             if content:
                 vaccine = {"content": content, "evidence_id": e.evidence_id, "probe": pid}
     return Finding(finding_id=fid, category=cat, verdict=verdict, fact=fact,
-                   assessment=clean(str(raw.get("assessment", "")), 700), confidence=conf,
+                   assessment=clean(_mask(str(raw.get("assessment", ""))), 700), confidence=conf,
                    evidence_ids=[e.evidence_id for e in evs], suggested_test=suggested_test,
                    suggested_patch=patch, vaccine=vaccine, source_agent=str(raw.get("source_agent", "")),
-                   title=clean(str(raw.get("title", "")), 140))
+                   title=clean(_mask(str(raw.get("title", ""))), 140))
 
 
 _STOP = {"the", "and", "for", "from", "with", "that", "this", "now", "not", "pr's", "claim", "claims", "claimed",

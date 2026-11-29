@@ -66,6 +66,15 @@ class FileOutbox:
 
 
 def _payload(kind: str, verdict: Verdict, case: Case, action_payload: dict[str, Any]) -> dict[str, Any]:
+    out = _payload_raw(kind, verdict, case, action_payload)
+    from ..agents.untrusted import mask_codes
+    for key in ("body", "title"):           # last line of defence: nothing posted echoes a code from hostile input
+        if isinstance(out.get(key), str):
+            out[key] = mask_codes(out[key])
+    return out
+
+
+def _payload_raw(kind: str, verdict: Verdict, case: Case, action_payload: dict[str, Any]) -> dict[str, Any]:
     if kind == "post_comment":
         if case.meta.get("question"):
             from .render import render_answer
