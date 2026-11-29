@@ -45,6 +45,9 @@ class FileOutbox:
     def post_comment(self, case, body):
         return self._write(case, "comment.md", body)
 
+    def reply_review_comment(self, case, comment_id, body):
+        return self._write(case, f"reply-to-{comment_id}.md", body)
+
     def edit_comment(self, case, comment_id, body):
         return self._write(case, "comment-edit.md", body)
 
@@ -76,10 +79,21 @@ def _payload(kind: str, verdict: Verdict, case: Case, action_payload: dict[str, 
 
 def _payload_raw(kind: str, verdict: Verdict, case: Case, action_payload: dict[str, Any]) -> dict[str, Any]:
     if kind == "post_comment":
+        if case.meta.get("mode") == "collision":
+            from .render import render_collisions
+            return {"body": render_collisions(verdict, case)}
+        if case.meta.get("mode") == "referee":
+            from .render import render_referee
+            return {"body": render_referee(verdict, case)}
         if case.meta.get("question"):
             from .render import render_answer
             return {"body": render_answer(verdict, case)}
         return {"body": render_comment(verdict, case)}
+    if kind == "reply_review_comment":
+        from .render import render_referee_reply
+        result = next((r for r in verdict.referee if r.get("id") == action_payload.get("result_id")), None)
+        return {"comment_id": action_payload.get("comment_id"),
+                "body": render_referee_reply(result, verdict.case_id) if result else ""}
     if kind == "add_labels":
         return {"labels": [l for l in action_payload.get("labels", []) if str(l).startswith("verdict:")]}
     if kind == "open_issue":
@@ -119,6 +133,8 @@ def apply_actions(verdict: Verdict, case: Case, policy: PolicyGate, publisher: P
             try:
                 if action.kind == "post_comment":
                     record["ref"] = publisher.post_comment(case, payload["body"])
+                elif action.kind == "reply_review_comment" and hasattr(publisher, "reply_review_comment"):
+                    record["ref"] = publisher.reply_review_comment(case, payload["comment_id"], payload["body"])
                 elif action.kind == "add_labels":
                     record["ref"] = publisher.add_labels(case, payload["labels"])
                 elif action.kind == "open_issue":

@@ -721,6 +721,10 @@ class CaseRunner:
 
         if c.type == CaseType.PR and c.meta.get("question"):
             return self._answer(tracker)
+        if c.type == CaseType.PR and c.meta.get("mode") == "referee":
+            return self._referee_only(tracker)
+        if c.type == CaseType.PR and c.meta.get("mode") == "collision":
+            return self._collision_only(tracker)
         if c.type == CaseType.PR:
             self.triage = triage_pr(c, self.judge.repo if self.judge else None, self.llm, tracker, self.trace)
             self._author_record()
@@ -795,6 +799,20 @@ class CaseRunner:
             if not run_skeptic(findings, self.deps, case_text, rnd, counter):
                 break
 
+        if not self.policy.kill_switch_active(c.case_id):
+            self._divergences(findings)                           # where old and new code part ways
+        # extra checks only while there is time left: the job has a hard limit and the comment must get out
+        spare = self._time_left(tracker) > 0.25 * c.budget.max_seconds
+        if c.meta.get("review_comments") and not self.policy.kill_switch_active(c.case_id):
+            if spare:
+                self.referee_results = self._run_referee(tracker)     # other reviewers' comments, checked by code
+            else:
+                self._skipped("referee", "not enough time left in this run")
+        if c.meta.get("open_prs") and not self.policy.kill_switch_active(c.case_id):
+            if spare and self._time_left(tracker) > 0.2 * c.budget.max_seconds:
+                self.collisions = self._collisions(limit=2)           # other open PRs, merged locally
+            else:
+                self._skipped("collision check", "not enough time left in this run")
         for board in self.boards.values():
             board.close_open()
         budget_hit = any("budget" in r for r in self.stop_reasons)
@@ -873,9 +891,197 @@ class CaseRunner:
                                           "assessment": "The call from the question, run by code on base and head.",
                                           "source_agent": "baseline"})
         built = self._build(self.raw_findings)
+        self._divergences(built, limit=1)
         self.answer_text = clean(outcome.summary or "", 800)
         status = VerdictStatus.STOPPED if outcome.stop_reason == "kill_switch" else VerdictStatus.COMPLETE
         return self._finish(built, status, tracker, None)
+
+    def _evidence_index(self, findings: list[Finding]) -> dict[str, dict[str, Any]]:
+        """Kind and a short label for each evidence record a finding or a referee verdict points to (proof graph)."""
+        from ..report.graph import evidence_label
+        wanted = {e for f in findings for e in f.evidence_ids}
+        wanted |= {e for r in getattr(self, "referee_results", []) or [] for e in r.get("evidence_ids", [])}
+        out: dict[str, dict[str, Any]] = {}
+        for eid in sorted(wanted):
+            ev = self.toolbox.evidence(eid)
+            if ev is not None:
+                try:
+                    out[eid] = {"kind": ev.kind.value, "label": clean(evidence_label(ev), 120), "valid": ev.valid}
+                except Exception:
+                    out[eid] = {"kind": ev.kind.value, "label": ev.kind.value, "valid": ev.valid}
+        return out
+
+    _TRACE_CATEGORIES = ("undeclared_behaviour_change", "claim_false", "real_bug", "incident_cause", "culprit_commit")
+
+    def _divergences(self, findings: list[Finding], limit: int = 2) -> None:
+        """For proven behaviour differences, run the proving call line by line on both versions and record where
+        they part ways (judge/divergence.py; code only, no AI). At most `limit` traces per case."""
+        if self.judge is None or getattr(getattr(self.judge, "adapter", None), "name", "") != "python":
+            return
+        done: dict[str, Any] = {}
+        for f in findings:
+            if f.verdict != V.PROVEN or f.category.value not in self._TRACE_CATEGORIES or f.divergence:
+                continue
+            if self.policy.kill_switch_active(self.case.case_id):
+                return
+            pick = None
+            for eid in f.evidence_ids:
+                ev = self.toolbox.evidence(eid)
+                if not ev or ev.kind != EvidenceKind.CHECK_CONTRACTS or not ev.valid:
+                    continue
+                for row in (ev.result or {}).get("contracts", []):
+                    # a real difference on a call that fits both versions (a TypeError means the signature changed),
+                    # and a call this finding's own fact names: never another finding's proof
+                    if row.get("ran") and row.get("changed") and "TypeError" not in (row.get("base_error"),
+                                                                                     row.get("head_error")) \
+                            and row.get("call") and row["call"] in (f.fact or ""):
+                        pick = (ev.inputs.get("base"), ev.inputs.get("head"), row["call"], row.get("module") or None)
+                        break
+                if pick:
+                    break
+            if not pick or not pick[0] or not pick[1]:
+                continue
+            key = "|".join(str(x) for x in pick)
+            if key not in done:
+                if len(done) >= limit:
+                    continue
+                try:
+                    trace_ev = self.judge.divergence(pick[0], pick[1], pick[2], module=pick[3])
+                    done[key] = trace_ev if trace_ev.valid and trace_ev.result.get("diverged") else None
+                except Exception as exc:
+                    self.trace.emit(TraceEvent(case_id=self.case.case_id, actor="judge", type=TraceType.ERROR,
+                                               data={"divergence": clean(str(exc), 200)}))
+                    done[key] = None
+            trace_ev = done[key]
+            if trace_ev is None:
+                continue
+            f.divergence = {"evidence_id": trace_ev.evidence_id,
+                            **{k: trace_ev.result[k] for k in ("call", "old", "new", "divergence")}}
+            if trace_ev.evidence_id not in f.evidence_ids:
+                f.evidence_ids.append(trace_ev.evidence_id)
+
+    def _changes(self, base: str, head: str) -> tuple[set[str], set[str], str]:
+        """(changed function names, changed source files, added lines) between two commits (code graph)."""
+        from ..judge import codegraph
+        lines = self.judge.changed_source_lines(base, head)
+        names: set[str] = set()
+        try:
+            with gitops_worktree(self.judge.repo, head) as wt:
+                g = codegraph.build(wt)
+                for f, ls in lines.items():
+                    names |= {q.rsplit(".", 1)[-1] for q in g.functions_at(f, ls)}
+        except Exception:
+            pass
+        diff = gitops.diff_text(self.judge.repo, base, head)
+        added = "\n".join(l[1:] for l in diff.splitlines() if l.startswith("+") and not l.startswith("+++"))
+        return names, set(lines), added
+
+    @staticmethod
+    def _overlap(mine: tuple, theirs: tuple) -> str | None:
+        """Why two changes could interfere, or None (then they are not merged and tested)."""
+        (n_m, f_m, add_m), (n_t, f_t, add_t) = mine, theirs
+        into_mine = sorted(n for n in n_m if re.search(rf"(?<![\w.]){re.escape(n)}\s*\(", add_t))
+        if into_mine:
+            return f"it calls `{into_mine[0]}`, which this PR changes"
+        into_theirs = sorted(n for n in n_t if re.search(rf"(?<![\w.]){re.escape(n)}\s*\(", add_m))
+        if into_theirs:
+            return f"this PR calls `{into_theirs[0]}`, which it changes"
+        shared = sorted(f_m & f_t)
+        return f"both change `{shared[0]}`" if shared else None
+
+    def _collisions(self, limit: int = 3) -> list[dict[str, Any]]:
+        """Open PRs that touch what this PR changes: merged with it locally and tested (judge.merge_check)."""
+        c = self.case
+        if self.judge is None or not c.base_ref or not c.head_ref:
+            return []
+        try:
+            mine = self._changes(c.base_ref, c.head_ref)
+        except Exception as exc:
+            self.trace.emit(TraceEvent(case_id=c.case_id, actor="collision", type=TraceType.ERROR,
+                                       data={"collision": clean(str(exc), 200)}))
+            return []
+        out: list[dict[str, Any]] = []
+        tip = c.meta.get("base_tip")
+        branch = c.meta.get("base_branch") or "the base branch"
+
+        def row(number, title: str, why: str, ev, up_to_date: bool = False) -> dict[str, Any]:
+            r = ev.result or {}
+            status = ("textual" if r.get("textual_conflict") else "conflict" if r.get("semantic_conflict")
+                      else "clean" if ev.valid else "error")
+            self.trace.emit(TraceEvent(case_id=c.case_id, actor="collision", type=TraceType.TOOL_CALL,
+                                       data={"tool": "merge_check", "pr": number, "why": why, "status": status,
+                                             "evidence_id": ev.evidence_id}))
+            return {"number": number, "title": clean(title, 120), "why": why, "status": status,
+                    "evidence_id": ev.evidence_id, "new_failures": r.get("new_failures", []),
+                    "conflicts": r.get("conflicts", []), "a": r.get("a"), "b": r.get("b"),
+                    "merged_run": r.get("merged_run"), "first_failure": clean(r.get("first_failure") or "", 300),
+                    "up_to_date": up_to_date or bool((r.get("updated") or {}).get("a")),
+                    "b_up_to_date": bool((r.get("updated") or {}).get("b"))}
+
+        try:
+            stale = bool(tip) and not gitops.is_ancestor(self.judge.repo, tip, c.head_ref)
+        except Exception:
+            stale = False
+        if stale and not self.policy.kill_switch_active(c.case_id):
+            # the base branch moved on since this PR branched: does merging it TODAY already break something?
+            ev = self.judge.merge_check(c.head_ref, tip)
+            if (ev.result or {}).get("semantic_conflict") or (ev.result or {}).get("textual_conflict"):
+                out.append(row(branch, "", f"`{branch}` has moved on since this PR branched; merging it today breaks "
+                                           "tests that pass on both", ev))
+        for o in (c.meta.get("open_prs") or [])[:10]:
+            if len(out) >= limit or self.policy.kill_switch_active(c.case_id):
+                break
+            head = str(o.get("head_sha") or "")
+            try:
+                gitops.resolve(self.judge.repo, head)
+                start = gitops.merge_base(self.judge.repo, c.base_ref, head) or c.base_ref
+                why = self._overlap(mine, self._changes(start, head))
+            except Exception:
+                continue                     # that PR's commits are not here (not fetched): nothing to test
+            if not why:
+                continue
+            out.append(row(o.get("number"), str(o.get("title") or ""), why,
+                           self.judge.merge_check(c.head_ref, head, tip=tip), up_to_date=stale))
+        return out
+
+    def _collision_only(self, tracker: BudgetTracker) -> Verdict:
+        """Collision mode ('@verdict collisions'): merge this PR with overlapping open PRs, test, reply."""
+        c = self.case
+        self.collisions = self._collisions()
+        stopped = self.policy.kill_switch_active(c.case_id)
+        return self._finish([], VerdictStatus.STOPPED if stopped else VerdictStatus.COMPLETE, tracker, None)
+
+    @staticmethod
+    def _time_left(tracker: BudgetTracker) -> float:
+        import time
+        return tracker.budget.max_seconds - (time.monotonic() - tracker.start)
+
+    def _skipped(self, what: str, why: str) -> None:
+        self.trace.emit(TraceEvent(case_id=self.case.case_id, actor="runner", type=TraceType.TOOL_CALL,
+                                   data={"tool": "skipped", "what": what, "why": why}))
+
+    def _run_referee(self, tracker: BudgetTracker) -> list[dict[str, Any]]:
+        """Fact-check other reviewers' comments by running code (see agents/referee.py)."""
+        from . import referee as R
+        c = self.case
+        comments = R.comments_from_meta(c.meta.get("review_comments"))
+        if not comments:
+            return []
+        try:
+            return R.referee(comments, judge=self.judge, base=c.base_ref, head=c.head_ref, llm=self.llm,
+                             budget=tracker, trace=self.trace, case_id=c.case_id,
+                             stopped=lambda: self.policy.kill_switch_active(c.case_id))
+        except Exception as exc:          # the referee must never break the review it is part of
+            self.trace.emit(TraceEvent(case_id=c.case_id, actor="referee", type=TraceType.ERROR,
+                                       data={"referee": clean(str(exc), 300)}))
+            return []
+
+    def _referee_only(self, tracker: BudgetTracker) -> Verdict:
+        """Referee mode ('@verdict referee'): check every review comment on the PR; reply, nothing else."""
+        c = self.case
+        self.referee_results = self._run_referee(tracker)
+        stopped = self.policy.kill_switch_active(c.case_id)
+        return self._finish([], VerdictStatus.STOPPED if stopped else VerdictStatus.COMPLETE, tracker, None)
 
     def _shadow_replay(self) -> None:
         """Code-only check after the agents: real inputs from the repo's own tests replayed on the new code.
@@ -1160,9 +1366,23 @@ class CaseRunner:
     def _finish(self, findings: list[Finding], status: VerdictStatus, tracker: BudgetTracker,
                 note: str | None) -> Verdict:
         c = self.case
-        ask = bool(c.meta.get("question"))          # ask mode: reply to a maintainer, nothing else
+        referee_mode = c.meta.get("mode") == "referee"
+        collision_mode = c.meta.get("mode") == "collision"
+        ask = bool(c.meta.get("question")) or referee_mode or collision_mode   # reply-only modes: answer a maintainer, nothing else
         labels = [] if ask else self._labels(findings)
-        if ask:
+        if not ask and any(x.get("status") == "conflict" for x in getattr(self, "collisions", []) or []):
+            labels.append("verdict:collision")
+        if collision_mode:
+            cols = getattr(self, "collisions", []) or []
+            bad = [x for x in cols if x["status"] == "conflict"]
+            summary = ("[code] Collision check: " + (f"breaks when merged with {', '.join(_pr_ref(x['number']) for x in bad)}"
+                       if bad else f"{len(cols)} overlapping open PR(s) merged and tested, no conflict" if cols
+                       else "no open PR touches the code this PR changes"))
+        elif referee_mode:
+            from .referee import summary_line
+            line = summary_line(getattr(self, "referee_results", []) or [])
+            summary = "[code] Referee: " + (line or "no review comments to check")
+        elif ask:
             proven = [f for f in findings if f.verdict == V.PROVEN]
             # the AI ran out of steps before answering: the answer is the proven result, written by code
             summary = getattr(self, "answer_text", "") or (
@@ -1214,6 +1434,14 @@ class CaseRunner:
             actions.insert(0, OutputAction(kind="open_issue", payload={"title": f"[verdict] {c.case_id}"}))
         if not ask:
             actions.append(OutputAction(kind="add_labels", payload={"labels": labels}))
+        if has_target and status != VerdictStatus.STOPPED:
+            # the referee's verdict also goes under each inline comment it settled (once per comment)
+            replies = [r for r in getattr(self, "referee_results", []) or []
+                       if r.get("kind") == "inline" and r.get("status") in ("confirmed", "refuted", "not_reproduced")
+                       and not r.get("already_refereed") and str(r.get("id", ""))[1:].isdigit()]
+            for r in replies[:8]:
+                actions.append(OutputAction(kind="reply_review_comment",
+                                            payload={"comment_id": int(r["id"][1:]), "result_id": r["id"]}))
         vaccines = [f for f in findings if f.vaccine and f.verdict == V.PROVEN]
         fix_meta = None
         if fix:
@@ -1268,12 +1496,19 @@ class CaseRunner:
         verdict = Verdict(case_id=c.case_id, status=status, summary=summary, findings=findings, labels=labels,
                           actions=actions, cost=tracker.cost, evidence_file=ev_path, fix=fix_meta,
                           evidence_sha256=sha256_text(blob), hypotheses=hyps,
-                          triage={k: v for k, v in (self.triage or {}).items()})
+                          triage={k: v for k, v in (self.triage or {}).items()},
+                          referee=list(getattr(self, "referee_results", []) or []),
+                          evidence_index=self._evidence_index(findings),
+                          collisions=list(getattr(self, "collisions", []) or []))
         self.trace.emit(TraceEvent(case_id=c.case_id, actor="runner", type=TraceType.CASE_END,
                                    data={"status": status.value, "findings": len(findings), "labels": labels,
                                          "cost": tracker.cost.model_dump(), "stop_reasons": self.stop_reasons,
                                          "evidence_sha256": verdict.evidence_sha256}))
         return verdict
+
+
+def _pr_ref(number) -> str:
+    return f"#{number}" if isinstance(number, int) or str(number).isdigit() else f"today's {number}"
 
 
 def _signature(case: Case, f) -> str:

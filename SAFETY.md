@@ -9,12 +9,13 @@ code and covered by a test; the trace (audit trail) shows each decision.
 ## 1. Guardrails enforced in code
 
 ### What Verdict can do (allowlist)
-Verdict has exactly six outputs, checked by the policy gate (`src/verdict/policy/gate.py`, `check_output`):
+Verdict has exactly seven outputs, checked by the policy gate (`src/verdict/policy/gate.py`, `check_output`):
 
 | Output | Limits enforced by code |
 |---|---|
 | `post_comment` | text only; blocked if it contains a canary or an unmasked secret. An `@verdict` question gets only this output (no labels, status or PR) |
 | `edit_comment` | only comments Verdict itself created |
+| `reply_review_comment` | the referee's verdict, only on a pull request, only under an inline review comment it checked in this case, non-empty and at most 2000 characters; at most 8 per run and never twice in one thread |
 | `add_labels` | only labels in the `verdict:` namespace |
 | `open_issue` | only for incidents and for CI failures that have no PR to comment on, `[verdict]` titles |
 | `open_draft_pr` | draft only, branch `agent/verdict-<case>` only, no skipped/weakened tests, no CI files. Files: **tests only**, plus (a) docs files for a maintainer's docs issue, or (b) the exact source files of a fix that code verified (`verify_fix`: every broken check now holds, every passing check still holds, suite passes, anti-cheat clean). `.github/` is never allowed |
@@ -32,6 +33,18 @@ Each role has its own tool list (`ROLE_TOOLS` in `src/verdict/agents/tools.py`);
 `@verdict <question>` PR comments are answered only for repository owners, members and collaborators; bots and
 everyone else are ignored, both in the workflow `if:` and again in code (`triggers.py::_question_case`). The
 question is wrapped as untrusted data like PR text.
+
+### Other reviewers' comments (referee) and other open PRs (collision check)
+- Review comments by other bots and people are untrusted data: comments with instructions aimed at AI reviewers
+  are reported (never shown, never run); the rest become predictions that the AI never sees results for before
+  they are fixed in the trace. Only literal calls to the repository's own module-level functions run (no dunders,
+  no builtins), inside the same sandbox as every other experiment. A verdict of *refuted* needs the comment's own
+  call or value; an input chosen by AI can at most be *not reproduced* (`tests/test_referee.py`).
+- Bot reviews are refereed automatically only for pull requests from the same repository (the workflow `if:`), and
+  a referee or question run never cancels a running review (the concurrency group is per event kind).
+- The collision check fetches other open PRs' commits as data, merges them with the reviewed PR in a throwaway
+  worktree (a local commit, never pushed, no branch), and runs their tests only in the sandbox
+  (`tests/test_collision.py`).
 
 ### Untrusted input stays data
 - PR text, diffs, logs, issues and alerts are wrapped as untrusted data in every prompt; text addressed to

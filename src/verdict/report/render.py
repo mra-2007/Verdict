@@ -104,6 +104,15 @@ def render_comment(verdict: Verdict, case: Case | None = None) -> str:
         lines += ["</details>", ""]
     else:
         lines += ["No finding could be proven.", ""]
+    lines += _divergence_lines(sorted(verdict.findings, key=_sort_key))
+    from .graph import section as graph_section
+    lines += graph_section(verdict, case)
+    lines += _collision_lines(verdict.collisions or [], verdict.case_id,
+                              "### 🧩 Collision check: merged with today's base branch and with open PRs that touch "
+                              "the same code, then tested")
+    if verdict.referee:
+        lines += _referee_lines(verdict.referee, verdict.case_id,
+                                "### 🧑‍⚖️ Referee: other reviewers' comments, checked by running code")
     rec = (verdict.triage or {}).get("author_record")
     if rec:
         bits = [f"{rec['claims_false']} of {rec['claims_checked']} checked claims were false"] if rec.get(
@@ -161,7 +170,7 @@ def render_comment(verdict: Verdict, case: Case | None = None) -> str:
             lines.append(f"- {h.status.value} ({h.confidence:.0%}) {_cell(h.text, 200)}")
         lines += ["", "</details>", ""]
     c = verdict.cost
-    lines += ["---", f"<sub>Case `{verdict.case_id}` · {c.calls} AI calls · {c.tokens_in + c.tokens_out} tokens · "
+    lines += ["---", f"<sub>Case `{verdict.case_id}` · {c.calls} AI call{"" if c.calls == 1 else "s"} · {c.tokens_in + c.tokens_out} tokens · "
                      f"~${c.est_usd:.4f} · models: {', '.join(c.models) or 'none'} · "
                      f"evidence sha256 `{(verdict.evidence_sha256 or '')[:12]}` · "
                      f"re-check every fact without AI: `verdict replay {verdict.case_id}` · "
@@ -185,6 +194,7 @@ def render_answer(verdict: Verdict, case: Case) -> str:
         lines += ["**Proven by running code:**", ""]
         lines += [f"- {_cell(f.fact, 400)} *(evidence {', '.join(f.evidence_ids) or '-'})*" for f in proven[:6]]
         lines.append("")
+        lines += _divergence_lines(proven)
     else:
         lines += ["**Nothing was proven either way** by the experiments run; treat the answer above as unverified.", ""]
     if other:
@@ -195,10 +205,193 @@ def render_answer(verdict: Verdict, case: Case) -> str:
     if proofs:
         lines += ["**Check it yourself:**", "", "```"] + [f.reproduce for f in proofs[:4]] + ["```", ""]
     c = verdict.cost
-    lines += ["---", f"<sub>Case `{verdict.case_id}` · {c.calls} AI calls · evidence sha256 "
+    lines += ["---", f"<sub>Case `{verdict.case_id}` · {c.calls} AI call{"" if c.calls == 1 else "s"} · evidence sha256 "
                      f"`{(verdict.evidence_sha256 or '')[:12]}` · only owners, members and collaborators can ask · "
                      f"Verdict never approves, merges or deploys.</sub>"]
     return redact_secrets("\n".join(lines))
+
+
+def _step(s: dict | None) -> str:
+    if not s:
+        return "— (the run had already ended)"
+    where = f"`{_cell(s.get('where'), 60)}`"
+    if s.get("event") == "return":
+        return f"{where} returned **{_cell(s.get('returned'), 60)}**"
+    if s.get("event") == "exception":
+        return f"{where} `{_cell(s.get('src'), 90)}` raised **{_cell(s.get('raised'), 40)}**"
+    return f"{where} `{_cell(s.get('src'), 90)}`"
+
+
+def _values(s: dict | None, other: dict | None = None) -> str:
+    """Variable values at a step: all of them for the shared state, only the differing ones after the split."""
+    vals = (s or {}).get("values") or {}
+    if other is None:
+        show = [f"{k}={v}" for k, v in vals.items()][:3]
+    else:
+        theirs = set(str(v) for v in ((other or {}).get("values") or {}).values())
+        show = [f"{k}={v}" for k, v in vals.items() if str(v) not in theirs][:3]
+    return f"<br><sub>{_cell(', '.join(show), 120)}</sub>" if show else ""
+
+
+def _outcome(r: dict | None) -> str:
+    r = r or {}
+    return f"raised **{_cell(r.get('value'), 40)}**" if r.get("status") == "raised" else f"returned **{_cell(r.get('value'), 60)}**"
+
+
+def _divergence_lines(findings: list[Finding]) -> list[str]:
+    """Where the old and the new code part ways, traced line by line by code (judge/divergence.py)."""
+    shown, lines = set(), []
+    for f in findings:
+        d = f.divergence
+        if not d or not d.get("divergence"):
+            continue
+        div = d["divergence"]
+        point = ((div.get("old_step") or {}).get("where"), (div.get("new_step") or {}).get("where"))
+        if point in shown:          # another input that parts ways at the same lines: shown once
+            continue
+        shown.add(point)
+        lines += [f"**`{_cell(d['call'], 90)}`** — old code {_outcome(d.get('old'))}, new code {_outcome(d.get('new'))} "
+                  f"*(evidence {d.get('evidence_id')})*", "", "| | Old code | New code |", "|---|---|---|"]
+        if div.get("old_before") or div.get("new_before"):
+            lines.append(f"| Same state until step {div.get('same_steps')} | {_step(div.get('old_before'))}"
+                         f"{_values(div.get('old_before'), None)} | {_step(div.get('new_before'))}"
+                         f"{_values(div.get('new_before'), None)} |")
+        lines += [f"| **First difference** | {_step(div.get('old_step'))}{_values(div.get('old_step'), div.get('new_step'))} | "
+                  f"{_step(div.get('new_step'))}{_values(div.get('new_step'), div.get('old_step'))} |", ""]
+    if not lines:
+        return []
+    return ["🔬 **Where the old and the new code part ways** — the proving call, run line by line on both versions "
+            "in the sandbox and aligned by program state (code only, no AI):", ""] + lines
+
+
+def _referee_lines(results: list[dict], case_id: str, heading: str) -> list[str]:
+    """Other reviewers' comments, each turned into predictions and checked by running code."""
+    from ..agents.referee import ICON as R_ICON, LABEL as R_LABEL, describe, Prediction, summary_line
+    if not results:
+        return []
+    lines = [heading, "", f"**{summary_line(results)}** — each comment was turned into predictions *before* "
+             "anything ran; code ran them on the old and the new version and compared. The AI only translated "
+             "comments into tests (when a comment wrote no call); code decided every verdict.", "",
+             "| | Comment | Verdict | What running the code showed |", "|---|---|---|---|"]
+    for r in results:
+        where = f" · `{_cell(r['path'], 60)}:{r['line']}`" if r.get("path") else ""
+        said = (f"“{_cell(r['excerpt'], 160)}”" if r.get("excerpt") else
+                "*instructions aimed at AI reviewers (not shown)*")
+        lines.append(f"| {R_ICON.get(r['status'], '•')} | **{_cell(r['author'], 40)}**{where}<br>{said} | "
+                     f"**{R_LABEL.get(r['status'], r['status'])}** | {_cell(r['reason'], 300)} |")
+    detail = [r for r in results if r.get("predictions")]
+    if detail:
+        lines += ["", "<details><summary>Every prediction and its result</summary>", ""]
+        for r in detail:
+            lines.append(f"**{_cell(r['author'], 40)}** — {R_LABEL.get(r['status'], r['status'])}")
+            for p in r["predictions"]:
+                pred = Prediction(**{k: p[k] for k in ("call", "expect", "side", "negate")})
+                who = "written in the comment" if p["origin"] == "comment" else "chosen by AI from the comment's words"
+                if p["origin"] == "comment" and p.get("strength") == "loose":
+                    who += ", loosely worded or hedged"
+                got = p.get("observed") or p.get("note") or "not run"
+                mark = {"held": "held", "failed": "did not hold", "not_run": "could not run"}.get(p["outcome"], p["outcome"])
+                lines.append(f"- `{_cell(p['call'], 90)}` {describe(pred)} *({who})* → **{mark}**: {_cell(got, 200)}"
+                             + (f" *(evidence {p['evidence_id']})*" if p.get("evidence_id") else ""))
+            lines.append("")
+        lines += ["</details>", ""]
+    evs = sorted({e for r in results for e in r.get("evidence_ids", [])})
+    lines += [f"<sub>Refuted = a call or value written in the comment was contradicted by running it, or the "
+              f"function it names does not exist. Not reproduced = only an input chosen by AI (or a hedged claim) was "
+              f"tested, so the comment may still be right. Evidence: {', '.join(evs) or '—'} · re-check without AI: "
+              f"`verdict replay {case_id}`.</sub>", ""]
+    return lines
+
+
+_COLLISION = {"conflict": ("💥", "**Breaks when merged**"), "clean": ("✅", "No conflict"),
+              "textual": ("⚠️", "Git cannot merge them"), "error": ("❔", "Could not test")}
+
+
+def _run_text(r: dict | None) -> str:
+    r = r or {}
+    return f"{r.get('passed', 0)} passed" + (f", {r.get('failed')} failed" if r.get("failed") else "")
+
+
+def _collision_lines(cols: list[dict], case_id: str, heading: str) -> list[str]:
+    """Open PRs that touch the same code, merged with this one in the sandbox and tested."""
+    if not cols:
+        return []
+    lines = [heading, "", "| PR | Why it was checked | Each alone | Merged with this PR | Verdict |", "|---|---|---|---|---|"]
+    for x in cols:
+        icon, word = _COLLISION.get(x["status"], ("•", x["status"]))
+        is_pr = isinstance(x["number"], int) or str(x["number"]).isdigit()
+        ref = f"#{x['number']}" if is_pr else f"today's `{_cell(x['number'], 40)}`"
+        me = "this PR (up to date with the base branch)" if x.get("up_to_date") else "this PR"
+        other = f"{ref} (up to date with the base branch)" if x.get("b_up_to_date") else ref
+        alone = f"{me}: {_run_text(x.get('a'))}<br>{other}: {_run_text(x.get('b'))}"
+        if x["status"] == "conflict":
+            merged = (", ".join(f"`{_cell(t.rsplit('::', 1)[-1], 60)}`" for t in x["new_failures"][:3])
+                      + (f" +{len(x['new_failures']) - 3}" if len(x["new_failures"]) > 3 else "") + " **fail**"
+                      + (f"<br><sub>{_cell(x.get('first_failure'), 160)}</sub>" if x.get("first_failure") else ""))
+        elif x["status"] == "textual":
+            merged = "conflicting edits in " + ", ".join(f"`{_cell(f, 60)}`" for f in x.get("conflicts", [])[:3])
+            alone = "—"
+        else:
+            merged = _run_text(x.get("merged_run"))
+        lines.append(f"| {ref} {_cell(x.get('title'), 60) if x.get('title') else ''} | {_cell(x['why'], 160)} | {alone} | {merged} | "
+                     f"{icon} {word} |")
+    evs = ", ".join(x["evidence_id"] for x in cols if x.get("evidence_id"))
+    lines += ["", f"<sub>A conflict counts only when a test passes on each side alone and fails on the merged code, twice. "
+                  f"The merge exists only in Verdict's sandbox; nothing was pushed. Evidence: {evs or '—'} · re-check "
+                  f"without AI: `verdict replay {case_id}`.</sub>", ""]
+    return lines
+
+
+def render_collisions(verdict: Verdict, case: Case) -> str:
+    """Reply to '@verdict collisions'."""
+    cols = verdict.collisions or []
+    lines = ["### 🧩 Verdict collision check — this PR merged with today's base branch and with open PRs that touch "
+             "the same code, then tested", ""]
+    if case.meta.get("collision_by"):
+        lines += [f"Requested by @{_cell(case.meta['collision_by'], 40)}.", ""]
+    lines += _collision_lines(cols, verdict.case_id, "")[1:] if cols else \
+        ["No open pull request touches the code this PR changes, so nothing needed merging.", ""]
+    c = verdict.cost
+    lines += ["---", f"<sub>Case `{verdict.case_id}` · {c.calls} AI call{"" if c.calls == 1 else "s"} · evidence sha256 "
+                     f"`{(verdict.evidence_sha256 or '')[:12]}` · Verdict never approves, merges or deploys.</sub>"]
+    return redact_secrets("\n".join(lines))
+
+
+def render_referee_reply(r: dict, case_id: str) -> str:
+    """One verdict, posted in the thread of the inline comment it checked."""
+    from ..agents.referee import ICON as R_ICON, LABEL as R_LABEL
+    evs = ", ".join(r.get("evidence_ids") or []) or "—"
+    note = (" The input was chosen by AI or the claim was hedged, so another input might still show it."
+            if r["status"] == "not_reproduced" else "")
+    lines = [f"🧑‍⚖️ **Verdict referee: {R_ICON.get(r['status'], '•')} {R_LABEL.get(r['status'], r['status'])}** — "
+             f"{_cell(r['reason'], 500)}.{note}", "",
+             f"<sub>Decided by running the old and the new code, not by AI · evidence {evs} · re-check without AI: "
+             f"`verdict replay {case_id}` · Verdict never approves or merges.</sub>"]
+    return redact_secrets("\n".join(lines))
+
+
+def render_referee(verdict: Verdict, case: Case) -> str:
+    """Reply to '@verdict referee': every review comment on the PR, checked by running code."""
+    who = _cell(str(case.meta.get("referee_by") or "maintainer"), 40)
+    results = verdict.referee or []
+    n = len(results)
+    intro = ""
+    if case.meta.get("referee_by"):
+        intro = (f"Checked automatically after **{who}** posted a review." if case.meta.get("referee_auto")
+                 else f"Requested by @{who}.")
+    lines = [f"### 🧑‍⚖️ Verdict referee — {n} review comment{'s' if n != 1 else ''} checked by running code", "",
+             intro, ""]
+    if results:
+        lines += _referee_lines(results, verdict.case_id, "")[1:]
+        from .graph import section as graph_section
+        lines += graph_section(verdict, case)
+    else:
+        lines += ["No review comments from other reviewers to check.", ""]
+    c = verdict.cost
+    lines += ["---", f"<sub>Case `{verdict.case_id}` · {c.calls} AI call{"" if c.calls == 1 else "s"} · evidence sha256 "
+                     f"`{(verdict.evidence_sha256 or '')[:12]}` · only owners, members and collaborators can ask · "
+                     f"Verdict never approves, merges or deploys.</sub>"]
+    return redact_secrets("\n".join(l for l in lines if l is not None))
 
 
 def render_incident_issue(verdict: Verdict, case: Case | None = None) -> tuple[str, str]:

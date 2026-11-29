@@ -834,6 +834,112 @@ class Judge:
         return self._record(EvidenceKind.CHECK_CONTRACTS, inputs, result, valid=result["ran"] > 0,
                             reason=None if result["ran"] else "no contract could import its function")
 
+    def merge_check(self, a: str, b: str, tip: str | None = None) -> Evidence:
+        """Do two changes break only when merged? Tests run on A, on B and on A merged with B (a local merge
+        commit, nothing pushed). A semantic conflict = tests that pass on both alone and fail, twice, merged.
+        With `tip` (today's base branch), A and B are each first brought up to date with it, so failures that
+        come from the base branch having moved on are not blamed on the other change."""
+        inputs = {"a": a, "b": b, "tip": tip}
+
+        def current(x: str) -> tuple[str | None, list[str]]:
+            if not tip or gitops.is_ancestor(self.repo, tip, x):
+                return x, []
+            return gitops.merge_commit(self.repo, x, tip)
+        a0, b0 = a, b
+        a, ca = current(a)
+        b, cb = current(b) if a else (None, [])
+        updated = {"a": bool(a) and a != a0, "b": bool(b) and b != b0}
+        if a is None or b is None:
+            return self._record(EvidenceKind.MERGE_CHECK, inputs, {"textual_conflict": True, "with_base": True,
+                                                                   "conflicts": (ca or cb)[:10],
+                                                                   "semantic_conflict": False, "new_failures": []})
+        merged, conflicts = gitops.merge_commit(self.repo, a, b)
+        if merged is None:
+            return self._record(EvidenceKind.MERGE_CHECK, inputs, {"textual_conflict": True,
+                                                                   "conflicts": conflicts[:10],
+                                                                   "semantic_conflict": False, "new_failures": []})
+        runs, out = {}, []
+        for side, ref in (("a", a), ("b", b), ("merged", merged)):
+            with gitops.worktree(self.repo, ref) as wt:
+                runs[side] = self._run(wt, None, None)
+                if side == "merged":
+                    fails = {k for k, v in runs[side].tests.items() if v != "pass"}
+                    known = {k for s2 in ("a", "b") for k, v in runs[s2].tests.items() if v != "pass"}
+                    new = fails - known
+                    if new:                  # not flaky: the new failures must fail again on a second run
+                        again = self._run(wt, None, None)
+                        new = {k for k in new if again.tests.get(k, "pass") != "pass"}
+                    runs["new"] = sorted(new)
+            out.append(f"--- {side} ---\n{runs[side].output[-500:]}")
+        ok = all(runs[s].status != "error" or runs[s].ran > 0 for s in ("a", "b", "merged"))
+        result = {"textual_conflict": False, "merged": merged, "updated": updated,
+                  "a": {"status": runs["a"].status, "passed": runs["a"].passed, "failed": runs["a"].failed},
+                  "b": {"status": runs["b"].status, "passed": runs["b"].passed, "failed": runs["b"].failed},
+                  "merged_run": {"status": runs["merged"].status, "passed": runs["merged"].passed,
+                                 "failed": runs["merged"].failed},
+                  "new_failures": runs["new"][:20], "semantic_conflict": bool(runs["new"]) and ok,
+                  "first_failure": self._first_message(runs["merged"])[:300] if runs["new"] else ""}
+        return self._record(EvidenceKind.MERGE_CHECK, inputs, result, "\n".join(out), valid=ok,
+                            reason=None if ok else "the tests could not run on one of the versions")
+
+    def divergence(self, base: str, head: str, call: str, module: str | None = None) -> Evidence:
+        """Run one call line by line on base and head; report the first step where their states differ."""
+        from . import contracts as K
+        from . import divergence as D
+        from .adapters.python import top_functions
+        inputs = {"base": base, "head": head, "call": call, "module": module}
+        if self.adapter.name != "python":
+            return self._record(EvidenceKind.DIVERGENCE, inputs, {}, valid=False,
+                                reason="line-by-line tracing supports Python repositories")
+        try:
+            c = K.parse({"call": call, "expect": "same_as_base"})
+        except K.ContractError as exc:
+            return self._record(EvidenceKind.DIVERGENCE, inputs, {}, valid=False, reason=str(exc)[:160])
+        if c.fuzz:
+            return self._record(EvidenceKind.DIVERGENCE, inputs, {}, valid=False, reason="trace one concrete call")
+        got: dict[str, dict | None] = {}
+        output: dict[str, str] = {}
+        with ExitStack() as stack:
+            wts = {"base": stack.enter_context(gitops.worktree(self.repo, base)),
+                   "head": stack.enter_context(gitops.worktree(self.repo, head))}
+            funcs = top_functions(wts["head"]) | top_functions(wts["base"])
+            mod = module or c.module
+            if not mod:      # bare name: the module that defines it, changed files first (as for contracts)
+                changed = {f[:-3].replace("/", ".") for f in self.changed_source_lines(base, head) if f.endswith(".py")}
+                found = sorted((k.rsplit(".", 1)[0] for k in funcs if k.rsplit(".", 1)[1] == c.func),
+                               key=lambda m: (m not in changed, m))
+                mod = found[0] if found else ""
+            inputs["module"] = mod
+            if f"{mod}.{c.func}" not in funcs:
+                return self._record(EvidenceKind.DIVERGENCE, inputs, {}, valid=False,
+                                    reason="only module-level functions defined in this repository can be traced")
+            for side, wt in wts.items():
+                install_error = self._prepare(wt)
+                if install_error:
+                    return self._record(EvidenceKind.DIVERGENCE, inputs, {}, install_error, valid=False,
+                                        reason="dependency install failed")
+                with open(os.path.join(wt, ".verdict_trace.py"), "w", encoding="utf-8") as fh:
+                    fh.write(D.script_for(mod, c.func, c.args_src, c.kwargs_src))
+                env = getattr(self.adapter, "sandbox_env", lambda: {})() if self.in_container else None
+                res = self.sandbox.run([self.adapter.python, ".verdict_trace.py"], cwd=wt, env=env, network=False,
+                                       timeout_s=60)
+                output[side] = res.output[-400:]
+                got[side] = None if (res.timed_out or res.stopped) else D.read(res.output)
+        if not got.get("base") or not got.get("head"):
+            return self._record(EvidenceKind.DIVERGENCE, inputs, {},
+                                "\n".join(f"[{k}] {v}" for k, v in output.items()), valid=False,
+                                reason="the trace did not finish (crash, timeout or stop)")
+        old, new = got["base"], got["head"]
+        if "import_error" in (old["result"].get("status"), new["result"].get("status")):
+            return self._record(EvidenceKind.DIVERGENCE, inputs, {"old": old["result"], "new": new["result"]},
+                                valid=False, reason="the function could not be imported on one side")
+        div = D.first_divergence(old["events"], new["events"])
+        result = {"call": call, "old": old["result"], "new": new["result"], "diverged": div is not None,
+                  "divergence": div, "steps_old": len(old["events"]), "steps_new": len(new["events"]),
+                  "truncated": bool(old.get("truncated") or new.get("truncated"))}
+        result["where"] = D.where(result)
+        return self._record(EvidenceKind.DIVERGENCE, inputs, result)
+
 def _files(root: str, pred) -> list[str]:
     out = []
     for r, dirs, files in os.walk(root):

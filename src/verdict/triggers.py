@@ -6,11 +6,15 @@ Supported events (see .github/workflows/verdict.yml):
 - issues (opened / labeled); label `incident` makes it an incident case                  -> issue / incident case
 - repository_dispatch with event_type `verdict-alert` (monitoring webhook)               -> incident case
 - issue_comment starting with "@verdict" by an owner/member/collaborator on a PR        -> PR case, ask mode
+  ("@verdict referee" fact-checks every review comment on the PR by running code)      -> PR case, referee mode
+  ("@verdict collisions" merges the PR with overlapping open PRs and runs the tests)     -> PR case, collision mode
+- pull_request_review (submitted by a bot, i.e. another AI reviewer)                    -> PR case, referee mode
 Event text (titles, bodies, logs) is untrusted data and is only stored on the Case, never obeyed.
 """
 from __future__ import annotations
 
 import json
+import os
 import re
 from typing import Any
 
@@ -50,6 +54,56 @@ def _last_green_sha(client, run: dict[str, Any]) -> str | None:
 
 ASK_PREFIX = re.compile(r"^\s*@verdict\b[\s,:]*", re.I)
 ASK_ALLOWED = {"OWNER", "MEMBER", "COLLABORATOR"}
+REFEREE_CMD = re.compile(r"^(?:referee|fact[- ]?check|check (?:the |all )?(?:review |reviewers'? )?comments"
+                         r"|verify (?:the |all )?(?:review |reviewers'? )?comments)\b"
+                         r"(?:\s+(?:please|this pr|the pr|all|them|now))*[\s.!?]*$", re.I)
+
+
+COLLISION_CMD = re.compile(r"^(?:collisions?|collision check|check (?:for )?(?:collisions|conflicts)"
+                           r"|check (?:the )?(?:other |open )prs?)(?:\s+(?:please|now))*[\s.!?]*$", re.I)
+
+
+def _open_prs(reader, number: int, base_branch: str | None) -> list[dict[str, Any]]:
+    """Other open PRs for the collision check; a failed read never blocks the case."""
+    if reader is None or not hasattr(reader, "open_prs"):
+        return []
+    try:
+        return reader.open_prs(number, base_branch)
+    except Exception:
+        return []
+
+
+def _review_case(payload: dict[str, Any], repo: str, reader) -> Case:
+    """An AI reviewer (a bot) submitted a review: referee its comments by running code."""
+    if payload.get("action") != "submitted":
+        raise IgnoredEvent("only submitted reviews are refereed")
+    review, pr = payload.get("review") or {}, payload.get("pull_request") or {}
+    user = review.get("user") or {}
+    login = str(user.get("login") or "")
+    if login == "github-actions[bot]":
+        raise IgnoredEvent("Verdict's own review")
+    is_bot = user.get("type") == "Bot" or login.endswith("[bot]")
+    if not is_bot and os.environ.get("VERDICT_REFEREE_HUMANS", "").lower() not in ("1", "true", "yes"):
+        raise IgnoredEvent("reviews by people are refereed on request only ('@verdict referee')")
+    number = int(pr["number"])
+    comments = _review_comments(reader, number, review_id=review.get("id"))
+    if not comments:
+        raise IgnoredEvent("the review has no comments to check")
+    meta = {"author": (pr.get("user") or {}).get("login", ""), "event": "pull_request_review", "mode": "referee",
+            "referee_by": login, "referee_auto": True, "review_comments": comments}
+    return Case(case_id=f"referee-{number}-r{review.get('id')}", type=CaseType.PR, repo=repo,
+                source=CaseSource.GITHUB, base_ref=pr["base"]["sha"], head_ref=pr["head"]["sha"],
+                pr_number=number, title=pr.get("title") or "", body=pr.get("body") or "", meta=meta)
+
+
+def _review_comments(reader, number: int, review_id: int | None = None) -> list[dict[str, Any]]:
+    """Other reviewers' comments for the referee; a failed read never blocks the case."""
+    if reader is None or not hasattr(reader, "review_comments"):
+        return []
+    try:
+        return reader.review_comments(number, review_id=review_id)
+    except Exception:
+        return []
 
 
 def _question_case(payload: dict[str, Any], repo: str, client, reader) -> Case:
@@ -74,6 +128,21 @@ def _question_case(payload: dict[str, Any], repo: str, client, reader) -> Case:
     if client is None:
         raise IgnoredEvent("answering needs GitHub access to read the pull request")
     pr = client.repo.get_pull(number)
+    if COLLISION_CMD.match(question):   # '@verdict collisions': merge with overlapping open PRs and test
+        meta = {"author": pr.user.login if pr.user else "", "event": "issue_comment", "mode": "collision",
+                "collision_by": user.get("login", ""), "comment_id": comment.get("id"),
+                "base_branch": getattr(pr.base, "ref", "") or "",
+                "open_prs": _open_prs(reader, number, getattr(pr.base, "ref", None))}
+        return Case(case_id=f"collision-{number}-{comment.get('id')}", type=CaseType.PR, repo=repo,
+                    source=CaseSource.GITHUB, base_ref=pr.base.sha, head_ref=pr.head.sha, pr_number=number,
+                    title=pr.title or "", body=pr.body or "", meta=meta)
+    if REFEREE_CMD.match(question):     # '@verdict referee': fact-check every review comment by running code
+        meta = {"author": pr.user.login if pr.user else "", "event": "issue_comment", "mode": "referee",
+                "referee_by": user.get("login", ""), "comment_id": comment.get("id"),
+                "review_comments": _review_comments(reader, number)}
+        return Case(case_id=f"referee-{number}-{comment.get('id')}", type=CaseType.PR, repo=repo,
+                    source=CaseSource.GITHUB, base_ref=pr.base.sha, head_ref=pr.head.sha, pr_number=number,
+                    title=pr.title or "", body=pr.body or "", meta=meta)
     meta: dict[str, Any] = {"author": pr.user.login if pr.user else "", "event": "issue_comment", "mode": "ask",
                             "question": question, "question_by": user.get("login", ""),
                             "comment_id": comment.get("id")}
@@ -99,12 +168,22 @@ def case_from_event(event_name: str, payload: dict[str, Any], client=None, reade
         linked = _linked_issue(reader, body)
         if linked:
             meta["linked_issue"] = linked
+        comments = _review_comments(reader, int(pr["number"]))
+        if comments:                       # other reviewers already commented: the referee checks them too
+            meta["review_comments"] = comments
+        meta["base_branch"] = (pr.get("base") or {}).get("ref") or ""
+        others = _open_prs(reader, int(pr["number"]), (pr.get("base") or {}).get("ref"))
+        if others:                         # other open PRs: the collision check merges the overlapping ones
+            meta["open_prs"] = others
         return Case(case_id=f"pr-{pr['number']}-{pr['head']['sha'][:7]}", type=CaseType.PR, repo=repo,
                     source=CaseSource.GITHUB, base_ref=pr["base"]["sha"], head_ref=pr["head"]["sha"],
                     pr_number=int(pr["number"]), title=pr.get("title") or "", body=body, meta=meta)
 
     if event_name == "issue_comment":
         return _question_case(payload, repo, client, reader)
+
+    if event_name == "pull_request_review":
+        return _review_case(payload, repo, reader)
 
     if event_name == "workflow_run":
         run = payload["workflow_run"]

@@ -13,10 +13,24 @@ STOP_FILE = os.path.join(".verdict", "STOP")
 RECORDINGS = os.path.join("demo", "recordings")
 
 
+class _NoAI:
+    """Mock mode for code-only demos: every AI call fails, so only code-written results appear."""
+
+    def complete(self, *args, **kwargs):
+        raise RuntimeError("mock mode without a recording: no AI")
+
+    def council_models(self, n: int = 3) -> list[str]:
+        return []
+
+
 def _llm_for_demo(scenario: str, mock: bool, record: bool):
     from .models_llm import ConfigError, MockReplayClient, from_env
     rec = os.path.join(RECORDINGS, f"{scenario}.jsonl")
     if mock:
+        if not os.path.exists(rec) and scenario in ("referee", "collision"):
+            print("[mock mode] no AI: code reads the calls written in each comment; the Judge runs every call for "
+                  "real.\n(With model keys, an AI also turns comments that write no call into tests.)\n")
+            return _NoAI()
         if not os.path.exists(rec):
             raise SystemExit(f"No recording at {rec}. Record one first: verdict demo {scenario} --record")
         print(f"[mock mode] replaying recorded AI replies from {rec}; the Judge runs every test for real.\n")
@@ -74,6 +88,18 @@ def cmd_demo(a) -> int:
     _keep_view(server)
     return code
 
+
+
+def cmd_arena(a) -> int:
+    from . import arena
+    from .models_llm import from_env
+    llm = from_env(".env")
+    mode = ", ".join(getattr(llm, "strong", [])[:2]) or "your models"
+    res = arena.main(llm, mode, out_dir=a.out, bugs=a.cases, honest=a.honest)
+    print(f"\nPlain AI reviewer: proved {res['proven']}/{res['bug_prs']} planted bugs, {res['false_alarms']}/"
+          f"{res['honest_prs']} false alarms, {res['hallucinations']} of {res['comments']} comments refuted by running "
+          f"code. Report: {a.out}/RESULTS-arena.md")
+    return 0
 
 
 def cmd_bench(a) -> int:
@@ -306,6 +332,41 @@ def _use_merge_base(case, repo_path: str) -> None:
         print(f"Comparing with the merge base {mb[:10]} (the base branch moved on since the PR branched).")
 
 
+def _base_tip(case, repo_path: str) -> None:
+    """Today's tip of the PR's base branch (the Action checks out full history): the collision check brings
+    changes up to date with it before blaming another PR."""
+    from .judge import gitops
+    branch = case.meta.get("base_branch")
+    if getattr(case.type, "value", case.type) != "pr" or not branch:
+        return
+    for ref in (f"origin/{branch}", branch):
+        try:
+            case.meta["base_tip"] = gitops.resolve(repo_path, ref)
+            return
+        except gitops.GitError:
+            continue
+
+
+def _fetch_open_prs(case, repo_path: str, limit: int = 6) -> None:
+    """Fetch the commits of other open PRs as data (never run here) for the collision check. A PR whose
+    commits cannot be fetched (private repo without credentials, deleted fork) is simply not checked."""
+    from .judge import gitops
+    keep = []
+    for o in (case.meta.get("open_prs") or [])[:limit]:
+        n, sha = int(o.get("number") or 0), str(o.get("head_sha") or "")
+        try:
+            gitops.resolve(repo_path, sha)
+        except gitops.GitError:
+            gitops.git(repo_path, "fetch", "--no-tags", "--quiet", "origin", f"+refs/pull/{n}/head:refs/verdict/pr-{n}",
+                       check=False)
+            try:
+                gitops.resolve(repo_path, sha)
+            except gitops.GitError:
+                continue
+        keep.append(o)
+    case.meta["open_prs"] = keep
+
+
 def cmd_event(a) -> int:
     """GitHub Actions entry point: event -> case -> investigation -> publish (live with --live)."""
     from .agents.runner import run_case
@@ -345,6 +406,9 @@ def cmd_event(a) -> int:
             print(f"Commit {case.head_ref} is not in {a.repo_path}; running text-only.")
     if judge is not None:
         _use_merge_base(case, a.repo_path)
+        _base_tip(case, a.repo_path)
+        if case.meta.get("open_prs"):
+            _fetch_open_prs(case, a.repo_path)
     policy = VerdictPolicy(case, sandbox_enabled=judge is not None,
                            repo_stop_check=client.stop_active if client else None)
     trace = TraceWriter(os.path.join("traces", f"{case.case_id}.jsonl"), fresh=True)
@@ -485,7 +549,7 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="verdict", description="Verdict: an AI engineer that only states facts it has proven.")
     sub = p.add_subparsers(dest="cmd", required=True)
     d = sub.add_parser("demo", help="run a demo scenario on a throwaway repo")
-    d.add_argument("scenario", nargs="?", default="pr", choices=["pr", "build", "incident", "regress", "ask", "js"])
+    d.add_argument("scenario", nargs="?", default="pr", choices=["pr", "build", "incident", "regress", "ask", "js", "referee", "collision"])
     d.add_argument("--question", help="for `demo ask`: the maintainer's question about the demo PR")
     d.add_argument("--no-ai", action="store_true", help="run with no AI at all: only what code proves")
     d.add_argument("--mock", action="store_true", help="replay recorded AI replies (no keys needed)")
@@ -513,6 +577,11 @@ def main(argv: list[str] | None = None) -> int:
     bn.add_argument("--honest", type=int, default=10, help="honest refactor PRs (default 10)")
     bn.add_argument("--out", default="bench")
     bn.set_defaults(fn=cmd_bench)
+    ar = sub.add_parser("arena", help="a plain AI reviewer vs Verdict on the same PRs, scored by running code")
+    ar.add_argument("--cases", type=int, default=8, help="planted-bug PRs (default 8, as in bench/RESULTS-ai.md)")
+    ar.add_argument("--honest", type=int, default=4, help="honest refactor PRs (default 4)")
+    ar.add_argument("--out", default="bench")
+    ar.set_defaults(fn=cmd_arena)
     r = sub.add_parser("run", help="run one case from a JSON file")
     r.add_argument("--case", required=True)
     r.add_argument("--repo")

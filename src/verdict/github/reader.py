@@ -42,6 +42,56 @@ class GitHubReader:
             "files": files,
         }
 
+    def review_comments(self, pr_number, limit=40, review_id=None):
+        """Comments other reviewers left on a pull request (conversation, review bodies, inline), oldest first.
+        Untrusted text: cleaned here, checked for injections by the referee before anything runs."""
+        pr = self.repo.get_pull(int(pr_number))
+        out = []
+
+        def add(kind, obj, **extra):
+            user = getattr(obj, "user", None)
+            body = getattr(obj, "body", None) or ""
+            if not body.strip():
+                return
+            out.append({"id": f"{kind[0]}{obj.id}", "kind": kind, "body": clean(body, 4000),
+                        "author": clean(getattr(user, "login", "") or "", 100),
+                        "author_type": getattr(user, "type", "") or "",
+                        "url": getattr(obj, "html_url", None),
+                        "created": str(getattr(obj, "created_at", "") or ""), **extra})
+
+        if review_id is None:
+            for c in islice(pr.get_issue_comments(), 100):
+                add("conversation", c)
+        for r in islice(pr.get_reviews(), 50):
+            if review_id is None or r.id == review_id:
+                add("review", r)
+        inline = list(islice(pr.get_review_comments(), 200))
+        answered = {getattr(c, "in_reply_to_id", None) for c in inline       # threads the referee already answered
+                    if getattr(getattr(c, "user", None), "login", "") == "github-actions[bot]"
+                    and "Verdict referee" in (c.body or "")}
+        for c in inline:
+            if review_id is None or getattr(c, "pull_request_review_id", None) == review_id:
+                add("inline", c, path=clean(c.path or "", 300),
+                    line=getattr(c, "line", None) or getattr(c, "original_line", None),
+                    refereed=c.id in answered)
+        out.sort(key=lambda x: x["created"])
+        return out[-limit:]
+
+    def open_prs(self, exclude, base_branch=None, limit=8):
+        """Other open pull requests into the same branch (for the collision check); newest first."""
+        out = []
+        kwargs = {"state": "open", "sort": "updated", "direction": "desc"}
+        if base_branch:
+            kwargs["base"] = base_branch
+        for pr in islice(self.repo.get_pulls(**kwargs), 30):
+            if pr.number == int(exclude):
+                continue
+            out.append({"number": pr.number, "title": clean(pr.title or "", 200), "head_sha": pr.head.sha,
+                        "author": clean(getattr(pr.user, "login", "") or "", 100), "draft": bool(pr.draft)})
+            if len(out) >= limit:
+                break
+        return out
+
     def get_issue(self, number):
         issue = self.repo.get_issue(int(number))
 

@@ -44,6 +44,15 @@ class GitHubPublisher:
 
         return self.repo.get_issue(number)
 
+    def reply_review_comment(self, case, comment_id, body):
+        """The referee's verdict, posted in the thread of the reviewer's inline comment it checked."""
+        self._authorize(case, "reply_review_comment", {"comment_id": comment_id, "body": body})
+        pr = self.repo.get_pull(int(case.pr_number))
+        reply = pr.create_review_comment_reply(int(comment_id), body)
+        self._owned_comments[str(reply.id)] = case.case_id
+        self.policy.owned_comment_ids.add(str(reply.id))
+        return reply.html_url
+
     def post_comment(self, case, body):
         self._authorize(
             case, "post_comment", {"body": body}

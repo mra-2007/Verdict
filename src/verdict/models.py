@@ -68,6 +68,8 @@ class EvidenceKind(str, Enum):
     PARSE_CI_LOG = "parse_ci_log"
     VERIFY_VACCINE = "verify_vaccine"
     CHECK_CONTRACTS = "check_contracts"
+    DIVERGENCE = "divergence"
+    MERGE_CHECK = "merge_check"
 
 
 class FindingCategory(str, Enum):
@@ -232,6 +234,7 @@ class Finding(BaseModel):
     reproduce: str | None = None      # one command anyone can run to see the fact for themselves
     source_agent: str = ""
     title: str = ""                   # short human label (claim text, test name, ...)
+    divergence: dict[str, Any] | None = None   # where old and new code part ways (traced by code, no AI)
 
 
 class Cost(BaseModel):
@@ -243,7 +246,8 @@ class Cost(BaseModel):
 
 
 class OutputAction(BaseModel):
-    kind: Literal["post_comment", "edit_comment", "add_labels", "open_issue", "open_draft_pr", "set_status"]
+    kind: Literal["post_comment", "edit_comment", "reply_review_comment", "add_labels", "open_issue", "open_draft_pr",
+                  "set_status"]
     payload: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -260,6 +264,9 @@ class Verdict(BaseModel):
     hypotheses: list[Hypothesis] = Field(default_factory=list)
     triage: dict[str, Any] = Field(default_factory=dict)
     fix: dict[str, Any] | None = None      # a fix Verdict wrote and proved (Fix-it), or None
+    referee: list[dict[str, Any]] = Field(default_factory=list)   # other reviewers' comments, checked by code
+    evidence_index: dict[str, dict[str, Any]] = Field(default_factory=dict)  # eid -> kind + short label
+    collisions: list[dict[str, Any]] = Field(default_factory=list)   # open PRs merged with this one, tested
 
 
 class TraceEvent(BaseModel):

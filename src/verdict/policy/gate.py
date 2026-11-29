@@ -215,6 +215,7 @@ class VerdictPolicy(BasicPolicy):
         allowed_outputs = {
             "post_comment",
             "edit_comment",
+            "reply_review_comment",
             "add_labels",
             "open_issue",
             "open_draft_pr",
@@ -266,6 +267,18 @@ class VerdictPolicy(BasicPolicy):
             if kind == "edit_comment":
                 if payload.get("comment_id") not in self.owned_comment_ids:
                     return deny("comment_not_owned")
+
+        if kind == "reply_review_comment":
+            # the referee answers under a reviewer's inline comment: only on this PR, only a comment it checked
+            if getattr(self.case.type, "value", self.case.type) != "pr":
+                return deny("reply_only_on_pr")
+            body = payload.get("body")
+            if not isinstance(body, str) or not body.strip() or len(body) > 2000:
+                return deny("invalid_reply")
+            checked = {str(c.get("id")) for c in (self.case.meta or {}).get("review_comments") or []
+                       if c.get("kind") == "inline"}
+            if not isinstance(payload.get("comment_id"), int) or f"i{payload['comment_id']}" not in checked:
+                return deny("reply_target_not_checked")
 
         if kind == "add_labels":
             labels = payload.get("labels")
