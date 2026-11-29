@@ -164,8 +164,10 @@ class LiteLLMClient:
             attempt = 0
             while attempt <= self.retries_per_model:
                 try:
+                    # council members are optional extra opinions: a slow one must not hold the case up
+                    limit = min(self.timeout_s, 60) if tier == "council" else self.timeout_s
                     kwargs: dict[str, Any] = dict(model=model, messages=messages, max_tokens=out_tokens,
-                                                  timeout=self.timeout_s, num_retries=0)
+                                                  timeout=limit, num_retries=0)
                     if self.temperature is not None and not model.startswith("gemini/gemini-3"):
                         kwargs["temperature"] = self.temperature
                     effort = self.reasoning_effort.get(tier, self.reasoning_effort.get("cheap"))
