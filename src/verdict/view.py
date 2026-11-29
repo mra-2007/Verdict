@@ -308,7 +308,7 @@ header::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:1px
 section{transition:border-color .3s}section:hover{border-color:#3a352b}
 section h2::before{content:"";display:inline-block;width:6px;height:6px;background:var(--gold);transform:rotate(45deg);
   margin-right:9px;vertical-align:1px}
-.ev{animation:slidein .35s ease-out both}.f{animation:slidein .45s ease-out both}
+.ev{animation:slidein .35s ease-out}.f{animation:slidein .45s ease-out}
 @keyframes slidein{from{opacity:0;transform:translateX(-6px)}to{opacity:1;transform:none}}
 .stats b{transition:color .4s}.stats b.bump{color:var(--gold2)}
 .pill.running{animation:pulse 1.8s ease-in-out infinite}
@@ -325,8 +325,8 @@ section h2::before{content:"";display:inline-block;width:6px;height:6px;backgrou
 .eyebrow{font:600 10.5px ui-monospace,Consolas,monospace;letter-spacing:.24em;text-transform:uppercase;color:var(--gold)}
 .rvhead h3{margin:8px 0 6px;font:400 30px/1.1 Georgia,serif;color:var(--text)}
 .rvhead p{margin:0;color:var(--dim);max-width:62ch}
-.x{background:transparent;border:1px solid var(--line);color:var(--dim);width:36px;height:36px;padding:0;font:400 22px/1 Georgia,serif;
-  border-radius:50%}.x:hover{color:var(--text);border-color:var(--gold)}
+.rvx{background:transparent;border:1px solid var(--line);color:var(--dim);width:36px;height:36px;padding:0;font:400 22px/1 Georgia,serif;
+  border-radius:50%}.rvx:hover{color:var(--text);border-color:var(--gold)}
 .rvbody{padding:22px 30px 8px;display:grid;gap:18px}
 .fld{display:flex;flex-direction:column;gap:8px}
 .lbl{font:600 10.5px ui-monospace,Consolas,monospace;letter-spacing:.18em;text-transform:uppercase;color:var(--gold)}
@@ -380,6 +380,78 @@ textarea:focus{border-color:var(--gold);box-shadow:0 0 0 4px rgba(201,162,74,.12
 @keyframes lit{to{color:var(--text)}}
 @keyframes spinr{to{transform:rotate(360deg)}}
 @media (max-width:760px){.flow{grid-template-columns:1fr}.arrow{display:none}.pipe{grid-template-columns:1fr 1fr}}
+/* ---------- monitor redesign ---------- */
+#hero{position:relative;z-index:1;display:grid;grid-template-columns:minmax(220px,1fr) 2.2fr minmax(280px,1.1fr);gap:28px;align-items:center;
+  margin:16px 22px 0;padding:22px 26px;border:1px solid var(--line);border-radius:10px;
+  background:radial-gradient(600px 200px at 0% 0%,rgba(201,162,74,.10),transparent 70%),linear-gradient(180deg,#15130f,#100e0b)}
+.hline{display:flex;align-items:center;gap:14px;margin:6px 0 4px}
+#h-num{font:400 64px/1 Georgia,serif;color:var(--text);min-width:.6em}
+.hof{font:600 10.5px/1.4 ui-monospace,Consolas,monospace;letter-spacing:.16em;text-transform:uppercase;color:var(--dim)}
+.hsub{font:12px ui-monospace,Consolas,monospace;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stages{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,1fr);position:relative}
+.stages::before{content:"";position:absolute;left:10%;right:10%;top:9px;height:1px;background:var(--line)}
+.stages li{position:relative;text-align:center;padding-top:28px}
+.stages li i{position:absolute;left:50%;top:0;width:18px;height:18px;margin-left:-9px;border-radius:50%;background:#0c0b09;
+  border:1px solid #3a352b;transition:all .4s}
+.stages li b{display:block;font:600 11px ui-monospace,Consolas,monospace;letter-spacing:.12em;text-transform:uppercase;color:#6d665a;transition:color .4s}
+.stages li span{display:block;font-size:11.5px;color:#585248;margin-top:3px}
+.stages li.done i{background:var(--gold);border-color:var(--gold);box-shadow:0 0 0 4px rgba(201,162,74,.12)}
+.stages li.done b{color:var(--text)}
+.stages li.now i{border-color:var(--gold);background:radial-gradient(circle,var(--gold) 35%,transparent 40%);animation:ping 1.4s infinite}
+.stages li.now b{color:var(--gold2)}
+@keyframes ping{0%{box-shadow:0 0 0 0 rgba(201,162,74,.5)}100%{box-shadow:0 0 0 12px rgba(201,162,74,0)}}
+.gauges{display:flex;align-items:center;gap:18px}
+.ring{width:108px;height:108px;flex:none;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:8}.ring .trk{stroke:#221f19}.ring .val{stroke:var(--ok);stroke-linecap:round;
+  stroke-dasharray:314;stroke-dashoffset:314;transition:stroke-dashoffset .8s cubic-bezier(.3,1,.4,1)}
+.ring text{transform:rotate(90deg);transform-origin:60px 60px;text-anchor:middle;fill:var(--text);font:400 24px Georgia,serif}
+.ring text.sm{font:600 8px ui-monospace,Consolas,monospace;letter-spacing:.2em;fill:var(--dim);text-transform:uppercase}
+.split{flex:1;min-width:0}.sl{display:flex;justify-content:space-between;font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.1em}
+.sl b{font:600 15px ui-monospace,Consolas,monospace;color:var(--gold);letter-spacing:0}.sl.r b{color:var(--ok)}
+.bar{height:6px;border-radius:3px;background:rgba(111,174,127,.35);margin:8px 0;overflow:hidden}
+.bar i{display:block;height:100%;width:50%;background:var(--gold);transition:width .6s}
+section h2 em{font-style:normal;color:#5f594f;letter-spacing:.08em;text-transform:none;font-weight:400;margin-left:8px}
+/* timeline as a rail */
+#timeline{position:relative;padding-left:4px}
+.ev{display:grid;grid-template-columns:62px 18px 1fr;gap:10px;padding:8px 4px;border-bottom:0;position:relative}
+.ev::before{content:"";position:absolute;left:84px;top:0;bottom:0;width:1px;background:#2a2620}
+.ev .node{position:relative;z-index:1;width:9px;height:9px;margin:5px 0 0 4px;border-radius:50%;background:#3a352b;border:2px solid var(--panel)}
+.ev.ai .node{background:var(--gold)}.ev.code .node{background:var(--ok)}.ev.sys .node{background:var(--info)}
+.ev.win .node{box-shadow:0 0 0 4px rgba(111,174,127,.25)}
+.ev:hover{background:linear-gradient(90deg,rgba(201,162,74,.05),transparent)}
+.x .top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.chip{font:600 10.5px ui-monospace,Consolas,monospace;letter-spacing:.06em;padding:2px 7px;border-radius:3px;border:1px solid}
+.chip.ai{color:var(--gold);border-color:rgba(201,162,74,.35);background:rgba(201,162,74,.07)}
+.chip.code{color:var(--ok);border-color:rgba(111,174,127,.35);background:rgba(111,174,127,.07)}
+.chip.sys{color:var(--info);border-color:rgba(159,179,200,.3);background:rgba(159,179,200,.05)}
+.x .top b{font-weight:600;color:var(--text)}.hid{font:11px ui-monospace,Consolas,monospace;color:#6d665a}
+.x .txt{color:#b9b1a3;font-size:12.5px;margin-top:3px;overflow-wrap:anywhere}
+.ev.win .txt{color:var(--text)}
+.legend .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin:0 6px 0 12px;vertical-align:0}
+.legend .dot:first-child{margin-left:0}.dot.ai{background:var(--gold)}.dot.code{background:var(--ok)}.dot.sys{background:var(--info)}
+/* findings as cards */
+#findings{display:grid;gap:10px}
+.f{border:1px solid var(--line);border-left-width:3px;border-radius:6px;padding:12px 14px;background:#110f0c;margin:0}
+.f.proven{border-left-color:var(--ok);background:linear-gradient(90deg,rgba(111,174,127,.06),#110f0c 40%)}
+.f.inconclusive,.f.cannot_verify{border-left-color:var(--gold)}.f.disproven{border-left-color:var(--bad)}
+.fh{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.badge{font:700 10px ui-monospace,Consolas,monospace;letter-spacing:.14em;text-transform:uppercase;padding:3px 8px;border-radius:3px}
+.badge.proven{background:var(--ok);color:#0d140f}.badge.inconclusive,.badge.cannot_verify{border:1px solid var(--gold);color:var(--gold)}
+.badge.disproven{background:var(--bad);color:#140d0b}
+.cat{font:600 10.5px ui-monospace,Consolas,monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+.ft{font:400 16px/1.35 Georgia,serif;color:var(--text)}
+.f .fact{font:12px/1.55 ui-monospace,Consolas,monospace;color:#9b9384;margin-top:6px}
+.ids{display:flex;gap:6px;margin-top:8px}.eid{font:11px ui-monospace,Consolas,monospace;color:var(--gold);border:1px solid #3a352b;
+  border-radius:3px;padding:1px 6px}
+/* hypotheses with confidence */
+#hyps{display:grid;gap:12px}
+.h{display:block;padding:0}.hh{display:flex;gap:10px;align-items:center;font:11px ui-monospace,Consolas,monospace}
+.hh .hid{color:var(--gold)}.hs{color:var(--dim);text-transform:uppercase;letter-spacing:.12em}.hc{margin-left:auto;color:var(--text)}
+.h.supported .hs{color:var(--ok)}.h.rejected .hs{color:var(--bad)}
+.ht{font-size:12.5px;color:#cfc6b5;margin:4px 0 6px}
+.hbar{height:3px;background:#221f19;border-radius:2px;overflow:hidden}.hbar i{display:block;height:100%;background:var(--gold);transition:width .6s}
+.h.supported .hbar i{background:var(--ok)}.h.rejected .hbar i{background:var(--bad)}
+@media (max-width:1100px){#hero{grid-template-columns:1fr}}
 @media (max-width:900px){#intro{grid-template-columns:1fr;padding-top:90px;overflow:auto}}
 @media (prefers-reduced-motion:reduce){#intro *{animation-duration:.01s!important;animation-delay:0s!important}}
 #banner{display:none;background:var(--bad);color:#120d0b;padding:8px 22px;font:700 12px ui-monospace,Consolas,monospace;
@@ -422,7 +494,7 @@ textarea:focus{border-color:var(--gold);box-shadow:0 0 0 4px rgba(201,162,74,.12
   <div class="rvhead">
     <div><div class="eyebrow">New review</div><h3>Point Verdict at your code</h3>
       <p>It reviews the change between two versions of your repository like a pull request &mdash; and proves every finding by running it.</p></div>
-    <button class="x" id="rv-close" title="Close">&times;</button>
+    <button class="rvx" id="rv-close" title="Close">&times;</button>
   </div>
   <div class="rvbody">
     <label class="fld big"><span class="lbl">Repository folder</span>
@@ -447,15 +519,30 @@ textarea:focus{border-color:var(--gold);box-shadow:0 0 0 4px rgba(201,162,74,.12
     <span id="rv-msg" class="k"></span><button id="rv-go"><span>Start review</span><em>&rarr;</em></button></div>
  </div>
 </div>
+<div id="hero">
+  <div class="hcase"><div class="eyebrow" id="h-kind">Case</div>
+    <div class="hline"><span id="h-num">0</span><span class="hof">proven<br>finding(s)</span></div>
+    <div class="hsub" id="h-sub">Waiting for the first event&hellip;</div></div>
+  <ol class="stages" id="stages"><li><i></i><b>Triage</b><span>sizes the case</span></li>
+    <li><i></i><b>Investigate</b><span>agents pick experiments</span></li><li><i></i><b>Experiment</b><span>code runs both versions</span></li>
+    <li><i></i><b>Challenge</b><span>Skeptic objects</span></li><li><i></i><b>Report</b><span>comment, status, PR</span></li></ol>
+  <div class="gauges">
+    <svg viewBox="0 0 120 120" class="ring"><circle cx="60" cy="60" r="50" class="trk"/><circle cx="60" cy="60" r="50" class="val" id="ring"/>
+      <text x="60" y="58" id="ring-t">0%</text><text x="60" y="76" class="sm">proven</text></svg>
+    <div class="split"><div class="sl"><span>AI decisions</span><b id="g-ai">0</b></div>
+      <div class="bar"><i id="g-bar"></i></div><div class="sl r"><span>code experiments</span><b id="g-code">0</b></div></div>
+  </div>
+</div>
 <main>
-  <section><h2>Timeline (from the audit trail)</h2><div id="timeline"></div>
-    <div class="legend"><b class="ai">gold</b> = AI decides what to check &nbsp; <b class="code">green</b> = code proves what is true</div></section>
+  <section><h2>Timeline <em>audit trail</em></h2><div id="timeline"></div>
+    <div class="legend"><span class="dot ai"></span> AI decides what to check <span class="dot code"></span> code proves what is true
+      <span class="dot sys"></span> Verdict itself</div></section>
   <div style="display:grid;gap:14px;align-content:start">
-    <section id="mapbox" style="display:none"><h2>Blast radius (code graph)</h2><div id="map"></div>
+    <section id="mapbox" style="display:none"><h2>Blast radius <em>code graph</em></h2><div id="map"></div>
       <div class="legend">tests &rarr; <b style="color:var(--gold)">changed functions</b> &rarr; callers that can be
         affected &nbsp;·&nbsp; <b style="color:var(--bad)">red</b> = a proven problem</div></section>
-    <section><h2>Findings</h2><div id="findings"><span class="k">none yet</span></div></section>
-    <section><h2>Hypotheses</h2><div id="hyps"><span class="k">none yet</span></div></section>
+    <section><h2>Findings <em>decided by code from evidence</em></h2><div id="findings"><span class="k">none yet</span></div></section>
+    <section><h2>Hypotheses <em>the agents' board</em></h2><div id="hyps"><span class="k">none yet</span></div></section>
   </div>
 </main>
 <script>
@@ -482,23 +569,47 @@ function add(e){const d=e.data||{};
   if(e.type==="llm_call"){calls++; tokens+=(d.tokens_in||0)+(d.tokens_out||0);}
   if(e.type==="evidence") evs++;
   if(e.type==="policy_decision" && d.allowed===false) blocked++;
-  const [k,x]=describe(e); const row=el("div","ev");
-  row.append(el("span","t",(e.ts||"").slice(11,19)), el("span","a "+(e.actor||""),e.actor||""));
-  const body=el("span","x"); const kk=el("b",(k==="BLOCKED"?"blocked":String(k).toLowerCase()), k+" "); body.append(kk, document.createTextNode(x));
-  if(e.hypothesis_id) body.append(el("span","k"," ["+e.hypothesis_id+"]")); row.append(body);
+  const [k,x]=describe(e); const kind=kindOf(e.actor); const row=el("div","ev "+kind+(e.type==="finding"&&d.verdict==="proven"?" win":""));
+  row.append(el("span","t",(e.ts||"").slice(11,19)), el("span","node"));
+  const body=el("div","x"); const top=el("div","top"); top.append(el("span","chip "+kind,e.actor||""),
+    el("b",(k==="BLOCKED"?"blocked":String(k).toLowerCase()), k));
+  if(e.hypothesis_id) top.append(el("span","hid",e.hypothesis_id)); body.append(top, el("div","txt",x)); row.append(body);
+  stage(e);
   const tl=$("timeline"); const atEnd=tl.scrollTop+tl.clientHeight>=tl.scrollHeight-40; tl.append(row); if(atEnd) tl.scrollTop=tl.scrollHeight;
   if(e.type==="hypothesis_update" && d.board){const h=$("hyps"); h.textContent="";
-    for(const b of d.board){const r=el("div","h"); r.append(el("span","",b.id), el("span",b.status==="supported"?"proven":b.status==="rejected"?"disproven":"", `${b.text} (${b.status}${(b.evidence_ids||[]).length? ", "+b.evidence_ids.join(" "):""})`)); h.append(r);}}
+    for(const b of d.board){const r=el("div","h "+(b.status||"")); const c=Math.round((b.confidence||0)*100);
+      const head=el("div","hh"); head.append(el("span","hid",b.id), el("span","hs",b.status||"open"), el("span","hc",c+"%"));
+      const bar=el("div","hbar"); const fill=el("i"); fill.style.width=c+"%"; bar.append(fill);
+      r.append(head, el("div","ht",b.text||""), bar); h.append(r);}}
   if(e.type==="finding" && d.category){const f=$("findings"); if(f.querySelector(".k")) f.textContent="";
-    const r=el("div","f"); r.append(el("span",d.verdict,(d.verdict||"").toUpperCase()+" "), document.createTextNode(`${d.category}: ${d.title||""}`));
-    r.append(el("div","fact",d.fact||"")); f.append(r);}
+    const r=el("div","f "+(d.verdict||"")); const head=el("div","fh");
+    head.append(el("span","badge "+(d.verdict||""),(d.verdict||"").replace("_"," ")), el("span","cat",String(d.category||"").replace(/_/g," ")));
+    r.append(head, el("div","ft",d.title||""), el("div","fact",d.fact||""));
+    const ids=el("div","ids"); for(const id of (d.evidence_ids||[])) ids.append(el("span","eid",id)); if((d.evidence_ids||[]).length) r.append(ids);
+    f.append(r); hero(d);}
   if(e.type==="tool_call" && d.tool==="blast_radius"){MAP=d; drawMap();}
   if(e.type==="finding" && d.category && d.verdict==="proven" && MAP){for(const fn of MAP.changed){const s=shortName(fn);
       if(String(d.fact||"").includes(s+"(")||String(d.title||"").includes(s+"(")) HOT.add(s);} drawMap();}
   if(e.type==="case_start"){$("status").className="pill running"; $("status").textContent="running";}
   if(e.type==="case_end"){$("status").className="pill "+(d.status==="stopped"?"stopped":"complete"); $("status").textContent=d.status;}
   $("calls").textContent=calls; $("tokens").textContent=tokens.toLocaleString(); $("evs").textContent=evs; $("blocked").textContent=blocked;
-  $("proven").textContent=document.querySelectorAll("#findings .proven").length;}
+  const pv=document.querySelectorAll("#findings .f.proven").length; $("proven").textContent=pv; gauges(pv);
+  if(e.type==="case_start"){$("h-kind").textContent=(d.type||"case")+" review"; $("h-sub").textContent=`base ${String(d.base||"").slice(0,7)} \u2192 head ${String(d.head||"").slice(0,7)}`;}
+  if(e.type==="case_end"){$("h-sub").textContent=`${d.status} \u00b7 ${(d.labels||[]).join(" \u00b7 ")}`; stageTo(5,true);}}
+const AI=new Set(["lead","polygraph","nemesis","skeptic","build_doctor","incident_responder","triage","answerer","fixit","council"]);
+const CODE=new Set(["judge","fallback","salvage","baseline","codegraph","navigator","ml","clerk"]);
+function kindOf(a){a=String(a||""); return AI.has(a)||a.startsWith("council")?"ai":CODE.has(a)?"code":"sys";}
+let STAGE=0, FIND=0, ENDED=false;
+function stageTo(n,done){if(ENDED&&!done) return; if(done&&n===5) ENDED=true; if(n<STAGE&&!done) return; STAGE=Math.max(STAGE,n); const li=document.querySelectorAll("#stages li");
+  li.forEach((x,i)=>{x.classList.toggle("done",i<STAGE-1||(done&&i<STAGE)); x.classList.toggle("now",i===STAGE-1&&!done);});}
+function stage(e){const a=String(e.actor||""), t=e.type;
+  if(t==="triage"||a==="triage") stageTo(1); else if(t==="dispatch"||(t==="llm_call"&&AI.has(a))) stageTo(2);
+  else if(t==="evidence") stageTo(3); else if(t==="objection"||a==="skeptic") stageTo(4); else if(t==="output") stageTo(5);}
+function hero(d){FIND++;}
+function gauges(pv){$("h-num").textContent=pv; const tot=Math.max(FIND,1), pct=Math.round(pv/tot*100);
+  const C=2*Math.PI*50, r=$("ring"); if(r&&r.style){r.style.strokeDasharray=C; r.style.strokeDashoffset=C*(1-pct/100);}
+  $("ring-t").textContent=(FIND?pct:0)+"%"; $("g-ai").textContent=calls; $("g-code").textContent=evs;
+  const b=$("g-bar"); if(b&&b.style) b.style.width=(calls+evs? Math.round(calls/(calls+evs)*100):50)+"%";}
 let MAP=null, HOT=new Set();
 function shortName(n){const p=String(n).split("."); return p[p.length-1];}
 function drawMap(){if(!MAP){$("mapbox").style.display="none"; return;} $("mapbox").style.display="block";
@@ -515,7 +626,7 @@ function drawMap(){if(!MAP){$("mapbox").style.display="none"; return;} $("mapbox
     svg+=`<g><title>${esc(n)}</title><rect x="${x}" y="${y}" width="${BW}" height="${BH}" rx="5" fill="${fill}" stroke="${stroke}"/>`+
          `<text x="${x+6}" y="${y+14}" fill="#ece6da">${esc(short(shortName(n),20))}</text></g>`;}));
   $("map").innerHTML=svg+"</svg>";}
-function reset(){MAP=null; HOT=new Set(); drawMap(); after=0; calls=tokens=evs=blocked=0; $("timeline").textContent=""; $("findings").innerHTML='<span class="k">none yet</span>'; $("hyps").innerHTML='<span class="k">none yet</span>'; $("status").textContent="waiting";}
+function reset(){MAP=null; HOT=new Set(); STAGE=0; FIND=0; ENDED=false; try{stageTo(0,true); gauges(0); $("h-sub").textContent="Waiting for the first event\u2026";}catch(e){} drawMap(); after=0; calls=tokens=evs=blocked=0; $("timeline").textContent=""; $("findings").innerHTML='<span class="k">none yet</span>'; $("hyps").innerHTML='<span class="k">none yet</span>'; $("status").textContent="waiting";}
 async function cases(){const r=await fetch("/cases"); const j=await r.json(); const s=$("case"); const cur=CASE||j.cases[0]||"";
   s.textContent=""; for(const c of j.cases){const o=el("option","",c); o.value=c; if(c===cur) o.selected=true; s.append(o);} if(!CASE) CASE=cur;}
 async function poll(){try{const r=await fetch(`/events?case=${encodeURIComponent(CASE)}&after=${after}`); const j=await r.json();
