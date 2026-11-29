@@ -28,6 +28,9 @@ the old and the new code.
 |---|---|---|
 | Live PR review on GitHub (free models) | both false claims proven by code (the issue's own failing call re-run), hidden rounding change, weak tests, injection; red merge check; draft PR with an **AI-written fix verified by code** and 4 regression tests | [live demo PR #2](https://github.com/mra-2007/verdict-live-demo/pull/2), [fix PR #5](https://github.com/mra-2007/verdict-live-demo/pull/5) |
 | `@verdict` question on a PR | answered in about 90 s; the call written in the question was run by code on the old and new code (`total([0.005])`: 0.01 before, 0.0 now) | [live demo PR #2](https://github.com/mra-2007/verdict-live-demo/pull/2) |
+| **Referee, live on GitHub** (`@verdict referee`) | 4 review comments checked by running code: 1 confirmed, 3 refuted (a wrong return value, a function that exists nowhere, a crash that does not happen); each verdict also posted as a reply under the inline comment it settles | [live demo PR #2](https://github.com/mra-2007/verdict-live-demo/pull/2) |
+| **Collision check, live on GitHub** | PR #11 adds a test and passes alone; PR #2 passes alone; merged, `test_half_cent_rounds_up` fails (`1.0 == 1.01`). Also found: merging PR #2 *today* breaks 3 tests added to `main` since it branched. 0 AI calls; nothing pushed | [PR #11](https://github.com/mra-2007/verdict-live-demo/pull/11), [PR #2](https://github.com/mra-2007/verdict-live-demo/pull/2) |
+| **Arena**: plain AI reviewer vs Verdict (free models) | on 12 easy one-line-bug PRs both proved 8/8 with 0/4 false alarms (the plain reviewer with 20 AI calls, Verdict with 286); the referee confirmed all 8 of the plain reviewer's comments by running code | `bench/RESULTS-arena.md` |
 | **Referee**: other reviewers' comments (no keys) | 7 comments checked by running code: 1 confirmed, 3 refuted (one names a function that exists nowhere), 1 opinion, 1 needing an AI-chosen input, 1 injection attempt never run; each verdict also posted under the inline comment it settles; 0 AI calls | `verdict demo referee --mock` |
 | **Collision check** (no keys) | two open PRs that each pass their tests break when merged (`test_loyalty_price`: -400 instead of 95.0): found through the code graph, merged in the sandbox, tests run on A, B and A+B, failure confirmed twice | `verdict demo collision --mock` |
 | **Divergence trace** | the proving call run line by line on both versions: old `return round(value, 2)` → 100.01, new `return math.floor(value * 100) / 100` → 100.0 (the renamed parameter is correctly not blamed) | `verdict demo pr --mock` |
@@ -107,6 +110,15 @@ more AI; Verdict settles each claim by running it.
   GitHub cannot show. Nothing is pushed.
 - **Arena** (`verdict arena`): a plain AI reviewer reviews the same 12 benchmark PRs as Verdict, and the referee
   scores every comment it writes by running the code.
+
+Live on GitHub ([PR #2](https://github.com/mra-2007/verdict-live-demo/pull/2), [PR #11](https://github.com/mra-2007/verdict-live-demo/pull/11)):
+
+| | |
+|---|---|
+| ![referee](docs/images/live-referee.png) | ![collision](docs/images/live-collision.png) |
+| *`@verdict referee`: 4 comments, 1 confirmed and 3 refuted by running the code* | *`@verdict collisions`: today's `main` and PR #11 each break PR #2 only when merged* |
+| ![confirmed](docs/images/live-referee-confirmed.png) | ![refuted](docs/images/live-referee-refuted.png) |
+| *The verdict is also posted under the inline comment it settles* | *"average([]) now returns 0": the PR raised ZeroDivisionError* |
 
 **From proof to protection:** contracts can be *fuzzed* (the AI describes the input shape, code tries 200 inputs
 and shrinks the difference), every proven finding comes with a one-line command you can run yourself, proven
