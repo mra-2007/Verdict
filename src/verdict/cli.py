@@ -175,6 +175,58 @@ def cmd_run(a) -> int:
     return 0
 
 
+def cmd_init(a) -> int:
+    """Set Verdict up on a repository in one step: writes .github/workflows/verdict.yml (the CI workflow names it
+    watches are detected) and prints exactly what to add on GitHub, with links."""
+    import re
+    import subprocess
+    from importlib import resources
+    root = os.path.abspath(a.path)
+    try:
+        root = subprocess.run(["git", "-C", root, "rev-parse", "--show-toplevel"], capture_output=True, text=True,
+                              check=True).stdout.strip()
+    except Exception:
+        raise SystemExit(f"{root} is not inside a git repository")
+    wf_dir = os.path.join(root, ".github", "workflows")
+    os.makedirs(wf_dir, exist_ok=True)
+    target = os.path.join(wf_dir, "verdict.yml")
+    if os.path.exists(target) and not a.force:
+        raise SystemExit(f"{target} already exists (use --force to replace it)")
+    names = []
+    for f in sorted(os.listdir(wf_dir)):
+        if f.endswith((".yml", ".yaml")) and f != "verdict.yml":
+            text = open(os.path.join(wf_dir, f), encoding="utf-8", errors="replace").read()
+            m = re.search(r"^name:\s*['\"]?([^'\"\n#]+?)['\"]?\s*$", text, re.M)
+            if m and re.search(r"pytest|npm (run )?test|node --test|go test|mvn|gradle|cargo test|tox|nox|make test",
+                               text):
+                names.append(m.group(1).strip())
+    template = resources.files("verdict.templates").joinpath("verdict.yml").read_text(encoding="utf-8")
+    if names:
+        template = template.replace('workflows: ["CI"]', "workflows: [" + ", ".join(json.dumps(n) for n in names) + "]")
+    with open(target, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(template)
+    remote = ""
+    try:
+        remote = subprocess.run(["git", "-C", root, "remote", "get-url", "origin"], capture_output=True, text=True,
+                                check=True).stdout.strip()
+    except Exception:
+        pass
+    m = re.search(r"github\.com[:/]([^/]+)/([^/.\s]+)", remote)
+    slug = f"{m.group(1)}/{m.group(2)}" if m else "<owner>/<repo>"
+    base = f"https://github.com/{slug}"
+    print(f"Wrote {os.path.relpath(target, os.getcwd())}")
+    print(f"  watches CI workflow(s): {', '.join(names) if names else 'CI (default: edit workflows: [...] if yours is named differently)'}")
+    print("\nThree things to do on GitHub (about 2 minutes):")
+    print(f"  1. Add one free model key as a secret, e.g. NVIDIA_NIM_API_KEY or GROQ_API_KEY:\n     {base}/settings/secrets/actions/new")
+    print(f"  2. Let Verdict write comments, checks and draft PRs (Read and write + allow creating pull requests):\n     {base}/settings/actions")
+    print(f"  3. Optional model choice as variables (VERDICT_MODEL_STRONG, VERDICT_MODEL_COUNCIL, ...):\n     {base}/settings/variables/actions/new")
+    print("\nThen commit and push the workflow:")
+    print("  git add .github/workflows/verdict.yml && git commit -m \"Add Verdict\" && git push")
+    print("Verdict then reviews every PR, every failed CI run, issues labelled 'incident', and answers '@verdict ...' "
+          "questions from maintainers. Add the label 'verdict-stop' to stop it.")
+    return 0
+
+
 def review_case(path: str, base: str | None = None, head: str | None = None, title: str | None = None,
                 body: str | None = None, case_id: str | None = None):
     """A PR-style case for any local git repository: head (default HEAD) reviewed against base
@@ -422,6 +474,10 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--record", action="store_true", help="record AI replies for mock mode")
     d.add_argument("--view", action="store_true", help="open the live monitor (with STOP button) while it runs")
     d.set_defaults(fn=cmd_demo)
+    it = sub.add_parser("init", help="set Verdict up on a GitHub repository (writes the workflow, prints the steps)")
+    it.add_argument("path", nargs="?", default=".")
+    it.add_argument("--force", action="store_true", help="replace an existing verdict.yml")
+    it.set_defaults(fn=cmd_init)
     rv = sub.add_parser("review", help="review a change in your own local repository like a pull request")
     rv.add_argument("path", help="folder of a git repository")
     rv.add_argument("--base", help="old version (default: where HEAD branched from main/master)")

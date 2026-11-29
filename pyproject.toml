@@ -29,6 +29,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "verdict.prompts" = ["*.md"]
+"verdict.templates" = ["*.yml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

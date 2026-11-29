@@ -92,8 +92,9 @@ tokens and time; Verdict never spends money.
 
 ## Unattended mode (GitHub Action)
 
-Copy `deploy/verdict.yml` to `.github/workflows/verdict.yml` in the repository to protect, and add one model key
-as a repository secret (e.g. `NVIDIA_NIM_API_KEY` or `GROQ_API_KEY`) plus `VERDICT_MODEL_*` variables. Verdict
+In the repository to protect, run **`verdict init`**: it writes `.github/workflows/verdict.yml` (detecting the CI
+workflow it should watch) and prints the three GitHub settings to change, with links: one model key as a secret
+(e.g. `NVIDIA_NIM_API_KEY` or `GROQ_API_KEY`), Actions permission to write, and optional `VERDICT_MODEL_*` variables. Verdict
 then runs on its own when a PR opens, a CI run fails, an issue is labelled `incident` or an alert arrives
 (`repository_dispatch: verdict-alert`), and posts one comment with labels (and a draft PR with verified tests
 and, when it proved a bug and could fix it, a verified fix). Owners, members and collaborators can ask
@@ -127,6 +128,7 @@ Run the Trap Pack yourself (needs a model key): `python -m trap_harness --run 5`
 | Command | What it does |
 |---|---|
 | `verdict demo pr\|build\|incident\|regress\|js\|ask [--mock] [--record] [--no-ai] [--view]` | demo scenario on a throwaway repo |
+| `verdict init [PATH]` | set Verdict up on a GitHub repository in one step (writes the workflow, prints the 3 settings with links) |
 | `verdict review PATH [--base main] [--head HEAD] [--title "claim"] [--view]` | review a change in **your own repository** like a PR (also the "+ Review a repo" button in `verdict view`) |
 | `verdict bench [--no-ai] [--cases N]` | measured accuracy on generated PRs with known truth |
 | `verdict run --case case.json --repo PATH [--view]` | investigate one case from a JSON file |
