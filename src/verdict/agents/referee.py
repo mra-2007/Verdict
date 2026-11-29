@@ -93,6 +93,8 @@ _EQ = re.compile(rf"(?<![\w=<>!-]){_RET}\s*:?\s*`?{_LIT}`?", re.I)
 _FROM_TO = re.compile(rf"\bfrom\s+`?{_LIT}`?\s+to\s+`?{_LIT}`?", re.I)
 _BASE_VAL = re.compile(rf"\b(?:instead of|rather than|previously|used to (?:return|give|be)|was|before(?:\s*:)?)"
                        rf"\s*:?\s*`?{_LIT}`?", re.I)
+_BASE_BEFORE = re.compile(r"\b(?:instead of|rather than|previously|used to|was|were|before|formerly|from)\W*(?:\w+\W+){0,1}$",
+                          re.I)
 _RAISE = re.compile(r"\b(?:crash(?:es|ed|ing)?|raises?|raised|raising|throws?|threw|throwing|blows? up|blew up"
                     r"|fails? with|failed with|errors? out|errored|panics?)\b", re.I)
 _EXC = re.compile(r"\b([A-Z][A-Za-z0-9]*(?:Error|Exception|Exit|Interrupt))\b")
@@ -165,13 +167,17 @@ def _predicates(seg: str, pre: str, call: str) -> list[Prediction]:
     def strength(m_start: int, before: str) -> str:
         return "loose" if (m_start > NEAR or _HEDGE.search(before)) else "direct"
 
-    m = _FROM_TO.search(seg)
-    if m and _literal(m.group(1)) and _literal(m.group(2)):
-        st = strength(m.start(), seg[:m.start()])
-        return [Prediction(call, f"equals:{_literal(m.group(1))}", side="base", strength=st),
-                Prediction(call, f"equals:{_literal(m.group(2))}", side="head", strength=st)]
-    m = _EQ.search(seg)
-    if m and _literal(m.group(1)) is not None:
+    # a value right after "instead of" / "was" / "used to" is what the OLD code did, never the new result
+    m = next((x for x in _EQ.finditer(seg) if not _BASE_BEFORE.search(seg[:x.start()])), None)
+    f = _FROM_TO.search(seg)
+    if f and f.start() <= NEAR and (m is None or f.start() < m.start()) and _literal(f.group(1)) is not None \
+            and _literal(f.group(2)) is not None and not re.search(r"[A-Za-z]", seg[:f.start()].replace("changed", "")
+                                                                                .replace("changes", "").replace("now", "")
+                                                                                .replace("goes", "").replace("went", "")):
+        st = strength(f.start(), seg[:f.start()])        # "total([0.005]) changed from 0.01 to 0.0"
+        return [Prediction(call, f"equals:{_literal(f.group(1))}", side="base", strength=st),
+                Prediction(call, f"equals:{_literal(f.group(2))}", side="head", strength=st)]
+    if m and _literal(m.group(1)) is not None and not _RAISE.search(seg[:m.start()]):
         before = seg[:m.start()]
         neg = bool(_NEG.search(before))
         out.append(Prediction(call, f"equals:{_literal(m.group(1))}", side="head", negate=neg,
@@ -439,12 +445,13 @@ def decide(preds: list[Prediction], missing: list[str], injected: bool, claims: 
     ran = [p for p in preds if p.outcome in ("held", "failed")]
     if not ran:
         return "inconclusive", (preds[0].note or "the calls could not run")
-    own = [p for p in ran if p.origin == "comment" and p.strength == "direct"]
+    # "refuted" only for the comment's own direct claim about the NEW code; old-code values are easier to misread
+    own = [p for p in ran if p.origin == "comment" and p.strength == "direct" and p.side == "head"]
     if any(p.outcome == "failed" for p in own):
         bad = next(p for p in own if p.outcome == "failed")
         return "refuted", f"the comment says `{bad.call}` {describe(bad)}, but {bad.observed}"
-    if own:
-        held = [p for p in own if p.outcome == "held"]
+    if own and not any(p.outcome == "failed" for p in ran if p.origin == "comment" and p.strength == "direct"):
+        held = [p for p in ran if p.outcome == "held" and p.origin == "comment"]
         seen = list(dict.fromkeys(p.observed for p in held[:3]))
         return "confirmed", f"`{held[0].call}`: {' and '.join(seen)}, as the comment says"
     if all(p.outcome == "held" for p in ran):

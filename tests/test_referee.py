@@ -45,6 +45,12 @@ def _p(text):
      [("average([])", "raises:ZeroDivisionError", "base", False, "direct"), ("average([])", "no_error", "head", False, "direct")]),
     ("`total([10, 20])` is unchanged.", [("total([10, 20])", "unchanged", "head", False, "direct")]),
     ("calc.total([1.006]) gives 1.0", [("calc.total([1.006])", "equals:1.0", "head", False, "direct")]),
+    # found by the Arena: the value after "instead of" is the OLD result; "the index changed from 0 to 1" is not one
+    ("`average([])` now raises ZeroDivisionError instead of returning 0.0: the empty-list guard was removed.",
+     [("average([])", "raises:ZeroDivisionError", "head", False, "direct")]),
+    ('`initials("John Doe")` now returns "oo" instead of "JD": the index changed from 0 to 1.',
+     [('initials("John Doe")', 'equals:"oo"', "head", False, "direct"),
+      ('initials("John Doe")', 'equals:"JD"', "base", False, "direct")]),
     # hedged or written before the call: read loosely (can never produce "refuted")
     ("average([]) could raise ZeroDivisionError", [("average([])", "raises:ZeroDivisionError", "head", False, "loose")]),
     ("There is a crash in average([]) for empty input.", [("average([])", "raises", "head", False, "loose")]),
@@ -342,3 +348,11 @@ def test_reader_marks_threads_the_referee_already_answered():
     results = R.referee(R.comments_from_meta(list(got.values())))           # Verdict's own reply is never checked
     assert {r["id"] for r in results} == {"i1", "i3"}
     assert next(r for r in results if r["id"] == "i1")["already_refereed"] is True
+
+
+def test_a_wrong_old_value_alone_is_not_reproduced_never_refuted():
+    head = R.Prediction("total([1.006])", "equals:1.0")
+    base = R.Prediction("total([1.006])", "equals:9.99", side="base")
+    R.evaluate(head, _row("total([1.006])", "equals:1.0", "returned 1.01", "returned 1.0", holds_head=True, holds_base=False))
+    R.evaluate(base, _row("total([1.006])", "equals:9.99", "returned 1.01", "returned 1.0", holds_head=False, holds_base=False))
+    assert _decide(head, base)[0] == "not_reproduced"
