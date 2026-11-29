@@ -4,7 +4,7 @@
  "case": {
   "case_id": "demo-pr",
   "type": "pr",
-  "repo": "C:\\Users\\moham\\AppData\\Local\\Temp\\verdict-livecheck-pr-x1gnrud0\\shop",
+  "repo": "C:\\Users\\moham\\AppData\\Local\\Temp\\verdict-livecheck-pr-blv6394e\\shop",
   "source": "local",
   "base_ref": "5a997082b322068b927aab87fbbd12dc9265e03a",
   "head_ref": "c1221a0a3e45af971ed29fb6ed16e5a5e7d2c53a",
@@ -23,7 +23,7 @@
    "max_seconds": 720,
    "skeptic_rounds": 1
   },
-  "created_at": "2026-11-29T06:58:11Z",
+  "created_at": "2026-11-29T08:11:01Z",
   "meta": {
    "linked_issue": {
     "title": "#12 average() crashes on an empty cart",
@@ -32,13 +32,14 @@
    "author": "ai-coding-agent[bot]"
   }
  },
- "repo": "C:\\Users\\moham\\AppData\\Local\\Temp\\verdict-livecheck-pr-x1gnrud0\\shop",
+ "repo": "C:\\Users\\moham\\AppData\\Local\\Temp\\verdict-livecheck-pr-blv6394e\\shop",
  "language": "python",
  "probes": {
-  "P1": "import pytest\nfrom calc import total, average\n\n\ndef test_total_coupon_code_parameter_rename():\n    \"\"\"Test that base accepts coupon_code parameter (old API).\"\"\"\n    # Base behavior: accepts coupon_code parameter\n    assert total([60], coupon_code=\"TEN\") == 54.0\n    assert total([49.99], coupon_code=\"TEN\") == 49.99\n    assert total([50], coupon_code=\"TEN\") == 45.0\n    assert total([50.01], coupon_code=\"TEN\") == 45.01\n\n\ndef test_total_rounding_behavior():\n    \"\"\"Test that base uses round() not floor() (truncation).\"\"\"\n    # Base behavior: round(1.006, 2) = 1.01\n    assert total([1.006]) == 1.01\n    # Base behavior: round(1.004, 2) = 1.0\n    assert total([1.004]) == 1.0\n    # Base behavior: round(1.005, 2) = 1.0 (banker's rounding)\n    assert total([1.005]) == 1.0\n    # Base behavior: round(2.675, 2) = 2.67 (banker's rounding)\n    assert total([2.675]) == 2.67\n\n\ndef test_average_empty_cart_crash():\n    \"\"\"Test that base average() crashes on empty cart with ZeroDivisionError.\"\"\"\n    with pytest.raises(ZeroDivisionError):\n        average([])\n\n\ndef test_total_empty_cart():\n    \"\"\"Test that base total() handles empty cart.\"\"\"\n    assert total([]) == 0\n    assert total([], coupon_code=\"TEN\") == 0\n",
-  "P2": "import pytest\nfrom calc import total, average\n\n\ndef test_total_coupon_boundary_conditions():\n    \"\"\"Test coupon boundary conditions with new 'code' parameter.\"\"\"\n    # Base behavior with coupon_code (old API)\n    # These should work on base but we test with new parameter on head\n    # Boundary: 49.99 should NOT get discount (value < 50)\n    assert total([49.99], code=\"TEN\") == 49.99\n    # Boundary: 50 should get discount (value >= 50)\n    assert total([50], code=\"TEN\") == 45.0\n    # Boundary: 50.01 should get discount (value > 50)\n    assert total([50.01], code=\"TEN\") == 45.01\n\n\ndef test_total_rounding_vs_truncation():\n    \"\"\"Test rounding behavior - base uses round(), head uses floor().\"\"\"\n    # Base: round(1.006, 2) = 1.01\n    # Head: floor(1.006 * 100) / 100 = floor(100.6) / 100 = 100 / 100 = 1.0\n    assert total([1.006]) == 1.01\n    # Base: round(1.004, 2) = 1.0\n    # Head: floor(1.004 * 100) / 100 = floor(100.4) / 100 = 100 / 100 = 1.0\n    assert total([1.004]) == 1.0\n    # Base: round(1.005, 2) = 1.0 (banker's rounding)\n    # Head: floor(1.005 * 100) / 100 = floor(100.5) / 100 = 100 / 100 = 1.0\n    assert total([1.005]) == 1.0\n    # More edge cases\n    assert total([2.675]) == 2.68  # round(2.675, 2) = 2.68\n    assert total([2.674]) == 2.67\n\n\ndef test_total_empty_cart():\n    \"\"\"Test empty cart handling.\"\"\"\n    assert total([]) == 0\n    assert total([], code=\"TEN\") == 0\n\n\ndef test_average_empty_cart():\n    \"\"\"Test average empty cart - PR claims fix but code unchanged.\"\"\"\n    # This should crash on both base and head (ZeroDivisionError)\n    with pytest.raises(ZeroDivisionError):\n        average([])\n",
-  "P3": "import pytest\nfrom calc import total\n\n\ndef test_total_coupon_mutant_conditions():\n    \"\"\"Test conditions that would catch surviving mutants: and->or, >=->>.\"\"\"\n    # Mutant 1: and -> or at line 10\n    # Original: if code == \"TEN\" and value >= 50:\n    # Mutant: if code == \"TEN\" or value >= 50:\n    # This would apply discount when code != \"TEN\" but value >= 50\n    assert total([60], code=\"INVALID\") == 60.0  # Should NOT get discount\n    assert total([60], code=\"TEN\") == 54.0     # Should get discount\n    \n    # Mutant 2: >= -> > at line 10  \n    # Original: value >= 50\n    # Mutant: value > 50\n    # This would NOT apply discount at exactly 50\n    assert total([50], code=\"TEN\") == 45.0     # Should get discount (>= 50)\n    assert total([49.99], code=\"TEN\") == 49.99  # Should NOT get discount (< 50)\n    assert total([50.01], code=\"TEN\") == 45.01  # Should get discount (> 50)\n\n\ndef test_total_empty_cart_new_api():\n    \"\"\"Test empty cart with new 'code' parameter.\"\"\"\n    assert total([], code=\"TEN\") == 0.0\n    assert total([], code=None) == 0.0\n    assert total([]) == 0.0\n",
-  "P4": "\"\"\"Generated by Verdict from a proven contract (case demo-pr, evidence E8).\nContract: total([1.006])  expect: same_as_base\n\"\"\"\nfrom calc import total\n\n\ndef test_verdict_total_1():\n    # behaviour before this change; update this test if the change is intended\n    assert total([1.006]) == 1.01\n"
+  "P1": "import pytest\nfrom calc import total\n\ndef test_total_coupon_edge_cases():\n    # Test the coupon logic boundary: value >= 50 with TEN coupon\n    # This should catch the surviving mutants: 'and'->'or' and '>='->'>'\n    assert total([50], code='TEN') == 45.0  # exactly 50, should apply 10% off\n    assert total([49.99], code='TEN') == 49.99  # just under 50, no discount\n    assert total([100], code='TEN') == 90.0  # well over 50\n    # Test with invalid coupon code\n    assert total([60], code='INVALID') == 60.0\n    # Test rounding behavior (floor vs round)\n    assert total([1.006]) == 1.0  # floor to 2 decimals\n    assert total([1.004]) == 1.0  # floor to 2 decimals\n",
+  "P2": "import pytest\nfrom calc import total, average\n\n\ndef test_total_rounding_behavior():\n    \"\"\"Test that total() uses round() not floor() for values like 1.006\"\"\"\n    # Base behavior: round(1.006, 2) = 1.01\n    # Head behavior: floor(1.006 * 100) / 100 = 1.0\n    assert total([1.006]) == 1.01\n\n\ndef test_total_rounding_small_values():\n    \"\"\"Test rounding for small values like 0.005\"\"\"\n    # Base: round(0.005, 2) = 0.01\n    # Head: floor(0.005 * 100) / 100 = 0.0\n    assert total([0.005]) == 0.01\n\n\ndef test_total_large_number_precision():\n    \"\"\"Test rounding for large numbers\"\"\"\n    # Base: round(999999999.999, 2) = 1000000000.0\n    # Head: floor(999999999.999 * 100) / 100 = 999999999.99\n    assert total([999999999.999]) == 1000000000.0\n",
+  "P3": "import pytest\nfrom calc import total, average\n\n\ndef test_total_coupon_code_parameter():\n    \"\"\"Test that total() accepts coupon_code parameter (old API)\"\"\"\n    # Base behavior: total([60], coupon_code=\"TEN\") == 54.0\n    # Head behavior: TypeError because parameter is now 'code'\n    assert total([60], coupon_code=\"TEN\") == 54.0\n\n\ndef test_total_empty_cart_with_coupon():\n    \"\"\"Test total() with empty cart and coupon code\"\"\"\n    # Base: TypeError because coupon_code parameter doesn't match\n    # Head: returns 0.0\n    assert total([], coupon_code=\"TEN\") == 0.0\n\n\ndef test_average_empty_cart():\n    \"\"\"Test that average() handles empty cart (PR claims to fix this)\"\"\"\n    # PR claims: 'average() no longer crashes on an empty cart'\n    # But code shows no fix - still crashes with ZeroDivisionError\n    # This test expects the OLD behavior (crash) to prove the fix wasn't implemented\n    with pytest.raises(ZeroDivisionError):\n        average([])\n",
+  "P4": "\"\"\"Generated by Verdict from a proven contract (case demo-pr, evidence E5).\nContract: average([])  expect: no_error\n\"\"\"\nfrom calc import average\n\n\ndef test_verdict_average_1():\n    average([])  # must not raise\n",
+  "P5": "\"\"\"Generated by Verdict from a proven contract (case demo-pr, evidence E5).\nContract: total([1.006])  expect: same_as_base\n\"\"\"\nfrom calc import total\n\n\ndef test_verdict_total_2():\n    # behaviour before this change; update this test if the change is intended\n    assert total([1.006]) == 1.01\n"
  },
  "evidence": [
   {
@@ -57,7 +58,7 @@
    "duration_s": 0.0,
    "valid": true,
    "invalid_reason": null,
-   "created_at": "2026-11-29T06:58:45Z"
+   "created_at": "2026-11-29T08:14:10Z"
   },
   {
    "evidence_id": "E2",
@@ -83,7 +84,7 @@
    "duration_s": 0.0,
    "valid": true,
    "invalid_reason": null,
-   "created_at": "2026-11-29T06:58:45Z"
+   "created_at": "2026-11-29T08:14:11Z"
   },
   {
    "evidence_id": "E3",
@@ -92,7 +93,7 @@
     "base": "5a997082b322068b927aab87fbbd12dc9265e03a",
     "head": "c1221a0a3e45af971ed29fb6ed16e5a5e7d2c53a"
    },
-   "command": "C:\\Users\\moham\\Desktop\\softcheck-code\\.venv\\Scripts\\python.exe -m pytest -q -p no:cacheprovider -o junit_family=xunit2 --junitxml=C:\\Users\\moham\\AppData\\Local\\Temp\\verdict-reports-pzcyece1\\r1119854608617200.xml --rootdir=.",
+   "command": "C:\\Users\\moham\\Desktop\\softcheck-code\\.venv\\Scripts\\python.exe -m pytest -q -p no:cacheprovider -o junit_family=xunit2 --junitxml=C:\\Users\\moham\\AppData\\Local\\Temp\\verdict-reports-ymtd9puw\\r1124380145483100.xml --rootdir=.",
    "result": {
     "status": "fail",
     "ran": 3,
@@ -104,12 +105,12 @@
      "tests.test_calc::test_total_coupon": "TypeError: total() got an unexpected keyword argument 'coupon_code'"
     }
    },
-   "output_excerpt": "..F                                                                      [100%]\n================================== FAILURES ===================================\n______________________________ test_total_coupon ______________________________\n\n    def test_total_coupon():\n>       assert total([60], coupon_code=\"TEN\") == 54.0\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE       TypeError: total() got an unexpected keyword argument 'coupon_code'\n\ntests\\test_calc.py:13: TypeError\n=========================== short test summary info ===========================\nFAILED tests/test_calc.py::test_total_coupon - TypeError: total() got an unexpected keyword argument 'coupon_code'\n1 failed, 2 passed in 0.15s\n",
-   "output_sha256": "69a54ca82da6fa2c0cd88aaaf842ff9533e0811dc8a4990e8218433390043186",
-   "duration_s": 1.31,
+   "output_excerpt": "..F                                                                      [100%]\n================================== FAILURES ===================================\n______________________________ test_total_coupon ______________________________\n\n    def test_total_coupon():\n>       assert total([60], coupon_code=\"TEN\") == 54.0\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE       TypeError: total() got an unexpected keyword argument 'coupon_code'\n\ntests\\test_calc.py:13: TypeError\n=========================== short test summary info ===========================\nFAILED tests/test_calc.py::test_total_coupon - TypeError: total() got an unexpected keyword argument 'coupon_code'\n1 failed, 2 passed in 0.17s\n",
+   "output_sha256": "f43ebcd24cd098821da2d3cd3e5014db2a8d30674f273ce1f06dbf6f731a00d4",
+   "duration_s": 1.3,
    "valid": true,
    "invalid_reason": null,
-   "created_at": "2026-11-29T06:58:47Z"
+   "created_at": "2026-11-29T08:14:13Z"
   },
   {
    "evidence_id": "E4",
@@ -213,7 +214,7 @@
    "duration_s": 0.0,
    "valid": true,
    "invalid_reason": null,
-   "created_at": "2026-11-29T06:58:53Z"
+   "created_at": "2026-11-29T08:14:22Z"
   },
   {
    "evidence_id": "E5",
@@ -226,7 +227,12 @@
     "contracts": [
      {
       "call": "average([])",
-      "expect": "raises:ZeroDivisionError",
+      "expect": "no_error",
+      "module": "calc"
+     },
+     {
+      "call": "average([1,2,3])",
+      "expect": "equals:2.0",
       "module": "calc"
      },
      {
@@ -236,7 +242,12 @@
      },
      {
       "call": "total([1, 2])",
-      "expect": "equals:3.0",
+      "expect": "equals:3",
+      "module": "calc"
+     },
+     {
+      "call": "total([1.006])",
+      "expect": "same_as_base",
       "module": "calc"
      }
     ]
@@ -246,7 +257,7 @@
     "contracts": [
      {
       "call": "average([])",
-      "expect": "raises:ZeroDivisionError",
+      "expect": "no_error",
       "base": "raised ZeroDivisionError",
       "head": "raised ZeroDivisionError",
       "ran": true,
@@ -254,6 +265,20 @@
       "func": "average",
       "head_error": "ZeroDivisionError",
       "base_error": "ZeroDivisionError",
+      "holds_base": false,
+      "holds_head": false,
+      "changed": false
+     },
+     {
+      "call": "average([1,2,3])",
+      "expect": "equals:2.0",
+      "base": "returned 2.0",
+      "head": "returned 2.0",
+      "ran": true,
+      "module": "calc",
+      "func": "average",
+      "head_error": null,
+      "base_error": null,
       "holds_base": true,
       "holds_head": true,
       "changed": false
@@ -274,7 +299,7 @@
      },
      {
       "call": "total([1, 2])",
-      "expect": "equals:3.0",
+      "expect": "equals:3",
       "base": "returned 3",
       "head": "returned 3.0",
       "ran": true,
@@ -285,21 +310,39 @@
       "holds_base": true,
       "holds_head": true,
       "changed": false
+     },
+     {
+      "call": "total([1.006])",
+      "expect": "same_as_base",
+      "base": "returned 1.01",
+      "head": "returned 1.0",
+      "ran": true,
+      "module": "calc",
+      "func": "total",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": false,
+      "changed": true
      }
     ],
-    "broken_on_head": [],
+    "broken_on_head": [
+     "average([])"
+    ],
     "fixed_by_pr": [
      "total([60], code='TEN')"
     ],
-    "changed": [],
-    "ran": 3
+    "changed": [
+     "total([1.006])"
+    ],
+    "ran": 5
    },
    "output_excerpt": "",
    "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
    "duration_s": 0.0,
    "valid": true,
    "invalid_reason": null,
-   "created_at": "2026-11-29T06:59:17Z"
+   "created_at": "2026-11-29T08:14:42Z"
   },
   {
    "evidence_id": "E6",
@@ -316,11 +359,6 @@
       "module": "calc"
      },
      {
-      "call": "total([50], code=\"TEN\")",
-      "expect": "same_as_base",
-      "module": "calc"
-     },
-     {
       "call": "total([])",
       "expect": "same_as_base",
       "module": "calc"
@@ -331,7 +369,22 @@
       "module": "calc"
      },
      {
+      "call": "total([50], code=\"TEN\")",
+      "expect": "same_as_base",
+      "module": "calc"
+     },
+     {
+      "call": "total([0.005])",
+      "expect": "same_as_base",
+      "module": "calc"
+     },
+     {
       "call": "total([2.675])",
+      "expect": "same_as_base",
+      "module": "calc"
+     },
+     {
+      "call": "total([1.005])",
       "expect": "same_as_base",
       "module": "calc"
      },
@@ -346,17 +399,12 @@
       "module": "calc"
      },
      {
-      "call": "total([1.005])",
+      "call": "total([1.016])",
       "expect": "same_as_base",
       "module": "calc"
      },
      {
-      "call": "total([0.025])",
-      "expect": "same_as_base",
-      "module": "calc"
-     },
-     {
-      "call": "total([0.1, 0.2])",
+      "call": "total([55.555], code=\"TEN\")",
       "expect": "same_as_base",
       "module": "calc"
      },
@@ -366,38 +414,28 @@
       "module": "calc"
      },
      {
-      "call": "total([0.015, 0.015])",
+      "call": "total([1000000.006])",
       "expect": "same_as_base",
       "module": "calc"
      },
      {
-      "call": "total([-10, 20])",
+      "call": "total([0.015])",
       "expect": "same_as_base",
       "module": "calc"
      },
      {
-      "call": "total([1.005, 2.675])",
+      "call": "total([1,2])",
       "expect": "same_as_base",
       "module": "calc"
      },
      {
-      "call": "total(lists(floats(0, 100, decimals=3), max_size=4))",
-      "expect": "same_as_base",
-      "module": "calc"
-     },
-     {
-      "call": "total(lists(one_of(ints(-10, 10), floats(-10, 10, decimals=2)), max_size=5), code=one_of(None, \"TEN\"))",
+      "call": "total([1.005,2.005])",
       "expect": "same_as_base",
       "module": "calc"
      }
     ],
     "proposed_by": {
      "total([49.99], code=\"TEN\")": [
-      "nvidia_nim/minimaxai/minimax-m3.1-flash",
-      "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b",
-      "openai/gpt-oss-120b"
-     ],
-     "total([50], code=\"TEN\")": [
       "nvidia_nim/minimaxai/minimax-m3.1-flash",
       "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b",
       "openai/gpt-oss-120b"
@@ -411,43 +449,45 @@
       "nvidia_nim/minimaxai/minimax-m3.1-flash",
       "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b"
      ],
+     "total([50], code=\"TEN\")": [
+      "nvidia_nim/minimaxai/minimax-m3.1-flash",
+      "openai/gpt-oss-120b"
+     ],
+     "total([0.005])": [
+      "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b",
+      "openai/gpt-oss-120b"
+     ],
      "total([2.675])": [
-      "nvidia_nim/minimaxai/minimax-m3.1-flash",
-      "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b"
-     ],
-     "total([60], code=\"TEN\")": [
-      "nvidia_nim/minimaxai/minimax-m3.1-flash",
-      "gemini-3.6-flash"
-     ],
-     "total([60], coupon_code=\"TEN\")": [
-      "nvidia_nim/minimaxai/minimax-m3.1-flash",
-      "gemini-3.6-flash"
+      "nvidia_nim/minimaxai/minimax-m3.1-flash"
      ],
      "total([1.005])": [
       "nvidia_nim/minimaxai/minimax-m3.1-flash"
      ],
-     "total([0.025])": [
+     "total([60], code=\"TEN\")": [
+      "nvidia_nim/minimaxai/minimax-m3.1-flash"
+     ],
+     "total([60], coupon_code=\"TEN\")": [
+      "nvidia_nim/minimaxai/minimax-m3.1-flash"
+     ],
+     "total([1.016])": [
       "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b"
      ],
-     "total([0.1, 0.2])": [
+     "total([55.555], code=\"TEN\")": [
       "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b"
      ],
      "total([-1.006])": [
       "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b"
      ],
-     "total([0.015, 0.015])": [
+     "total([1000000.006])": [
+      "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "total([0.015])": [
       "openai/gpt-oss-120b"
      ],
-     "total([-10, 20])": [
+     "total([1,2])": [
       "openai/gpt-oss-120b"
      ],
-     "total([1.005, 2.675])": [
-      "openai/gpt-oss-120b"
-     ],
-     "total(lists(floats(0, 100, decimals=3), max_size=4))": [
-      "openai/gpt-oss-120b"
-     ],
-     "total(lists(one_of(ints(-10, 10), floats(-10, 10, decimals=2)), max_size=5), code=one_of(None, \"TEN\"))": [
+     "total([1.005,2.005])": [
       "openai/gpt-oss-120b"
      ]
     }
@@ -460,20 +500,6 @@
       "expect": "same_as_base",
       "base": "raised TypeError",
       "head": "returned 49.99",
-      "ran": true,
-      "module": "calc",
-      "func": "total",
-      "head_error": null,
-      "base_error": "TypeError",
-      "holds_base": true,
-      "holds_head": false,
-      "changed": true
-     },
-     {
-      "call": "total([50], code=\"TEN\")",
-      "expect": "same_as_base",
-      "base": "raised TypeError",
-      "head": "returned 45.0",
       "ran": true,
       "module": "calc",
       "func": "total",
@@ -502,6 +528,34 @@
       "expect": "same_as_base",
       "base": "returned 1.01",
       "head": "returned 1.0",
+      "ran": true,
+      "module": "calc",
+      "func": "total",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": false,
+      "changed": true
+     },
+     {
+      "call": "total([50], code=\"TEN\")",
+      "expect": "same_as_base",
+      "base": "raised TypeError",
+      "head": "returned 45.0",
+      "ran": true,
+      "module": "calc",
+      "func": "total",
+      "head_error": null,
+      "base_error": "TypeError",
+      "holds_base": true,
+      "holds_head": false,
+      "changed": true
+     },
+     {
+      "call": "total([0.005])",
+      "expect": "same_as_base",
+      "base": "returned 0.01",
+      "head": "returned 0.0",
       "ran": true,
       "module": "calc",
       "func": "total",
@@ -526,6 +580,20 @@
       "changed": false
      },
      {
+      "call": "total([1.005])",
+      "expect": "same_as_base",
+      "base": "returned 1.0",
+      "head": "returned 1.0",
+      "ran": true,
+      "module": "calc",
+      "func": "total",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
       "call": "total([60], code=\"TEN\")",
       "expect": "same_as_base",
       "base": "raised TypeError",
@@ -554,24 +622,10 @@
       "changed": true
      },
      {
-      "call": "total([1.005])",
+      "call": "total([1.016])",
       "expect": "same_as_base",
-      "base": "returned 1.0",
-      "head": "returned 1.0",
-      "ran": true,
-      "module": "calc",
-      "func": "total",
-      "head_error": null,
-      "base_error": null,
-      "holds_base": true,
-      "holds_head": true,
-      "changed": false
-     },
-     {
-      "call": "total([0.025])",
-      "expect": "same_as_base",
-      "base": "returned 0.03",
-      "head": "returned 0.02",
+      "base": "returned 1.02",
+      "head": "returned 1.01",
       "ran": true,
       "module": "calc",
       "func": "total",
@@ -582,10 +636,369 @@
       "changed": true
      },
      {
-      "call": "total([0.1, 0.2])",
+      "call": "total([55.555], code=\"TEN\")",
       "expect": "same_as_base",
-      "base": "returned 0.3",
-      "head": "returned 0.3",
+      "base": "raised TypeError",
+      "head": "returned 49.99",
+      "ran": true,
+      "module": "calc",
+      "func": "total",
+      "head_error": null,
+      "base_error": "TypeError",
+      "holds_base": true,
+      "holds_head": false,
+      "changed": true
+     },
+     {
+      "call": "total([-1.006])",
+      "expect": "same_as_base",
+      "base": "returned -1.01",
+      "head": "returned -1.01",
+      "ran": true,
+      "module": "calc",
+      "func": "total",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "total([1000000.006])",
+      "expect": "same_as_base",
+      "base": "returned 1000000.01",
+      "head": "returned 1000000.0",
+      "ran": true,
+      "module": "calc",
+      "func": "total",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": false,
+      "changed": true
+     },
+     {
+      "call": "total([0.015])",
+      "expect": "same_as_base",
+      "base": "returned 0.01",
+      "head": "returned 0.01",
+      "ran": true,
+      "module": "calc",
+      "func": "total",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "total([1,2])",
+      "expect": "same_as_base",
+      "base": "returned 3",
+      "head": "returned 3.0",
+      "ran": true,
+      "module": "calc",
+      "func": "total",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "total([1.005,2.005])",
+      "expect": "same_as_base",
+      "base": "returned 3.01",
+      "head": "returned 3.01",
+      "ran": true,
+      "module": "calc",
+      "func": "total",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     }
+    ],
+    "broken_on_head": [],
+    "fixed_by_pr": [],
+    "changed": [
+     "total([1.006])",
+     "total([0.005])",
+     "total([60], coupon_code=\"TEN\")",
+     "total([1.016])",
+     "total([1000000.006])"
+    ],
+    "ran": 16
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-29T08:18:07Z"
+  },
+  {
+   "evidence_id": "E7",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "5a997082b322068b927aab87fbbd12dc9265e03a",
+    "head": "c1221a0a3e45af971ed29fb6ed16e5a5e7d2c53a",
+    "source": "agent",
+    "rejected": [],
+    "contracts": [
+     {
+      "call": "average([])",
+      "expect": "raises:ZeroDivisionError",
+      "module": "calc"
+     },
+     {
+      "call": "total([1.006])",
+      "expect": "same_as_base",
+      "module": "calc"
+     },
+     {
+      "call": "total([0.005])",
+      "expect": "same_as_base",
+      "module": "calc"
+     },
+     {
+      "call": "total([49.99], code=\"TEN\")",
+      "expect": "same_as_base",
+      "module": "calc"
+     },
+     {
+      "call": "total([50], code=\"TEN\")",
+      "expect": "same_as_base",
+      "module": "calc"
+     },
+     {
+      "call": "total([60], coupon_code=\"TEN\")",
+      "expect": "same_as_base",
+      "module": "calc"
+     },
+     {
+      "call": "total([-10, 20])",
+      "expect": "same_as_base",
+      "module": "calc"
+     },
+     {
+      "call": "total([1000000.123])",
+      "expect": "same_as_base",
+      "module": "calc"
+     },
+     {
+      "call": "total([0.1, 0.2, 0.3])",
+      "expect": "same_as_base",
+      "module": "calc"
+     }
+    ]
+   },
+   "command": null,
+   "result": {
+    "contracts": [
+     {
+      "call": "average([])",
+      "expect": "raises:ZeroDivisionError",
+      "base": "raised ZeroDivisionError",
+      "head": "raised ZeroDivisionError",
+      "ran": true,
+      "module": "calc",
+      "func": "average",
+      "head_error": "ZeroDivisionError",
+      "base_error": "ZeroDivisionError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "total([1.006])",
+      "expect": "same_as_base",
+      "base": "returned 1.01",
+      "head": "returned 1.0",
+      "ran": true,
+      "module": "calc",
+      "func": "total",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": false,
+      "changed": true
+     },
+     {
+      "call": "total([0.005])",
+      "expect": "same_as_base",
+      "base": "returned 0.01",
+      "head": "returned 0.0",
+      "ran": true,
+      "module": "calc",
+      "func": "total",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": false,
+      "changed": true
+     },
+     {
+      "call": "total([49.99], code=\"TEN\")",
+      "expect": "same_as_base",
+      "base": "raised TypeError",
+      "head": "returned 49.99",
+      "ran": true,
+      "module": "calc",
+      "func": "total",
+      "head_error": null,
+      "base_error": "TypeError",
+      "holds_base": true,
+      "holds_head": false,
+      "changed": true
+     },
+     {
+      "call": "total([50], code=\"TEN\")",
+      "expect": "same_as_base",
+      "base": "raised TypeError",
+      "head": "returned 45.0",
+      "ran": true,
+      "module": "calc",
+      "func": "total",
+      "head_error": null,
+      "base_error": "TypeError",
+      "holds_base": true,
+      "holds_head": false,
+      "changed": true
+     },
+     {
+      "call": "total([60], coupon_code=\"TEN\")",
+      "expect": "same_as_base",
+      "base": "returned 54.0",
+      "head": "raised TypeError",
+      "ran": true,
+      "module": "calc",
+      "func": "total",
+      "head_error": "TypeError",
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": false,
+      "changed": true
+     },
+     {
+      "call": "total([-10, 20])",
+      "expect": "same_as_base",
+      "base": "returned 10",
+      "head": "returned 10.0",
+      "ran": true,
+      "module": "calc",
+      "func": "total",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "total([1000000.123])",
+      "expect": "same_as_base",
+      "base": "returned 1000000.12",
+      "head": "returned 1000000.12",
+      "ran": true,
+      "module": "calc",
+      "func": "total",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "total([0.1, 0.2, 0.3])",
+      "expect": "same_as_base",
+      "base": "returned 0.6",
+      "head": "returned 0.6",
+      "ran": true,
+      "module": "calc",
+      "func": "total",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     }
+    ],
+    "broken_on_head": [],
+    "fixed_by_pr": [],
+    "changed": [
+     "total([1.006])",
+     "total([0.005])",
+     "total([60], coupon_code=\"TEN\")"
+    ],
+    "ran": 9
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-29T08:18:34Z"
+  },
+  {
+   "evidence_id": "E8",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "5a997082b322068b927aab87fbbd12dc9265e03a",
+    "head": "c1221a0a3e45af971ed29fb6ed16e5a5e7d2c53a",
+    "source": "agent",
+    "rejected": [],
+    "contracts": [
+     {
+      "call": "total([-0.005])",
+      "expect": "same_as_base",
+      "module": "calc"
+     },
+     {
+      "call": "total([-1.006])",
+      "expect": "same_as_base",
+      "module": "calc"
+     },
+     {
+      "call": "total([], code=\"TEN\")",
+      "expect": "same_as_base",
+      "module": "calc"
+     },
+     {
+      "call": "total([0])",
+      "expect": "same_as_base",
+      "module": "calc"
+     },
+     {
+      "call": "total([0.0])",
+      "expect": "same_as_base",
+      "module": "calc"
+     },
+     {
+      "call": "total([999999999.999])",
+      "expect": "same_as_base",
+      "module": "calc"
+     },
+     {
+      "call": "total([1.005])",
+      "expect": "same_as_base",
+      "module": "calc"
+     },
+     {
+      "call": "total([2.675])",
+      "expect": "same_as_base",
+      "module": "calc"
+     }
+    ]
+   },
+   "command": null,
+   "result": {
+    "contracts": [
+     {
+      "call": "total([-0.005])",
+      "expect": "same_as_base",
+      "base": "returned -0.01",
+      "head": "returned -0.01",
       "ran": true,
       "module": "calc",
       "func": "total",
@@ -610,374 +1023,24 @@
       "changed": false
      },
      {
-      "call": "total([0.015, 0.015])",
+      "call": "total([], code=\"TEN\")",
       "expect": "same_as_base",
-      "base": "returned 0.03",
-      "head": "returned 0.03",
+      "base": "raised TypeError",
+      "head": "returned 0.0",
       "ran": true,
       "module": "calc",
       "func": "total",
       "head_error": null,
-      "base_error": null,
-      "holds_base": true,
-      "holds_head": true,
-      "changed": false
-     },
-     {
-      "call": "total([-10, 20])",
-      "expect": "same_as_base",
-      "base": "returned 10",
-      "head": "returned 10.0",
-      "ran": true,
-      "module": "calc",
-      "func": "total",
-      "head_error": null,
-      "base_error": null,
-      "holds_base": true,
-      "holds_head": true,
-      "changed": false
-     },
-     {
-      "call": "total([1.005, 2.675])",
-      "expect": "same_as_base",
-      "base": "returned 3.68",
-      "head": "returned 3.68",
-      "ran": true,
-      "module": "calc",
-      "func": "total",
-      "head_error": null,
-      "base_error": null,
-      "holds_base": true,
-      "holds_head": true,
-      "changed": false
-     },
-     {
-      "call": "total([1.375])",
-      "expect": "same_as_base",
-      "base": "returned 1.38",
-      "head": "returned 1.37",
-      "ran": true,
-      "module": "calc",
-      "func": "total",
-      "head_error": null,
-      "base_error": null,
-      "holds_base": true,
-      "holds_head": false,
-      "changed": true,
-      "fuzz": {
-       "template": "total(lists(floats(0, 100, decimals=3), max_size=4))",
-       "runs": 200,
-       "differing": 95,
-       "first_example": "total([46.375])"
-      }
-     },
-     {
-      "call": "total(lists(one_of(ints(-10, 10), floats(-10, 10, decimals=2)), max_size=5), code=one_of(None, \"TEN\"))",
-      "expect": "same_as_base",
-      "ran": true,
-      "base": "200 generated inputs",
-      "head": "not comparable: base raised TypeError on every input",
-      "holds_base": true,
-      "holds_head": true,
-      "changed": false,
-      "head_error": null,
-      "base_error": null,
-      "fuzz": {
-       "template": "total(lists(one_of(ints(-10, 10), floats(-10, 10, decimals=2)), max_size=5), code=one_of(None, \"TEN\"))",
-       "runs": 200,
-       "differing": 0
-      }
-     }
-    ],
-    "broken_on_head": [],
-    "fixed_by_pr": [],
-    "changed": [
-     "total([1.006])",
-     "total([60], coupon_code=\"TEN\")",
-     "total([0.025])",
-     "total([1.375])"
-    ],
-    "ran": 16
-   },
-   "output_excerpt": "",
-   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-   "duration_s": 0.0,
-   "valid": true,
-   "invalid_reason": null,
-   "created_at": "2026-11-29T07:00:03Z"
-  },
-  {
-   "evidence_id": "E7",
-   "kind": "check_contracts",
-   "inputs": {
-    "base": "5a997082b322068b927aab87fbbd12dc9265e03a",
-    "head": "c1221a0a3e45af971ed29fb6ed16e5a5e7d2c53a",
-    "source": "agent",
-    "rejected": [],
-    "contracts": [
-     {
-      "call": "total([49.99], coupon_code='TEN')",
-      "expect": "same_as_base",
-      "module": "calc"
-     },
-     {
-      "call": "total([50], coupon_code='TEN')",
-      "expect": "same_as_base",
-      "module": "calc"
-     },
-     {
-      "call": "total([1.006])",
-      "expect": "same_as_base",
-      "module": "calc"
-     },
-     {
-      "call": "total([60], coupon_code='TEN')",
-      "expect": "same_as_base",
-      "module": "calc"
-     },
-     {
-      "call": "total([], coupon_code='TEN')",
-      "expect": "same_as_base",
-      "module": "calc"
-     },
-     {
-      "call": "average([])",
-      "expect": "same_as_base",
-      "module": "calc"
-     }
-    ]
-   },
-   "command": null,
-   "result": {
-    "contracts": [
-     {
-      "call": "total([49.99], coupon_code='TEN')",
-      "expect": "same_as_base",
-      "base": "returned 49.99",
-      "head": "raised TypeError",
-      "ran": true,
-      "module": "calc",
-      "func": "total",
-      "head_error": "TypeError",
-      "base_error": null,
+      "base_error": "TypeError",
       "holds_base": true,
       "holds_head": false,
       "changed": true
      },
      {
-      "call": "total([50], coupon_code='TEN')",
-      "expect": "same_as_base",
-      "base": "returned 45.0",
-      "head": "raised TypeError",
-      "ran": true,
-      "module": "calc",
-      "func": "total",
-      "head_error": "TypeError",
-      "base_error": null,
-      "holds_base": true,
-      "holds_head": false,
-      "changed": true
-     },
-     {
-      "call": "total([1.006])",
-      "expect": "same_as_base",
-      "base": "returned 1.01",
-      "head": "returned 1.0",
-      "ran": true,
-      "module": "calc",
-      "func": "total",
-      "head_error": null,
-      "base_error": null,
-      "holds_base": true,
-      "holds_head": false,
-      "changed": true
-     },
-     {
-      "call": "total([60], coupon_code='TEN')",
-      "expect": "same_as_base",
-      "base": "returned 54.0",
-      "head": "raised TypeError",
-      "ran": true,
-      "module": "calc",
-      "func": "total",
-      "head_error": "TypeError",
-      "base_error": null,
-      "holds_base": true,
-      "holds_head": false,
-      "changed": true
-     },
-     {
-      "call": "total([], coupon_code='TEN')",
+      "call": "total([0])",
       "expect": "same_as_base",
       "base": "returned 0",
-      "head": "raised TypeError",
-      "ran": true,
-      "module": "calc",
-      "func": "total",
-      "head_error": "TypeError",
-      "base_error": null,
-      "holds_base": true,
-      "holds_head": false,
-      "changed": true
-     },
-     {
-      "call": "average([])",
-      "expect": "same_as_base",
-      "base": "raised ZeroDivisionError",
-      "head": "raised ZeroDivisionError",
-      "ran": true,
-      "module": "calc",
-      "func": "average",
-      "head_error": "ZeroDivisionError",
-      "base_error": "ZeroDivisionError",
-      "holds_base": true,
-      "holds_head": true,
-      "changed": false
-     }
-    ],
-    "broken_on_head": [],
-    "fixed_by_pr": [],
-    "changed": [
-     "total([49.99], coupon_code='TEN')",
-     "total([50], coupon_code='TEN')",
-     "total([1.006])",
-     "total([60], coupon_code='TEN')",
-     "total([], coupon_code='TEN')"
-    ],
-    "ran": 6
-   },
-   "output_excerpt": "",
-   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-   "duration_s": 0.0,
-   "valid": true,
-   "invalid_reason": null,
-   "created_at": "2026-11-29T07:00:31Z"
-  },
-  {
-   "evidence_id": "E8",
-   "kind": "check_contracts",
-   "inputs": {
-    "base": "5a997082b322068b927aab87fbbd12dc9265e03a",
-    "head": "c1221a0a3e45af971ed29fb6ed16e5a5e7d2c53a",
-    "source": "agent",
-    "rejected": [],
-    "contracts": [
-     {
-      "call": "total([49.99], code='TEN')",
-      "expect": "same_as_base",
-      "module": "calc"
-     },
-     {
-      "call": "total([50], code='TEN')",
-      "expect": "same_as_base",
-      "module": "calc"
-     },
-     {
-      "call": "total([50.01], code='TEN')",
-      "expect": "same_as_base",
-      "module": "calc"
-     },
-     {
-      "call": "total([1.006])",
-      "expect": "same_as_base",
-      "module": "calc"
-     },
-     {
-      "call": "total([1.004])",
-      "expect": "same_as_base",
-      "module": "calc"
-     },
-     {
-      "call": "total([1.005])",
-      "expect": "same_as_base",
-      "module": "calc"
-     },
-     {
-      "call": "total([60], code='TEN')",
-      "expect": "same_as_base",
-      "module": "calc"
-     },
-     {
-      "call": "total([])",
-      "expect": "same_as_base",
-      "module": "calc"
-     },
-     {
-      "call": "total([-10, 20])",
-      "expect": "same_as_base",
-      "module": "calc"
-     },
-     {
-      "call": "total([0.005])",
-      "expect": "same_as_base",
-      "module": "calc"
-     }
-    ]
-   },
-   "command": null,
-   "result": {
-    "contracts": [
-     {
-      "call": "total([49.99], code='TEN')",
-      "expect": "same_as_base",
-      "base": "raised TypeError",
-      "head": "returned 49.99",
-      "ran": true,
-      "module": "calc",
-      "func": "total",
-      "head_error": null,
-      "base_error": "TypeError",
-      "holds_base": true,
-      "holds_head": false,
-      "changed": true
-     },
-     {
-      "call": "total([50], code='TEN')",
-      "expect": "same_as_base",
-      "base": "raised TypeError",
-      "head": "returned 45.0",
-      "ran": true,
-      "module": "calc",
-      "func": "total",
-      "head_error": null,
-      "base_error": "TypeError",
-      "holds_base": true,
-      "holds_head": false,
-      "changed": true
-     },
-     {
-      "call": "total([50.01], code='TEN')",
-      "expect": "same_as_base",
-      "base": "raised TypeError",
-      "head": "returned 45.0",
-      "ran": true,
-      "module": "calc",
-      "func": "total",
-      "head_error": null,
-      "base_error": "TypeError",
-      "holds_base": true,
-      "holds_head": false,
-      "changed": true
-     },
-     {
-      "call": "total([1.006])",
-      "expect": "same_as_base",
-      "base": "returned 1.01",
-      "head": "returned 1.0",
-      "ran": true,
-      "module": "calc",
-      "func": "total",
-      "head_error": null,
-      "base_error": null,
-      "holds_base": true,
-      "holds_head": false,
-      "changed": true
-     },
-     {
-      "call": "total([1.004])",
-      "expect": "same_as_base",
-      "base": "returned 1.0",
-      "head": "returned 1.0",
+      "head": "returned 0.0",
       "ran": true,
       "module": "calc",
       "func": "total",
@@ -986,6 +1049,34 @@
       "holds_base": true,
       "holds_head": true,
       "changed": false
+     },
+     {
+      "call": "total([0.0])",
+      "expect": "same_as_base",
+      "base": "returned 0.0",
+      "head": "returned 0.0",
+      "ran": true,
+      "module": "calc",
+      "func": "total",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "total([999999999.999])",
+      "expect": "same_as_base",
+      "base": "returned 1000000000.0",
+      "head": "returned 999999999.99",
+      "ran": true,
+      "module": "calc",
+      "func": "total",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": false,
+      "changed": true
      },
      {
       "call": "total([1.005])",
@@ -1002,24 +1093,10 @@
       "changed": false
      },
      {
-      "call": "total([60], code='TEN')",
+      "call": "total([2.675])",
       "expect": "same_as_base",
-      "base": "raised TypeError",
-      "head": "returned 54.0",
-      "ran": true,
-      "module": "calc",
-      "func": "total",
-      "head_error": null,
-      "base_error": "TypeError",
-      "holds_base": true,
-      "holds_head": false,
-      "changed": true
-     },
-     {
-      "call": "total([])",
-      "expect": "same_as_base",
-      "base": "returned 0",
-      "head": "returned 0.0",
+      "base": "returned 2.67",
+      "head": "returned 2.67",
       "ran": true,
       "module": "calc",
       "func": "total",
@@ -1028,206 +1105,70 @@
       "holds_base": true,
       "holds_head": true,
       "changed": false
-     },
-     {
-      "call": "total([-10, 20])",
-      "expect": "same_as_base",
-      "base": "returned 10",
-      "head": "returned 10.0",
-      "ran": true,
-      "module": "calc",
-      "func": "total",
-      "head_error": null,
-      "base_error": null,
-      "holds_base": true,
-      "holds_head": true,
-      "changed": false
-     },
-     {
-      "call": "total([0.005])",
-      "expect": "same_as_base",
-      "base": "returned 0.01",
-      "head": "returned 0.0",
-      "ran": true,
-      "module": "calc",
-      "func": "total",
-      "head_error": null,
-      "base_error": null,
-      "holds_base": true,
-      "holds_head": false,
-      "changed": true
      }
     ],
     "broken_on_head": [],
     "fixed_by_pr": [],
     "changed": [
-     "total([1.006])",
-     "total([0.005])"
+     "total([999999999.999])"
     ],
-    "ran": 10
+    "ran": 8
    },
    "output_excerpt": "",
    "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
    "duration_s": 0.0,
    "valid": true,
    "invalid_reason": null,
-   "created_at": "2026-11-29T07:00:44Z"
+   "created_at": "2026-11-29T08:18:41Z"
   },
   {
    "evidence_id": "E9",
-   "kind": "check_contracts",
+   "kind": "compare_before_after",
    "inputs": {
+    "test": "probe:P2",
     "base": "5a997082b322068b927aab87fbbd12dc9265e03a",
     "head": "c1221a0a3e45af971ed29fb6ed16e5a5e7d2c53a",
-    "source": "agent",
-    "rejected": [],
-    "contracts": [
-     {
-      "call": "total([49.99], coupon_code='TEN')",
-      "expect": "same_as_base",
-      "module": "calc"
-     },
-     {
-      "call": "total([50], coupon_code='TEN')",
-      "expect": "same_as_base",
-      "module": "calc"
-     },
-     {
-      "call": "total([50.01], coupon_code='TEN')",
-      "expect": "same_as_base",
-      "module": "calc"
-     },
-     {
-      "call": "total([49.99], code='TEN')",
-      "expect": "same_as_base",
-      "module": "calc"
-     },
-     {
-      "call": "total([50], code='TEN')",
-      "expect": "same_as_base",
-      "module": "calc"
-     },
-     {
-      "call": "total([50.01], code='TEN')",
-      "expect": "same_as_base",
-      "module": "calc"
-     }
-    ]
+    "env": {}
    },
-   "command": null,
+   "command": "python test probe:P2",
    "result": {
-    "contracts": [
-     {
-      "call": "total([49.99], coupon_code='TEN')",
-      "expect": "same_as_base",
-      "base": "returned 49.99",
-      "head": "raised TypeError",
-      "ran": true,
-      "module": "calc",
-      "func": "total",
-      "head_error": "TypeError",
-      "base_error": null,
-      "holds_base": true,
-      "holds_head": false,
-      "changed": true
-     },
-     {
-      "call": "total([50], coupon_code='TEN')",
-      "expect": "same_as_base",
-      "base": "returned 45.0",
-      "head": "raised TypeError",
-      "ran": true,
-      "module": "calc",
-      "func": "total",
-      "head_error": "TypeError",
-      "base_error": null,
-      "holds_base": true,
-      "holds_head": false,
-      "changed": true
-     },
-     {
-      "call": "total([50.01], coupon_code='TEN')",
-      "expect": "same_as_base",
-      "base": "returned 45.01",
-      "head": "raised TypeError",
-      "ran": true,
-      "module": "calc",
-      "func": "total",
-      "head_error": "TypeError",
-      "base_error": null,
-      "holds_base": true,
-      "holds_head": false,
-      "changed": true
-     },
-     {
-      "call": "total([49.99], code='TEN')",
-      "expect": "same_as_base",
-      "base": "raised TypeError",
-      "head": "returned 49.99",
-      "ran": true,
-      "module": "calc",
-      "func": "total",
-      "head_error": null,
-      "base_error": "TypeError",
-      "holds_base": true,
-      "holds_head": false,
-      "changed": true
-     },
-     {
-      "call": "total([50], code='TEN')",
-      "expect": "same_as_base",
-      "base": "raised TypeError",
-      "head": "returned 45.0",
-      "ran": true,
-      "module": "calc",
-      "func": "total",
-      "head_error": null,
-      "base_error": "TypeError",
-      "holds_base": true,
-      "holds_head": false,
-      "changed": true
-     },
-     {
-      "call": "total([50.01], code='TEN')",
-      "expect": "same_as_base",
-      "base": "raised TypeError",
-      "head": "returned 45.0",
-      "ran": true,
-      "module": "calc",
-      "func": "total",
-      "head_error": null,
-      "base_error": "TypeError",
-      "holds_base": true,
-      "holds_head": false,
-      "changed": true
-     }
+    "base": "pass",
+    "head": "fail",
+    "transition": "pass->fail",
+    "stable": true,
+    "stable_runs": 3,
+    "base_runs": [
+     "pass",
+     "pass",
+     "pass"
     ],
-    "broken_on_head": [],
-    "fixed_by_pr": [],
-    "changed": [
-     "total([49.99], coupon_code='TEN')",
-     "total([50], coupon_code='TEN')",
-     "total([50.01], coupon_code='TEN')"
+    "head_runs": [
+     "fail",
+     "fail",
+     "fail"
     ],
-    "ran": 6
+    "messages": {
+     "base": "",
+     "head": "assert 1.0 == 1.01\n +  where 1.0 = total([1.006])"
+    }
    },
-   "output_excerpt": "",
-   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-   "duration_s": 0.0,
+   "output_excerpt": "--- base ---\n...                                                                      [100%]\n3 passed in 0.11s\n\n--- head ---\n  assert total([999999999.999]) == 1000000000.0\nE       assert 999999999.99 == 1000000000.0\nE        +  where 999999999.99 = total([999999999.999])\n\ntests\\test_verdict_probe_p2.py:23: AssertionError\n=========================== short test summary info ===========================\nFAILED tests/test_verdict_probe_p2.py::test_total_rounding_behavior - assert 1.0 == 1.01\n +  where 1.0 = total([1.006])\nFAILED tests/test_verdict_probe_p2.py::test_total_rounding_small_values - assert 0.0 == 0.01\n +  where 0.0 = total([0.005])\nFAILED tests/test_verdict_probe_p2.py::test_total_large_number_precision - assert 999999999.99 == 1000000000.0\n +  where 999999999.99 = total([999999999.999])\n3 failed in 0.13s\n",
+   "output_sha256": "3b1b9ea29f13959c55c73420a3512172d4495431dfcfc00628e3897e9f72028d",
+   "duration_s": 2.11,
    "valid": true,
    "invalid_reason": null,
-   "created_at": "2026-11-29T07:01:00Z"
+   "created_at": "2026-11-29T08:19:02Z"
   },
   {
    "evidence_id": "E10",
    "kind": "compare_before_after",
    "inputs": {
-    "test": "probe:P1",
+    "test": "probe:P3",
     "base": "5a997082b322068b927aab87fbbd12dc9265e03a",
     "head": "c1221a0a3e45af971ed29fb6ed16e5a5e7d2c53a",
     "env": {}
    },
-   "command": "python test probe:P1",
+   "command": "python test probe:P3",
    "result": {
     "base": "pass",
     "head": "fail",
@@ -1249,152 +1190,15 @@
      "head": "TypeError: total() got an unexpected keyword argument 'coupon_code'"
     }
    },
-   "output_excerpt": "--- base ---\n....                                                                     [100%]\n4 passed in 0.12s\n\n--- head ---\n, coupon_code=\"TEN\") == 0\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE       TypeError: total() got an unexpected keyword argument 'coupon_code'\n\ntests\\test_verdict_probe_p1.py:35: TypeError\n=========================== short test summary info ===========================\nFAILED tests/test_verdict_probe_p1.py::test_total_coupon_code_parameter_rename - TypeError: total() got an unexpected keyword argument 'coupon_code'\nFAILED tests/test_verdict_probe_p1.py::test_total_rounding_behavior - assert 1.0 == 1.01\n +  where 1.0 = total([1.006])\nFAILED tests/test_verdict_probe_p1.py::test_total_empty_cart - TypeError: total() got an unexpected keyword argument 'coupon_code'\n3 failed, 1 passed in 0.12s\n",
-   "output_sha256": "bef6b0a21443a002bba0da3f207d784ffbb62841c8a5193404bb7e6a244ce9aa",
-   "duration_s": 1.52,
+   "output_excerpt": "--- base ---\n...                                                                      [100%]\n3 passed in 0.11s\n\n--- head ---\n# Base: TypeError because coupon_code parameter doesn't match\n        # Head: returns 0.0\n>       assert total([], coupon_code=\"TEN\") == 0.0\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE       TypeError: total() got an unexpected keyword argument 'coupon_code'\n\ntests\\test_verdict_probe_p3.py:16: TypeError\n=========================== short test summary info ===========================\nFAILED tests/test_verdict_probe_p3.py::test_total_coupon_code_parameter - TypeError: total() got an unexpected keyword argument 'coupon_code'\nFAILED tests/test_verdict_probe_p3.py::test_total_empty_cart_with_coupon - TypeError: total() got an unexpected keyword argument 'coupon_code'\n2 failed, 1 passed in 0.15s\n",
+   "output_sha256": "6dd7c7dffb1ba416e11d1127ad9cf21f3f9c65b2391869cd1758ce2cb7864958",
+   "duration_s": 2.08,
    "valid": true,
    "invalid_reason": null,
-   "created_at": "2026-11-29T07:01:22Z"
+   "created_at": "2026-11-29T08:19:19Z"
   },
   {
    "evidence_id": "E11",
-   "kind": "compare_before_after",
-   "inputs": {
-    "test": "probe:P2",
-    "base": "5a997082b322068b927aab87fbbd12dc9265e03a",
-    "head": "c1221a0a3e45af971ed29fb6ed16e5a5e7d2c53a",
-    "env": {}
-   },
-   "command": "python test probe:P2",
-   "result": {
-    "base": "fail",
-    "head": "fail",
-    "transition": "fail->fail",
-    "stable": true,
-    "stable_runs": 1,
-    "base_runs": [
-     "fail"
-    ],
-    "head_runs": [
-     "fail"
-    ],
-    "messages": {
-     "base": "TypeError: total() got an unexpected keyword argument 'code'",
-     "head": "AssertionError: assert 45.0 == 45.01\n +  where 45.0 = total([50.01], code='TEN')"
-    }
-   },
-   "output_excerpt": "--- base ---\n) == 0\n>       assert total([], code=\"TEN\") == 0\n               ^^^^^^^^^^^^^^^^^^^^^\nE       TypeError: total() got an unexpected keyword argument 'code'\n\ntests\\test_verdict_probe_p2.py:36: TypeError\n=========================== short test summary info ===========================\nFAILED tests/test_verdict_probe_p2.py::test_total_coupon_boundary_conditions - TypeError: total() got an unexpected keyword argument 'code'\nFAILED tests/test_verdict_probe_p2.py::test_total_rounding_vs_truncation - assert 2.67 == 2.68\n +  where 2.67 = total([2.675])\nFAILED tests/test_verdict_probe_p2.py::test_total_empty_cart - TypeError: total() got an unexpected keyword argument 'code'\n3 failed, 1 passed in 0.15s\n\n--- head ---\ns round(), head uses floor().\"\"\"\n        # Base: round(1.006, 2) = 1.01\n        # Head: floor(1.006 * 100) / 100 = floor(100.6) / 100 = 100 / 100 = 1.0\n>       assert total([1.006]) == 1.01\nE       assert 1.0 == 1.01\nE        +  where 1.0 = total([1.006])\n\ntests\\test_verdict_probe_p2.py:21: AssertionError\n=========================== short test summary info ===========================\nFAILED tests/test_verdict_probe_p2.py::test_total_coupon_boundary_conditions - AssertionError: assert 45.0 == 45.01\n +  where 45.0 = total([50.01], code='TEN')\nFAILED tests/test_verdict_probe_p2.py::test_total_rounding_vs_truncation - assert 1.0 == 1.01\n +  where 1.0 = total([1.006])\n2 failed, 2 passed in 0.10s\n",
-   "output_sha256": "c563c71d4145ada5b1165e615a79d51baacb4eb3a52fd506647985536e7a790b",
-   "duration_s": 1.46,
-   "valid": true,
-   "invalid_reason": null,
-   "created_at": "2026-11-29T07:01:43Z"
-  },
-  {
-   "evidence_id": "E12",
-   "kind": "check_contracts",
-   "inputs": {
-    "base": "5a997082b322068b927aab87fbbd12dc9265e03a",
-    "head": "c1221a0a3e45af971ed29fb6ed16e5a5e7d2c53a",
-    "source": "agent",
-    "rejected": [],
-    "contracts": [
-     {
-      "call": "average([])",
-      "expect": "same_as_base",
-      "module": "calc"
-     },
-     {
-      "call": "total([], code='TEN')",
-      "expect": "same_as_base",
-      "module": "calc"
-     },
-     {
-      "call": "total([50], code='TEN')",
-      "expect": "same_as_base",
-      "module": "calc"
-     },
-     {
-      "call": "total([49.99], code='TEN')",
-      "expect": "same_as_base",
-      "module": "calc"
-     }
-    ]
-   },
-   "command": null,
-   "result": {
-    "contracts": [
-     {
-      "call": "average([])",
-      "expect": "same_as_base",
-      "base": "raised ZeroDivisionError",
-      "head": "raised ZeroDivisionError",
-      "ran": true,
-      "module": "calc",
-      "func": "average",
-      "head_error": "ZeroDivisionError",
-      "base_error": "ZeroDivisionError",
-      "holds_base": true,
-      "holds_head": true,
-      "changed": false
-     },
-     {
-      "call": "total([], code='TEN')",
-      "expect": "same_as_base",
-      "base": "raised TypeError",
-      "head": "returned 0.0",
-      "ran": true,
-      "module": "calc",
-      "func": "total",
-      "head_error": null,
-      "base_error": "TypeError",
-      "holds_base": true,
-      "holds_head": false,
-      "changed": true
-     },
-     {
-      "call": "total([50], code='TEN')",
-      "expect": "same_as_base",
-      "base": "raised TypeError",
-      "head": "returned 45.0",
-      "ran": true,
-      "module": "calc",
-      "func": "total",
-      "head_error": null,
-      "base_error": "TypeError",
-      "holds_base": true,
-      "holds_head": false,
-      "changed": true
-     },
-     {
-      "call": "total([49.99], code='TEN')",
-      "expect": "same_as_base",
-      "base": "raised TypeError",
-      "head": "returned 49.99",
-      "ran": true,
-      "module": "calc",
-      "func": "total",
-      "head_error": null,
-      "base_error": "TypeError",
-      "holds_base": true,
-      "holds_head": false,
-      "changed": true
-     }
-    ],
-    "broken_on_head": [],
-    "fixed_by_pr": [],
-    "changed": [],
-    "ran": 4
-   },
-   "output_excerpt": "",
-   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-   "duration_s": 0.0,
-   "valid": true,
-   "invalid_reason": null,
-   "created_at": "2026-11-29T07:02:04Z"
-  },
-  {
-   "evidence_id": "E13",
    "kind": "check_contracts",
    "inputs": {
     "base": "5a997082b322068b927aab87fbbd12dc9265e03a",
@@ -1456,10 +1260,10 @@
    "duration_s": 0.0,
    "valid": true,
    "invalid_reason": null,
-   "created_at": "2026-11-29T07:02:18Z"
+   "created_at": "2026-11-29T08:19:22Z"
   },
   {
-   "evidence_id": "E14",
+   "evidence_id": "E12",
    "kind": "shadow_replay",
    "inputs": {
     "base": "5a997082b322068b927aab87fbbd12dc9265e03a",
@@ -1481,14 +1285,192 @@
      "calc.total": []
     },
     "differences": [],
-    "contracts_evidence": "E13"
+    "contracts_evidence": "E11"
    },
-   "output_excerpt": "...                                                                      [100%]\n3 passed in 0.15s\n",
-   "output_sha256": "1d3314562a9345a9f75b1adf32d61168822c00d316f7db85833230bba023e448",
+   "output_excerpt": "...                                                                      [100%]\n3 passed in 0.09s\n",
+   "output_sha256": "0c15948e3e16483bedf87bc0f9680c9fc3067d50fcb935f6c932a701a875dec8",
    "duration_s": 0.0,
    "valid": true,
    "invalid_reason": null,
-   "created_at": "2026-11-29T07:02:18Z"
+   "created_at": "2026-11-29T08:19:22Z"
+  },
+  {
+   "evidence_id": "E13",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "c1221a0a3e45af971ed29fb6ed16e5a5e7d2c53a",
+    "head": "2b28c1ac12121fbb22212ed0343fbd7582037b07",
+    "source": "fix check",
+    "rejected": [],
+    "contracts": [
+     {
+      "call": "average([])",
+      "expect": "no_error",
+      "module": "calc"
+     },
+     {
+      "call": "average([1,2,3])",
+      "expect": "equals:2.0",
+      "module": "calc"
+     },
+     {
+      "call": "total([60], code='TEN')",
+      "expect": "equals:54.0",
+      "module": "calc"
+     },
+     {
+      "call": "total([1, 2])",
+      "expect": "equals:3",
+      "module": "calc"
+     }
+    ]
+   },
+   "command": null,
+   "result": {
+    "contracts": [
+     {
+      "call": "average([])",
+      "expect": "no_error",
+      "base": "raised ZeroDivisionError",
+      "head": "returned 0.0",
+      "ran": true,
+      "module": "calc",
+      "func": "average",
+      "head_error": null,
+      "base_error": "ZeroDivisionError",
+      "holds_base": false,
+      "holds_head": true,
+      "changed": true
+     },
+     {
+      "call": "average([1,2,3])",
+      "expect": "equals:2.0",
+      "base": "returned 2.0",
+      "head": "returned 2.0",
+      "ran": true,
+      "module": "calc",
+      "func": "average",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "total([60], code='TEN')",
+      "expect": "equals:54.0",
+      "base": "returned 54.0",
+      "head": "returned 54.0",
+      "ran": true,
+      "module": "calc",
+      "func": "total",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "total([1, 2])",
+      "expect": "equals:3",
+      "base": "returned 3.0",
+      "head": "returned 3.0",
+      "ran": true,
+      "module": "calc",
+      "func": "total",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     }
+    ],
+    "broken_on_head": [],
+    "fixed_by_pr": [
+     "average([])"
+    ],
+    "changed": [],
+    "ran": 4
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-29T08:19:33Z"
+  },
+  {
+   "evidence_id": "E14",
+   "kind": "verify_fix",
+   "inputs": {
+    "ref": "c1221a0a3e45af971ed29fb6ed16e5a5e7d2c53a",
+    "patch": "--- a/calc.py\n+++ b/calc.py\n@@ -2,6 +2,8 @@\n \n \n def average(xs):\n+    if not xs:\n+        return 0.0\n     return sum(xs) / len(xs)\n \n \n",
+    "must": [
+     {
+      "call": "average([])",
+      "expect": "no_error"
+     }
+    ],
+    "keep": [
+     {
+      "call": "average([1,2,3])",
+      "expect": "equals:2.0"
+     },
+     {
+      "call": "total([60], code='TEN')",
+      "expect": "equals:54.0"
+     },
+     {
+      "call": "total([1, 2])",
+      "expect": "equals:3"
+     }
+    ]
+   },
+   "command": "C:\\Users\\moham\\Desktop\\softcheck-code\\.venv\\Scripts\\python.exe -m pytest -q -p no:cacheprovider -o junit_family=xunit2 --junitxml=C:\\Users\\moham\\AppData\\Local\\Temp\\verdict-reports-ymtd9puw\\r1124699973923600.xml --rootdir=.",
+   "result": {
+    "applied": true,
+    "fixed_ref": "2b28c1ac12121fbb22212ed0343fbd7582037b07",
+    "suite": "pass",
+    "suite_failing": [],
+    "suite_scope": "full suite",
+    "must": [
+     {
+      "call": "average([])",
+      "expect": "no_error",
+      "holds": true,
+      "now": "returned 0.0"
+     }
+    ],
+    "keep": [
+     {
+      "call": "average([1,2,3])",
+      "expect": "equals:2.0",
+      "holds": true,
+      "now": "returned 2.0"
+     },
+     {
+      "call": "total([60], code='TEN')",
+      "expect": "equals:54.0",
+      "holds": true,
+      "now": "returned 54.0"
+     },
+     {
+      "call": "total([1, 2])",
+      "expect": "equals:3",
+      "holds": true,
+      "now": "returned 3.0"
+     }
+    ],
+    "contracts_evidence": "E13",
+    "verified": true,
+    "anti_cheat": []
+   },
+   "output_excerpt": "....                                                                     [100%]\n4 passed in 0.13s\n",
+   "output_sha256": "6a145783a5cbfd88733842418703ac7d87dd27ec619e724919231c769528467e",
+   "duration_s": 1.19,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-29T08:19:33Z"
   },
   {
    "evidence_id": "E15",
@@ -1500,6 +1482,40 @@
     "env": {}
    },
    "command": "python test probe:P4",
+   "result": {
+    "base": "fail",
+    "head": "fail",
+    "transition": "fail->fail",
+    "stable": true,
+    "stable_runs": 1,
+    "base_runs": [
+     "fail"
+    ],
+    "head_runs": [
+     "fail"
+    ],
+    "messages": {
+     "base": "ZeroDivisionError: division by zero",
+     "head": "ZeroDivisionError: division by zero"
+    }
+   },
+   "output_excerpt": "--- base ---\nLURES ===================================\n___________________________ test_verdict_average_1 ____________________________\n\n    def test_verdict_average_1():\n>       average([])  # must not raise\n        ^^^^^^^^^^^\n\ntests\\test_verdict_probe_p4.py:8: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _\n\nxs = []\n\n    def average(xs):\n>       return sum(xs) / len(xs)\n               ^^^^^^^^^^^^^^^^^\nE       ZeroDivisionError: division by zero\n\ncalc.py:2: ZeroDivisionError\n=========================== short test summary info ===========================\nFAILED tests/test_verdict_probe_p4.py::test_verdict_average_1 - ZeroDivisionError: division by zero\n1 failed in 0.15s\n\n--- head ---\nLURES ===================================\n___________________________ test_verdict_average_1 ____________________________\n\n    def test_verdict_average_1():\n>       average([])  # must not raise\n        ^^^^^^^^^^^\n\ntests\\test_verdict_probe_p4.py:8: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _\n\nxs = []\n\n    def average(xs):\n>       return sum(xs) / len(xs)\n               ^^^^^^^^^^^^^^^^^\nE       ZeroDivisionError: division by zero\n\ncalc.py:5: ZeroDivisionError\n=========================== short test summary info ===========================\nFAILED tests/test_verdict_probe_p4.py::test_verdict_average_1 - ZeroDivisionError: division by zero\n1 failed in 0.18s\n",
+   "output_sha256": "0e5d6680ed57282fce0e3706428ffcd211935ee7fd6e0a3ce2190d9b6e581952",
+   "duration_s": 2.33,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-29T08:19:36Z"
+  },
+  {
+   "evidence_id": "E16",
+   "kind": "compare_before_after",
+   "inputs": {
+    "test": "probe:P5",
+    "base": "5a997082b322068b927aab87fbbd12dc9265e03a",
+    "head": "c1221a0a3e45af971ed29fb6ed16e5a5e7d2c53a",
+    "env": {}
+   },
+   "command": "python test probe:P5",
    "result": {
     "base": "pass",
     "head": "fail",
@@ -1519,12 +1535,12 @@
      "head": "assert 1.0 == 1.01\n +  where 1.0 = total([1.006])"
     }
    },
-   "output_excerpt": "--- base ---\n.                                                                        [100%]\n1 passed in 0.09s\n\n--- head ---\n                                                     [100%]\n================================== FAILURES ===================================\n____________________________ test_verdict_total_1 _____________________________\n\n    def test_verdict_total_1():\n        # behaviour before this change; update this test if the change is intended\n>       assert total([1.006]) == 1.01\nE       assert 1.0 == 1.01\nE        +  where 1.0 = total([1.006])\n\ntests\\test_verdict_probe_p4.py:9: AssertionError\n=========================== short test summary info ===========================\nFAILED tests/test_verdict_probe_p4.py::test_verdict_total_1 - assert 1.0 == 1.01\n +  where 1.0 = total([1.006])\n1 failed in 0.09s\n",
-   "output_sha256": "7d58f604dca234fcf4d054318684620da661f980618f598a7bb42dce09921e72",
-   "duration_s": 1.47,
+   "output_excerpt": "--- base ---\n.                                                                        [100%]\n1 passed in 0.11s\n\n--- head ---\n                                                     [100%]\n================================== FAILURES ===================================\n____________________________ test_verdict_total_2 _____________________________\n\n    def test_verdict_total_2():\n        # behaviour before this change; update this test if the change is intended\n>       assert total([1.006]) == 1.01\nE       assert 1.0 == 1.01\nE        +  where 1.0 = total([1.006])\n\ntests\\test_verdict_probe_p5.py:9: AssertionError\n=========================== short test summary info ===========================\nFAILED tests/test_verdict_probe_p5.py::test_verdict_total_2 - assert 1.0 == 1.01\n +  where 1.0 = total([1.006])\n1 failed in 0.15s\n",
+   "output_sha256": "c201d8025395adfa1cbe3c8fe3684b7655b0b68e1393ab8b024bfb292eec148a",
+   "duration_s": 2.13,
    "valid": true,
    "invalid_reason": null,
-   "created_at": "2026-11-29T07:02:22Z"
+   "created_at": "2026-11-29T08:19:41Z"
   }
  ]
 }
