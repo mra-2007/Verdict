@@ -1083,11 +1083,16 @@ class CaseRunner:
             ev_path = os.path.join(self.traces_dir, f"{c.case_id}.evidence.json")
             with open(ev_path, "w", encoding="utf-8") as fh:
                 fh.write(blob)
-        actions = [OutputAction(kind="post_comment", payload={"case_id": c.case_id})]
+        on_github = getattr(c.source, "value", c.source) == "github"
+        has_target = bool(c.pr_number or c.issue_number) or not on_github     # local runs write to the outbox
+        actions = [OutputAction(kind="post_comment", payload={"case_id": c.case_id})] if has_target else []
+        if (c.type == CaseType.INCIDENT and not c.issue_number) or \
+                (c.type == CaseType.BUILD_FAILURE and on_github and not c.pr_number):
+            # an alert webhook or a CI failure on a branch push has nothing to comment on: the report becomes
+            # an issue (labels go to it); an incident already reported as an issue gets a comment instead
+            actions.insert(0, OutputAction(kind="open_issue", payload={"title": f"[verdict] {c.case_id}"}))
         if not ask:
             actions.append(OutputAction(kind="add_labels", payload={"labels": labels}))
-        if c.type == CaseType.INCIDENT:
-            actions.insert(0, OutputAction(kind="open_issue", payload={"title": f"[verdict] incident {c.case_id}"}))
         vaccines = [f for f in findings if f.vaccine and f.verdict == V.PROVEN]
         fix_meta = None
         if fix:
@@ -1111,7 +1116,7 @@ class CaseRunner:
                                 [t["evidence_id"] for t in regression_tests] + ([fix["evidence_id"]] if fix else [])}))
         if fix and c.type in (CaseType.BUILD_FAILURE, CaseType.INCIDENT):
             actions.append(OutputAction(kind="open_draft_pr", payload={
-                "branch": f"agent/verdict-{c.case_id}", "base": fix.get("base") or c.head_ref, "draft": True,
+                "branch": f"agent/verdict-{c.case_id}", "base": c.head_ref or fix.get("base"), "draft": True,
                 "title": f"[verdict] verified fix for {c.case_id}", "files": dict(fix["files"]),
                 "fix": {"evidence_id": fix["evidence_id"], "kind": fix["kind"], "paths": sorted(fix["files"])},
                 "evidence_ids": [fix["evidence_id"]]}))

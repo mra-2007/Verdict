@@ -346,3 +346,63 @@ def test_remote_stop_api_failure(client, case):
 
     with pytest.raises(PermissionError):
         publisher.add_labels(case, ["verdict:risk-high"])
+
+
+def _draft_repo(client, existing=()):
+    from github import GithubException
+    repo = client.repo
+    repo.default_branch = "main"
+    repo.get_commit.return_value.sha = "abc123"
+
+    def contents(path, ref=None):
+        if path in existing:
+            item = MagicMock()
+            item.sha = "blob-" + path
+            return item
+        raise GithubException(404, {"message": "Not Found"}, {})
+    repo.get_contents.side_effect = contents
+    repo.create_pull.return_value.html_url = "mock-draft-url"
+    return repo
+
+
+def test_verified_fix_updates_existing_source_file(client, case):
+    """Fix-it on GitHub: the fixed source file already exists; it may be updated only when the runner lists it."""
+    repo = _draft_repo(client, existing={"calc.py"})
+    original = repo.get_pull.return_value
+    original.head.repo.full_name = "owner/shopcart"
+    original.head.ref = "feature/cart"
+    original.head.sha = "abc123"
+    publisher = GitHubPublisher(client, VerdictPolicy(case), live=True)
+    fix = {"evidence_id": "E9", "kind": "verify_fix", "paths": ["calc.py"]}
+    files = {"calc.py": "def average(xs):\n    return 0.0\n", "tests/test_verdict_fix.py": "def test_x():\n    assert True\n"}
+    publisher.policy.case = case
+    from verdict.policy import VerdictPolicy as P
+    publisher.policy = P(case)
+    import verdict.github.publisher as gp
+    # the gate sees the fix in the payload through apply_actions; here call the publisher directly
+    publisher._authorize = lambda *a, **k: None
+    with pytest.raises(PermissionError):
+        publisher.open_draft_pr(case, "agent/verdict-test-42", "abc123", "[verdict] fix", "b", files)
+    assert publisher.open_draft_pr(case, "agent/verdict-test-42", "abc123", "[verdict] fix", "b", files,
+                                   update_paths=["calc.py"]) == "mock-draft-url"
+    assert repo.update_file.call_args.kwargs["sha"] == "blob-calc.py"
+    assert repo.create_file.call_args.kwargs["path"] == "tests/test_verdict_fix.py"
+
+
+def test_build_failure_on_main_opens_draft_against_the_branch(client):
+    """CI failed on a push to main (no PR): the verified fix becomes a draft PR into main, and the report an issue."""
+    case = Case(case_id="build-7", type=CaseType.BUILD_FAILURE, source=CaseSource.GITHUB, repo="owner/shopcart",
+                head_ref="abc123", meta={"branch": "main"})
+    repo = _draft_repo(client, existing={"calc.py"})
+    publisher = GitHubPublisher(client, VerdictPolicy(case), live=True)
+    publisher._authorize = lambda *a, **k: None
+    url = publisher.open_draft_pr(case, "agent/verdict-build-7", "abc123", "[verdict] verified fix", "b",
+                                  {"calc.py": "x = 1\n"}, update_paths=["calc.py"])
+    assert url == "mock-draft-url" and repo.create_pull.call_args.kwargs["base"] == "main"
+    assert VerdictPolicy(case).check_output("open_issue", {"title": "[verdict] build-7", "body": "b"}).allowed
+    on_pr = case.model_copy(update={"pr_number": 3})
+    assert not VerdictPolicy(on_pr).check_output("open_issue", {"title": "[verdict] build-7", "body": "b"}).allowed
+    repo.create_issue.return_value.number = 77
+    repo.create_issue.return_value.html_url = "issue-url"
+    publisher.open_issue(case, "[verdict] build-7", "body")
+    assert case.issue_number == 77              # labels go to the issue Verdict just opened

@@ -129,6 +129,13 @@ def render_answer(verdict: Verdict, case: Case) -> str:
 
 def render_incident_issue(verdict: Verdict, case: Case | None = None) -> tuple[str, str]:
     alert = case.alert if case else None
+    if case is not None and getattr(case.type, "value", case.type) == "build_failure":
+        branch = (case.meta or {}).get("branch") or "the default branch"
+        title = f"[verdict] CI failed on {branch}: {verdict.summary[:90]}"
+        body = [f"**Verdict investigated a failed CI run on `{branch}`** (commit `{(case.head_ref or '')[:10]}`). "
+                "Nothing was pushed: any fix is a draft PR for a human to review.", ""]
+        body.append(render_comment(verdict, case))
+        return redact_secrets(title), redact_secrets("\n".join(body))
     title = f"[verdict] Incident: {alert.service + ' ' if alert and alert.service else ''}" \
             f"{alert.error_type if alert and alert.error_type else verdict.case_id}"
     body = ["**First response by Verdict.** A human on call makes every irreversible decision (rollback, deploy).", ""]

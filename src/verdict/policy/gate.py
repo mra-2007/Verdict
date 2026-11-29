@@ -283,8 +283,10 @@ class VerdictPolicy(BasicPolicy):
         if kind == "open_issue":
             case_type = getattr(self.case.type, "value", self.case.type)
 
-            if str(case_type).lower() != "incident":
-                return deny("incident_only")
+            if str(case_type).lower() not in ("incident", "build_failure"):
+                return deny("incident_or_build_only")
+            if str(case_type).lower() == "build_failure" and self.case.pr_number:
+                return deny("build_failure_on_a_pr_gets_a_comment")
 
             if not str(payload.get("title", "")).startswith("[verdict]"):
                 return deny("issue_title")

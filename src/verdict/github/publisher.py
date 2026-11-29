@@ -103,83 +103,68 @@ class GitHubPublisher:
             title=title,
             body=body
         )
-
+        if not (case.pr_number or case.issue_number):
+            case.issue_number = issue.number      # labels (and edits) go to the issue Verdict just opened
         return issue.html_url
 
-    def open_draft_pr(self, case, branch, base, title, body, files):
+    def open_draft_pr(self, case, branch, base, title, body, files, update_paths=None):
+        """Draft PR on an agent/verdict-* branch. New files: tests (anti-cheat checked). Existing files may be
+        changed only when listed in update_paths, which the runner sets only for a fix that code verified
+        (verify_fix / verify_patch / verify_revert) or a maintainer's docs request; the policy gate checks it too."""
         import re
         from github import GithubException
         from ..judge.anticheat import check_patch
 
-        payload = {
-            "branch": branch,
-            "base": base,
-            "title": title,
-            "body": body,
-            "files": files,
-            "draft": True,
-        }
-
+        update_paths = set(update_paths or [])
+        payload = {"branch": branch, "base": base, "title": title, "body": body, "files": files, "draft": True}
         self._authorize(case, "open_draft_pr", payload)
 
         if not case.head_ref:
             raise ValueError("Missing case head reference")
-
         if base != case.head_ref:
             raise PermissionError("Base reference mismatch")
-
         if not re.fullmatch(r"agent/verdict-[A-Za-z0-9_-]+", branch):
             raise PermissionError("Invalid agent branch")
-
         if branch == self.repo.default_branch:
             raise PermissionError("Default branch is protected")
-
         if len(files) > 10:
-            raise ValueError("Too many test files")
+            raise ValueError("Too many files")
 
         commit = self.repo.get_commit(base)
-
+        existing = {}
         for path, content in files.items():
-            if not re.fullmatch(r"[A-Za-z0-9_./-]+", path):
-                raise PermissionError("Invalid test path")
-
+            if not re.fullmatch(r"[A-Za-z0-9_./-]+", path) or ".." in path or path.startswith((".github/", "/")):
+                raise PermissionError("Invalid path")
             if len(content.encode("utf-8")) > 50000:
-                raise ValueError("Test file too large")
-
+                raise ValueError("File too large")
             try:
-                self.repo.get_contents(path, ref=commit.sha)
+                existing[path] = self.repo.get_contents(path, ref=commit.sha)
             except GithubException as exc:
                 if exc.status != 404:
                     raise
-            else:
-                raise PermissionError("Existing files cannot be overwritten")
-
-            patch = (
-                f"diff --git a/{path} b/{path}\n"
-                "new file mode 100644\n"
-                "--- /dev/null\n"
-                f"+++ b/{path}\n"
-                + "\n".join("+" + line for line in content.splitlines())
-            )
-
+            if path in existing:
+                if path not in update_paths:
+                    raise PermissionError("Existing files cannot be overwritten")
+                continue
+            patch = (f"diff --git a/{path} b/{path}\nnew file mode 100644\n--- /dev/null\n+++ b/{path}\n"
+                     + "\n".join("+" + line for line in content.splitlines()))
             if check_patch(patch):
                 raise PermissionError("Anti-cheat check failed")
 
-        if not case.pr_number:
-            raise PermissionError("Draft requires an original PR")
-
-        original = self.repo.get_pull(case.pr_number)
-
-        if original.head.repo.full_name.lower() != self.client.repo_name.lower():
-            raise PermissionError("Fork publishing is disabled")
-
-        target_branch = original.head.ref
-
-        if original.head.sha != commit.sha:
-            raise PermissionError("Original PR has changed")
+        if case.pr_number:
+            original = self.repo.get_pull(case.pr_number)
+            if original.head.repo.full_name.lower() != self.client.repo_name.lower():
+                raise PermissionError("Fork publishing is disabled")
+            if original.head.sha != commit.sha:
+                raise PermissionError("Original PR has changed")
+            target_branch = original.head.ref
+        else:
+            # build failure on a branch push, incident or issue: the draft targets that branch (default: main)
+            target_branch = str((case.meta or {}).get("branch") or self.repo.default_branch)
+            if target_branch.startswith("agent/"):
+                raise PermissionError("Verdict does not target its own branches")
 
         self._authorize(case, "open_draft_pr", payload)
-
         # a re-run of the same case finds its earlier branch: use the next free agent/verdict-<case>-N name
         for attempt in range(1, 6):
             candidate = branch if attempt == 1 else f"{branch}-{attempt}"
@@ -194,22 +179,13 @@ class GitHubPublisher:
 
         for path, content in files.items():
             self._authorize(case, "open_draft_pr", payload)
-
-            self.repo.create_file(
-                path=path,
-                message="[verdict] Add verified regression test",
-                content=content,
-                branch=branch
-            )
+            if path in existing:
+                self.repo.update_file(path=path, message="[verdict] Apply the fix verified by Verdict",
+                                      content=content, sha=existing[path].sha, branch=branch)
+            else:
+                self.repo.create_file(path=path, message="[verdict] Add verified regression test",
+                                      content=content, branch=branch)
 
         self._authorize(case, "open_draft_pr", payload)
-
-        pr = self.repo.create_pull(
-            title=title,
-            body=body,
-            head=branch,
-            base=target_branch,
-            draft=True
-        )
-
+        pr = self.repo.create_pull(title=title, body=body, head=branch, base=target_branch, draft=True)
         return pr.html_url

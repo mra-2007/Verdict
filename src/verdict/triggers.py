@@ -133,7 +133,7 @@ def case_from_event(event_name: str, payload: dict[str, Any], client=None, reade
             raise IgnoredEvent("only the 'incident' label triggers on labeled events")
         is_incident = "incident" in labels
         head = None
-        if is_incident and client is not None:
+        if client is not None:
             try:
                 head = client.repo.get_branch(client.repo.default_branch).commit.sha
             except Exception:
