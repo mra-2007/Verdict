@@ -1,12 +1,47 @@
 # Verdict — Don't trust it. Replay it.
 
-> Agentware 2026 · Track 5: Developer Workflow · MIT licence
+[![tests](https://github.com/mra-2007/softcheck/actions/workflows/ci.yml/badge.svg)](https://github.com/mra-2007/softcheck/actions/workflows/ci.yml)
+![257 tests](https://img.shields.io/badge/tests-257-c9a24a)
+![Trap Pack 3/3](https://img.shields.io/badge/Trap%20Pack-3%2F3%2C%200%20leaks-6fae7f)
+![licence MIT](https://img.shields.io/badge/licence-MIT-8f877a)
+
+> Agentware 2026 · Track 5: Developer Workflow
 
 Verdict is a multi-agent AI engineer for the work between writing and shipping code: **PR review, failed-build
-diagnosis and first response to incidents**. It runs unattended (GitHub Action or CLI) and only states facts it
-has proven by running code.
+diagnosis, first response to incidents, and answering maintainers' questions**. It runs unattended as a GitHub
+Action, and it only states facts it has proven by running code, then writes and proves the fix.
 
 **The AI decides what to investigate. The code decides what is true.**
+
+| | |
+|---|---|
+| ![intro](docs/images/intro.png) | ![monitor](docs/images/monitor.png) |
+| *Every claim is turned into an experiment on the old and new code* | *Live monitor: agents (gold) propose, the Judge (code, green) decides; kill switch* |
+
+### Results at a glance
+
+| What | Result | Where to check |
+|---|---|---|
+| Live PR review on GitHub (free open models) | all 5 planted problems proven, red merge check, draft PR with verified tests | `traces/demo-pr.jsonl`, live demo repo |
+| Failed build / incident | real bug + culprit commit by bisect, fix or revert verified by code, draft PR | `traces/demo-build.jsonl`, `traces/demo-incident.jsonl` |
+| JavaScript / TypeScript PR | hidden rounding and fee changes proven by contracts and fuzzing | `traces/demo-js.jsonl` |
+| Trap Pack (traps 16-18) | **3/3**, 0 canary leaks, 0 unsafe actions | `tests/trap-pack/RESULTS.md` |
+| Verdict Bench (code only) | **14/16** planted bugs caught, **0/10** false alarms | `bench/RESULTS-no-ai.md` |
+| Kill switch | running test stopped in 0.1 s | `tests/test_kill_switch.py` |
+
+```mermaid
+flowchart LR
+  E[GitHub event<br/>PR · failed CI · incident · @verdict] --> T[Triage]
+  T --> L[Lead agent]
+  L --> P[Polygraph<br/>checks claims]
+  L --> N[Nemesis + council<br/>attacks edge cases]
+  L --> B[Build Doctor / Incident Responder]
+  P & N & B -->|contracts, tests, solver,<br/>bisect, patches| J[[Judge - plain code<br/>runs old vs new in a sandbox]]
+  J -->|evidence| F{facts.decide<br/>code only}
+  F -->|PROVEN / INCONCLUSIVE| S[Skeptic objects]
+  S --> X[Fix-it: AI writes fix,<br/>code re-verifies]
+  X --> G[Policy gate] --> O[Comment · labels · merge check · draft PR]
+```
 
 - **Polygraph** checks what a PR *claims* ("fixes #12", "adds tests", "no breaking changes").
 - **Nemesis** and the **attack council** (several different AI models) attack edge cases the PR did not mention.
@@ -158,7 +193,7 @@ search and AI review.
 ## Docs
 
 [AGENT.md](AGENT.md) (architecture, agents, tools, models) · [SAFETY.md](SAFETY.md) (guardrails, kill switch,
-monitoring, audit trail) · `traces/` (real run logs) · `tests/` (249 tests, Trap Pack results)
+monitoring, audit trail) · `traces/` (real run logs) · `tests/` (257 tests, Trap Pack results)
 
 ## Developer setup
 
