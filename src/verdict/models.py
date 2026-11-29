@@ -69,6 +69,7 @@ class EvidenceKind(str, Enum):
     VERIFY_VACCINE = "verify_vaccine"
     CHECK_CONTRACTS = "check_contracts"
     DIVERGENCE = "divergence"
+    MERGE_CHECK = "merge_check"
 
 
 class FindingCategory(str, Enum):
@@ -265,6 +266,7 @@ class Verdict(BaseModel):
     fix: dict[str, Any] | None = None      # a fix Verdict wrote and proved (Fix-it), or None
     referee: list[dict[str, Any]] = Field(default_factory=list)   # other reviewers' comments, checked by code
     evidence_index: dict[str, dict[str, Any]] = Field(default_factory=dict)  # eid -> kind + short label
+    collisions: list[dict[str, Any]] = Field(default_factory=list)   # open PRs merged with this one, tested
 
 
 class TraceEvent(BaseModel):

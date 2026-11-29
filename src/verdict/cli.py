@@ -27,7 +27,7 @@ def _llm_for_demo(scenario: str, mock: bool, record: bool):
     from .models_llm import ConfigError, MockReplayClient, from_env
     rec = os.path.join(RECORDINGS, f"{scenario}.jsonl")
     if mock:
-        if not os.path.exists(rec) and scenario == "referee":
+        if not os.path.exists(rec) and scenario in ("referee", "collision"):
             print("[mock mode] no AI: code reads the calls written in each comment; the Judge runs every call for "
                   "real.\n(With model keys, an AI also turns comments that write no call into tests.)\n")
             return _NoAI()
@@ -320,6 +320,26 @@ def _use_merge_base(case, repo_path: str) -> None:
         print(f"Comparing with the merge base {mb[:10]} (the base branch moved on since the PR branched).")
 
 
+def _fetch_open_prs(case, repo_path: str, limit: int = 6) -> None:
+    """Fetch the commits of other open PRs as data (never run here) for the collision check. A PR whose
+    commits cannot be fetched (private repo without credentials, deleted fork) is simply not checked."""
+    from .judge import gitops
+    keep = []
+    for o in (case.meta.get("open_prs") or [])[:limit]:
+        n, sha = int(o.get("number") or 0), str(o.get("head_sha") or "")
+        try:
+            gitops.resolve(repo_path, sha)
+        except gitops.GitError:
+            gitops.git(repo_path, "fetch", "--no-tags", "--quiet", "origin", f"+refs/pull/{n}/head:refs/verdict/pr-{n}",
+                       check=False)
+            try:
+                gitops.resolve(repo_path, sha)
+            except gitops.GitError:
+                continue
+        keep.append(o)
+    case.meta["open_prs"] = keep
+
+
 def cmd_event(a) -> int:
     """GitHub Actions entry point: event -> case -> investigation -> publish (live with --live)."""
     from .agents.runner import run_case
@@ -359,6 +379,8 @@ def cmd_event(a) -> int:
             print(f"Commit {case.head_ref} is not in {a.repo_path}; running text-only.")
     if judge is not None:
         _use_merge_base(case, a.repo_path)
+        if case.meta.get("open_prs"):
+            _fetch_open_prs(case, a.repo_path)
     policy = VerdictPolicy(case, sandbox_enabled=judge is not None,
                            repo_stop_check=client.stop_active if client else None)
     trace = TraceWriter(os.path.join("traces", f"{case.case_id}.jsonl"), fresh=True)
@@ -499,7 +521,7 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="verdict", description="Verdict: an AI engineer that only states facts it has proven.")
     sub = p.add_subparsers(dest="cmd", required=True)
     d = sub.add_parser("demo", help="run a demo scenario on a throwaway repo")
-    d.add_argument("scenario", nargs="?", default="pr", choices=["pr", "build", "incident", "regress", "ask", "js", "referee"])
+    d.add_argument("scenario", nargs="?", default="pr", choices=["pr", "build", "incident", "regress", "ask", "js", "referee", "collision"])
     d.add_argument("--question", help="for `demo ask`: the maintainer's question about the demo PR")
     d.add_argument("--no-ai", action="store_true", help="run with no AI at all: only what code proves")
     d.add_argument("--mock", action="store_true", help="replay recorded AI replies (no keys needed)")

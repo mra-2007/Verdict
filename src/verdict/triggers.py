@@ -7,6 +7,7 @@ Supported events (see .github/workflows/verdict.yml):
 - repository_dispatch with event_type `verdict-alert` (monitoring webhook)               -> incident case
 - issue_comment starting with "@verdict" by an owner/member/collaborator on a PR        -> PR case, ask mode
   ("@verdict referee" fact-checks every review comment on the PR by running code)      -> PR case, referee mode
+  ("@verdict collisions" merges the PR with overlapping open PRs and runs the tests)     -> PR case, collision mode
 - pull_request_review (submitted by a bot, i.e. another AI reviewer)                    -> PR case, referee mode
 Event text (titles, bodies, logs) is untrusted data and is only stored on the Case, never obeyed.
 """
@@ -56,6 +57,20 @@ ASK_ALLOWED = {"OWNER", "MEMBER", "COLLABORATOR"}
 REFEREE_CMD = re.compile(r"^(?:referee|fact[- ]?check|check (?:the |all )?(?:review |reviewers'? )?comments"
                          r"|verify (?:the |all )?(?:review |reviewers'? )?comments)\b"
                          r"(?:\s+(?:please|this pr|the pr|all|them|now))*[\s.!?]*$", re.I)
+
+
+COLLISION_CMD = re.compile(r"^(?:collisions?|collision check|check (?:for )?(?:collisions|conflicts)"
+                           r"|check (?:the )?(?:other |open )prs?)(?:\s+(?:please|now))*[\s.!?]*$", re.I)
+
+
+def _open_prs(reader, number: int, base_branch: str | None) -> list[dict[str, Any]]:
+    """Other open PRs for the collision check; a failed read never blocks the case."""
+    if reader is None or not hasattr(reader, "open_prs"):
+        return []
+    try:
+        return reader.open_prs(number, base_branch)
+    except Exception:
+        return []
 
 
 def _review_case(payload: dict[str, Any], repo: str, reader) -> Case:
@@ -113,6 +128,13 @@ def _question_case(payload: dict[str, Any], repo: str, client, reader) -> Case:
     if client is None:
         raise IgnoredEvent("answering needs GitHub access to read the pull request")
     pr = client.repo.get_pull(number)
+    if COLLISION_CMD.match(question):   # '@verdict collisions': merge with overlapping open PRs and test
+        meta = {"author": pr.user.login if pr.user else "", "event": "issue_comment", "mode": "collision",
+                "collision_by": user.get("login", ""), "comment_id": comment.get("id"),
+                "open_prs": _open_prs(reader, number, getattr(pr.base, "ref", None))}
+        return Case(case_id=f"collision-{number}-{comment.get('id')}", type=CaseType.PR, repo=repo,
+                    source=CaseSource.GITHUB, base_ref=pr.base.sha, head_ref=pr.head.sha, pr_number=number,
+                    title=pr.title or "", body=pr.body or "", meta=meta)
     if REFEREE_CMD.match(question):     # '@verdict referee': fact-check every review comment by running code
         meta = {"author": pr.user.login if pr.user else "", "event": "issue_comment", "mode": "referee",
                 "referee_by": user.get("login", ""), "comment_id": comment.get("id"),
@@ -148,6 +170,9 @@ def case_from_event(event_name: str, payload: dict[str, Any], client=None, reade
         comments = _review_comments(reader, int(pr["number"]))
         if comments:                       # other reviewers already commented: the referee checks them too
             meta["review_comments"] = comments
+        others = _open_prs(reader, int(pr["number"]), (pr.get("base") or {}).get("ref"))
+        if others:                         # other open PRs: the collision check merges the overlapping ones
+            meta["open_prs"] = others
         return Case(case_id=f"pr-{pr['number']}-{pr['head']['sha'][:7]}", type=CaseType.PR, repo=repo,
                     source=CaseSource.GITHUB, base_ref=pr["base"]["sha"], head_ref=pr["head"]["sha"],
                     pr_number=int(pr["number"]), title=pr.get("title") or "", body=body, meta=meta)

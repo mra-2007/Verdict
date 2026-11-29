@@ -834,6 +834,39 @@ class Judge:
         return self._record(EvidenceKind.CHECK_CONTRACTS, inputs, result, valid=result["ran"] > 0,
                             reason=None if result["ran"] else "no contract could import its function")
 
+    def merge_check(self, a: str, b: str) -> Evidence:
+        """Do two changes break only when merged? Tests run on A, on B and on A merged with B (a local merge
+        commit, nothing pushed). A semantic conflict = tests that pass on both alone and fail, twice, merged."""
+        inputs = {"a": a, "b": b}
+        merged, conflicts = gitops.merge_commit(self.repo, a, b)
+        if merged is None:
+            return self._record(EvidenceKind.MERGE_CHECK, inputs, {"textual_conflict": True,
+                                                                   "conflicts": conflicts[:10],
+                                                                   "semantic_conflict": False, "new_failures": []})
+        runs, out = {}, []
+        for side, ref in (("a", a), ("b", b), ("merged", merged)):
+            with gitops.worktree(self.repo, ref) as wt:
+                runs[side] = self._run(wt, None, None)
+                if side == "merged":
+                    fails = {k for k, v in runs[side].tests.items() if v != "pass"}
+                    known = {k for s2 in ("a", "b") for k, v in runs[s2].tests.items() if v != "pass"}
+                    new = fails - known
+                    if new:                  # not flaky: the new failures must fail again on a second run
+                        again = self._run(wt, None, None)
+                        new = {k for k in new if again.tests.get(k, "pass") != "pass"}
+                    runs["new"] = sorted(new)
+            out.append(f"--- {side} ---\n{runs[side].output[-500:]}")
+        ok = all(runs[s].status != "error" or runs[s].ran > 0 for s in ("a", "b", "merged"))
+        result = {"textual_conflict": False, "merged": merged,
+                  "a": {"status": runs["a"].status, "passed": runs["a"].passed, "failed": runs["a"].failed},
+                  "b": {"status": runs["b"].status, "passed": runs["b"].passed, "failed": runs["b"].failed},
+                  "merged_run": {"status": runs["merged"].status, "passed": runs["merged"].passed,
+                                 "failed": runs["merged"].failed},
+                  "new_failures": runs["new"][:20], "semantic_conflict": bool(runs["new"]) and ok,
+                  "first_failure": self._first_message(runs["merged"])[:300] if runs["new"] else ""}
+        return self._record(EvidenceKind.MERGE_CHECK, inputs, result, "\n".join(out), valid=ok,
+                            reason=None if ok else "the tests could not run on one of the versions")
+
     def divergence(self, base: str, head: str, call: str, module: str | None = None) -> Evidence:
         """Run one call line by line on base and head; report the first step where their states differ."""
         from . import contracts as K

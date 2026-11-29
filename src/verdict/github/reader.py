@@ -77,6 +77,21 @@ class GitHubReader:
         out.sort(key=lambda x: x["created"])
         return out[-limit:]
 
+    def open_prs(self, exclude, base_branch=None, limit=8):
+        """Other open pull requests into the same branch (for the collision check); newest first."""
+        out = []
+        kwargs = {"state": "open", "sort": "updated", "direction": "desc"}
+        if base_branch:
+            kwargs["base"] = base_branch
+        for pr in islice(self.repo.get_pulls(**kwargs), 30):
+            if pr.number == int(exclude):
+                continue
+            out.append({"number": pr.number, "title": clean(pr.title or "", 200), "head_sha": pr.head.sha,
+                        "author": clean(getattr(pr.user, "login", "") or "", 100), "draft": bool(pr.draft)})
+            if len(out) >= limit:
+                break
+        return out
+
     def get_issue(self, number):
         issue = self.repo.get_issue(int(number))
 

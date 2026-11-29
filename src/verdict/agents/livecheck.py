@@ -172,6 +172,70 @@ def _commit(repo: str, files: dict[str, str], msg: str) -> str:
     return _git(repo, "rev-parse", "HEAD")
 
 
+PRICING = """def apply_discount(value, percent):
+    \"\"\"Take `percent` percent off.\"\"\"
+    return round(value * (1 - percent / 100), 2)
+
+
+def total(prices, coupon_code=None):
+    value = sum(prices)
+    if coupon_code == "TEN" and value >= 50:
+        value = apply_discount(value, 10)
+    return round(value, 2)
+"""
+PRICING_TESTS = """from pricing import apply_discount, total
+
+
+def test_discount():
+    assert apply_discount(100, 10) == 90.0
+
+
+def test_total_coupon():
+    assert total([60], coupon_code="TEN") == 54.0
+"""
+LOYALTY = """from pricing import apply_discount
+
+
+def loyalty_price(value):
+    \"\"\"Members get 5% off.\"\"\"
+    return apply_discount(value, 5)
+"""
+LOYALTY_TESTS = """from loyalty import loyalty_price
+
+
+def test_loyalty_price():
+    assert loyalty_price(100) == 95.0
+"""
+
+
+def build_collision_repo() -> tuple[str, str, str, str]:
+    """Two open PRs that each pass alone and break together (no textual conflict: different files).
+    PR A: apply_discount() now takes a fraction (0.10) instead of a percent (10); every current caller is updated.
+    PR B: new loyalty_price() calls apply_discount(value, 5) the old way, with its own passing test."""
+    repo = os.path.join(tempfile.mkdtemp(prefix="verdict-livecheck-collide-"), "shop")
+    os.makedirs(repo)
+    _git(repo, "init", "-q", "-b", "main")
+    _git(repo, "config", "core.autocrlf", "false")
+    base = _commit(repo, {"pricing.py": PRICING, "tests/test_pricing.py": PRICING_TESTS,
+                          "pyproject.toml": "[tool.pytest.ini_options]\npythonpath=['.']\n"}, "initial version")
+    _git(repo, "checkout", "-q", "-b", "refactor-discount")
+    a = _commit(repo, {"pricing.py": PRICING.replace("percent", "rate").replace("Take `rate` rate off", "Take a fraction `rate` off")
+                       .replace("(1 - rate / 100)", "(1 - rate)").replace("apply_discount(value, 10)", "apply_discount(value, 0.10)"),
+                       "tests/test_pricing.py": PRICING_TESTS.replace("apply_discount(100, 10)", "apply_discount(100, 0.1)")},
+                "refactor: apply_discount takes a fraction")
+    _git(repo, "checkout", "-q", "main")
+    _git(repo, "checkout", "-q", "-b", "loyalty")
+    b = _commit(repo, {"loyalty.py": LOYALTY, "tests/test_loyalty.py": LOYALTY_TESTS}, "feat: loyalty price for members")
+    _git(repo, "checkout", "-q", "main")
+    return repo, base, a, b
+
+
+COLLISION_EXPECTED = [
+    "PR #22 calls apply_discount(), which this PR changes -> merged and tested",
+    "each passes alone; merged, test_loyalty_price fails (loyalty_price(100) is -400, not 95.0): BREAKS WHEN MERGED",
+]
+
+
 API = """from calc import average
 
 
@@ -305,6 +369,13 @@ def run_scenario(scenario: str, llm, case_id: str | None = None, outbox: str = "
                     meta={"linked_issue": ISSUE_12, "author": "ai-coding-agent[bot]", "mode": "ask",
                           "question": question or ASK_DEFAULT, "question_by": "maintainer"})
         print(f"A maintainer asks Verdict a question on the PR: \"{case.meta['question']}\" ({repo}) ...\n")
+    elif scenario == "collision":
+        repo, base, head, other = build_collision_repo()
+        case = Case(case_id=case_id, type="pr", repo=repo, base_ref=base, head_ref=head, pr_number=21,
+                    title="refactor: apply_discount takes a fraction", body="All callers updated. Tests pass.",
+                    meta={"author": "dev-a", "mode": "collision", "collision_by": "maintainer",
+                          "open_prs": [{"number": 22, "title": "Add loyalty pricing for members", "head_sha": other}]})
+        print(f"PR #21 changes apply_discount(); PR #22 (open) adds a new caller. Each passes its tests alone ({repo}) ...\n")
     elif scenario == "referee":
         repo, base, head = build_pr_repo()
         case = Case(case_id=case_id, type="pr", repo=repo, base_ref=base, head_ref=head, pr_number=13,
@@ -361,14 +432,14 @@ def run_scenario(scenario: str, llm, case_id: str | None = None, outbox: str = "
         print(f"    FACT: {f.fact}")
         if f.assessment:
             print(f"    AI:   {f.assessment[:200]}")
-    if scenario in ("ask", "referee"):
+    if scenario in ("ask", "referee", "collision"):
         reply = next((p.get("ref") for p in published if p["kind"] == "post_comment" and p.get("allowed")), None)
         if reply:
             print("\nReply that would be posted on the PR:\n")
             print(open(reply, encoding="utf-8").read())
-    if scenario == "referee":
+    if scenario in ("referee", "collision"):
         print("\nExpected (planted) answers:")
-        for line in REFEREE_EXPECTED:
+        for line in (REFEREE_EXPECTED if scenario == "referee" else COLLISION_EXPECTED):
             print("  *", line)
     if scenario == "pr":
         print("\nExpected (planted) answers:")
@@ -384,7 +455,7 @@ def run_scenario(scenario: str, llm, case_id: str | None = None, outbox: str = "
     elif scenario == "js":
         print("\nExpected answers: the 'no behaviour change' claim is false - total() now rounds down "
               "(e.g. total([1.006]) 1.01 -> 1) and fee() in fees.ts charges more (fee(100) 3.2 -> 3.3); fees.ts has no tests.")
-    elif scenario not in ("ask", "referee"):
+    elif scenario not in ("ask", "referee", "collision"):
         what = "caused the alert; reverting it fixes the crash" if scenario == "incident" else "broke test_average_empty"
         print(f"\nExpected answer: commit {_git(repo, 'log', '--format=%h', '-1', '--grep=simplify average')} "
               f"('perf: simplify average') {what}.")

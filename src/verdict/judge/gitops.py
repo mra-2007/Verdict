@@ -78,3 +78,21 @@ def worktree(repo: str, ref: str) -> Iterator[str]:
         git(repo, "worktree", "remove", "--force", path, check=False)
         shutil.rmtree(tmp, ignore_errors=True)
         git(repo, "worktree", "prune", check=False)
+
+
+def merge_base(repo: str, a: str, b: str) -> str | None:
+    out = git(repo, "merge-base", a, b, check=False).strip()
+    return out or None
+
+
+def merge_commit(repo: str, a: str, b: str) -> tuple[str | None, list[str]]:
+    """Merge `b` into `a` in a throwaway worktree: (merge commit id, []) or (None, conflicting files).
+    The commit only exists in the local object database (no branch, nothing pushed)."""
+    with worktree(repo, a) as wt:
+        proc = subprocess.run(["git", "-C", wt, "merge", "--no-ff", "--no-edit", "-m", "verdict collision check", b],
+                              capture_output=True, text=True, errors="replace", env={**os.environ, **GIT_ENV})
+        if proc.returncode != 0:
+            files = git(wt, "diff", "--name-only", "--diff-filter=U", check=False).split()
+            git(wt, "merge", "--abort", check=False)
+            return None, files or ["(git could not merge)"]
+        return git(wt, "rev-parse", "HEAD").strip(), []

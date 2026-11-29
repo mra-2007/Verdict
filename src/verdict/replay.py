@@ -29,6 +29,7 @@ KEY_FIELDS: dict[str, list[str]] = {
     "parse_ci_log": ["failing", "exit_code"],
     "check_contracts": ["contracts", "broken_on_head", "fixed_by_pr", "changed", "ran"],
     "divergence": ["old", "new", "diverged", "where"],
+    "merge_check": ["textual_conflict", "semantic_conflict", "new_failures"],
 }
 
 
@@ -92,6 +93,8 @@ def _rerun(judge: Judge | None, kind: str, inputs: dict[str, Any], case: Case) -
         if not evidence.valid:
             raise RuntimeError("contract replay did not produce valid evidence")
         return evidence.result
+    if kind == "merge_check":
+        return judge.merge_check(i["a"], i["b"]).result
     if kind == "divergence":
         return judge.divergence(i["base"], i["head"], i["call"], module=i.get("module")).result
     if kind == "run_tests":
