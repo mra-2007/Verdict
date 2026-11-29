@@ -132,3 +132,24 @@ def test_extra_checks_are_skipped_when_the_run_is_out_of_time(tmp_path):
     skipped = [e.data["what"] for e in trace.events if e.data.get("tool") == "skipped"]
     assert skipped == ["referee", "collision check"] and not v.collisions and not v.referee
     assert [a_.kind for a_ in v.actions][0] == "post_comment"           # the review comment still goes out
+
+
+def test_an_up_to_date_pr_is_not_blamed_for_the_other_prs_staleness(tmp_path):
+    """Found live (PR #11 vs PR #2): THIS PR is up to date, the OTHER PR is stale. Tests on main that the other
+    PR breaks were blamed on the pair; the other PR must also be brought up to date first."""
+    import subprocess
+    repo, base, a, b = build_collision_repo()
+    tip = _commit(repo, {"tests/test_main_moved.py": "from pricing import apply_discount\n\n\n"
+                         "def test_half_price():\n    assert apply_discount(200, 50) == 100.0\n"}, "test on main")
+    g = lambda *x: subprocess.run(["git", "-C", repo, *x], check=True, capture_output=True, text=True).stdout.strip()
+    g("checkout", "-q", "-b", "fresh", tip)
+    g("-c", "user.name=t", "-c", "user.email=t@t", "cherry-pick", b)
+    fresh = g("rev-parse", "HEAD")
+    case = Case(case_id="col-4", type=CaseType.PR, repo=repo, base_ref=tip, head_ref=fresh, pr_number=23,
+                meta={"mode": "collision", "base_branch": "main", "base_tip": tip,
+                      "open_prs": [{"number": 21, "title": "percent", "head_sha": a}]})
+    r = CaseRunner(case, ScriptedLLM([]), judge=Judge(repo), trace=ListTrace(), traces_dir=str(tmp_path))
+    rows = {x["number"]: x for x in r._collisions()}
+    assert "main" not in rows
+    assert rows[21]["status"] == "conflict" and rows[21]["new_failures"] == ["tests.test_loyalty::test_loyalty_price"]
+    assert rows[21]["b_up_to_date"] is True

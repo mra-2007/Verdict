@@ -1015,7 +1015,8 @@ class CaseRunner:
                     "evidence_id": ev.evidence_id, "new_failures": r.get("new_failures", []),
                     "conflicts": r.get("conflicts", []), "a": r.get("a"), "b": r.get("b"),
                     "merged_run": r.get("merged_run"), "first_failure": clean(r.get("first_failure") or "", 300),
-                    "up_to_date": up_to_date}
+                    "up_to_date": up_to_date or bool((r.get("updated") or {}).get("a")),
+                    "b_up_to_date": bool((r.get("updated") or {}).get("b"))}
 
         try:
             stale = bool(tip) and not gitops.is_ancestor(self.judge.repo, tip, c.head_ref)
@@ -1040,7 +1041,7 @@ class CaseRunner:
             if not why:
                 continue
             out.append(row(o.get("number"), str(o.get("title") or ""), why,
-                           self.judge.merge_check(c.head_ref, head, tip=tip if stale else None), up_to_date=stale))
+                           self.judge.merge_check(c.head_ref, head, tip=tip), up_to_date=stale))
         return out
 
     def _collision_only(self, tracker: BudgetTracker) -> Verdict:

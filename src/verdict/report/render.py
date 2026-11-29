@@ -322,7 +322,8 @@ def _collision_lines(cols: list[dict], case_id: str, heading: str) -> list[str]:
         is_pr = isinstance(x["number"], int) or str(x["number"]).isdigit()
         ref = f"#{x['number']}" if is_pr else f"today's `{_cell(x['number'], 40)}`"
         me = "this PR (up to date with the base branch)" if x.get("up_to_date") else "this PR"
-        alone = f"{me}: {_run_text(x.get('a'))}<br>{ref}: {_run_text(x.get('b'))}"
+        other = f"{ref} (up to date with the base branch)" if x.get("b_up_to_date") else ref
+        alone = f"{me}: {_run_text(x.get('a'))}<br>{other}: {_run_text(x.get('b'))}"
         if x["status"] == "conflict":
             merged = (", ".join(f"`{_cell(t.rsplit('::', 1)[-1], 60)}`" for t in x["new_failures"][:3])
                       + (f" +{len(x['new_failures']) - 3}" if len(x["new_failures"]) > 3 else "") + " **fail**"

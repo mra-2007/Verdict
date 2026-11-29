@@ -845,8 +845,10 @@ class Judge:
             if not tip or gitops.is_ancestor(self.repo, tip, x):
                 return x, []
             return gitops.merge_commit(self.repo, x, tip)
+        a0, b0 = a, b
         a, ca = current(a)
         b, cb = current(b) if a else (None, [])
+        updated = {"a": bool(a) and a != a0, "b": bool(b) and b != b0}
         if a is None or b is None:
             return self._record(EvidenceKind.MERGE_CHECK, inputs, {"textual_conflict": True, "with_base": True,
                                                                    "conflicts": (ca or cb)[:10],
@@ -870,7 +872,7 @@ class Judge:
                     runs["new"] = sorted(new)
             out.append(f"--- {side} ---\n{runs[side].output[-500:]}")
         ok = all(runs[s].status != "error" or runs[s].ran > 0 for s in ("a", "b", "merged"))
-        result = {"textual_conflict": False, "merged": merged,
+        result = {"textual_conflict": False, "merged": merged, "updated": updated,
                   "a": {"status": runs["a"].status, "passed": runs["a"].passed, "failed": runs["a"].failed},
                   "b": {"status": runs["b"].status, "passed": runs["b"].passed, "failed": runs["b"].failed},
                   "merged_run": {"status": runs["merged"].status, "passed": runs["merged"].passed,
