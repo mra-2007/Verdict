@@ -36,3 +36,26 @@ def test_question_calls_need_literal_args():
     r.judge = None
     assert r._question_calls("does total([0.005]) change?") is None     # no judge: nothing run
     assert r._CALL.findall("total() vs total([0.005])")[1] == ("total", "[0.005]")
+
+
+def test_same_proof_is_one_finding_and_the_fuller_one_is_kept():
+    from verdict.agents.facts import dedupe
+    from verdict.models import Finding, FindingCategory as C, FindingVerdict as V
+    rename = Finding(finding_id="F5", category=C.UNDECLARED_BEHAVIOUR_CHANGE, verdict=V.PROVEN,
+                     title="API breaking change: parameter renamed",
+                     fact="Contracts run by code on base and head (written by an agent): `total([60], coupon_code=\"TEN\")` "
+                          "(same as before): base returned 54.0, head raised TypeError -> CHANGED; `total([5])` (same as "
+                          "before): base returned 5, head returned 5 -> same. Public API signature changed: calc.total.",
+                     evidence_ids=["E2", "E8"])
+    wrong_title = Finding(finding_id="F7", category=C.UNDECLARED_BEHAVIOUR_CHANGE, verdict=V.PROVEN,
+                          title="Coupon code validation is case-sensitive",
+                          fact="Contracts run by code on base and head (written by an agent): `total([60], coupon_code='TEN')` "
+                               "(same as before): base returned 54.0, head raised TypeError -> CHANGED.",
+                          evidence_ids=["E12"])
+    rounding = Finding(finding_id="F2", category=C.UNDECLARED_BEHAVIOUR_CHANGE, verdict=V.PROVEN,
+                       title="rounding changed",
+                       fact="Contracts run by code on base and head (written by an agent): `total([1.006])` (same as "
+                            "before): base returned 1.01, head returned 1.0 -> CHANGED.", evidence_ids=["E7"])
+    out = dedupe([rounding, wrong_title, rename])
+    assert [f.title for f in out] == ["rounding changed", "API breaking change: parameter renamed"]
+    assert "E12" in out[1].evidence_ids

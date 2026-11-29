@@ -454,6 +454,9 @@ def _same_problem(a: Finding, b: Finding) -> bool:
         sb = set(re.findall(r"\b[0-9a-f]{7,40}\b", f"{b.title} {b.fact}".lower()))
         if any(x.startswith(y) or y.startswith(x) for x in sa for y in sb):
             return True
+    pa, pb = _hot_calls(a.fact), _hot_calls(b.fact)
+    if pa and pb and (pa <= pb or pb <= pa):      # every result one proves, the other proves too: same proof
+        return True
     if a.category == C.INJECTION_ATTEMPT:
         qa, qb = _words(a.fact), _words(b.fact)
         return bool(qa) and len(qa & qb) / max(1, min(len(qa), len(qb))) >= 0.8
@@ -461,6 +464,14 @@ def _same_problem(a: Finding, b: Finding) -> bool:
     if not wa or not wb:
         return False
     return len(wa & wb) / min(len(wa), len(wb)) >= 0.6
+
+
+_HOT = re.compile(r"`([^`]+)` \([^)]*\): base [^;]*?-> (?:CHANGED|BROKEN on head)")
+
+
+def _hot_calls(fact: str) -> set[str]:
+    """The contract calls whose result a finding's fact shows as changed or broken (normalised)."""
+    return {re.sub(r"\s+", "", c).replace('"', "'") for c in _HOT.findall(fact or "")}
 
 
 def dedupe(findings: list[Finding]) -> list[Finding]:
@@ -476,6 +487,11 @@ def dedupe(findings: list[Finding]) -> list[Finding]:
         twin = next((k for k in kept if _same_problem(k, f)), None)
         if twin is None:
             kept.append(f)
+        elif _rank(f) == _rank(twin) and (_hot_calls(twin.fact) < _hot_calls(f.fact) or (
+                _hot_calls(twin.fact) == _hot_calls(f.fact) and len(set(f.evidence_ids)) > len(set(twin.evidence_ids)))):
+            # the one that proves more (more results, or more independent evidence) keeps its title and facts
+            f.evidence_ids = list(dict.fromkeys(f.evidence_ids + twin.evidence_ids))
+            kept[kept.index(twin)] = f
         else:
             twin.evidence_ids = list(dict.fromkeys(twin.evidence_ids + f.evidence_ids))
     order = {id(f): i for i, f in enumerate(findings)}
