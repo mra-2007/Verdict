@@ -211,16 +211,6 @@ section h2{font:600 10.5px/1 ui-monospace,Consolas,monospace;letter-spacing:.16e
 .h{display:flex;gap:10px;padding:4px 0}.h span:first-child{min-width:38px;color:var(--gold);font:12px ui-monospace,Consolas,monospace}
 .legend{color:var(--dim);font-size:11.5px;margin-top:10px}.legend b.ai{color:var(--gold)}.legend b.code{color:var(--ok)}
 #addrepo{background:var(--gold);color:#14110a;border:1px solid var(--gold)}#addrepo:hover{background:var(--gold2)}
-#reviewbox{display:none;margin:14px 22px 0;background:var(--panel);border:1px solid rgba(201,162,74,.45);border-radius:6px;
-  padding:14px 16px}
-.rv{display:grid;grid-template-columns:2fr 1fr 1fr;gap:12px;align-items:end;margin-bottom:8px}
-.rv label{display:flex;flex-direction:column;gap:5px;font:600 10.5px ui-monospace,Consolas,monospace;letter-spacing:.12em;
-  text-transform:uppercase;color:var(--gold)}.rv label span{color:var(--dim);letter-spacing:0;text-transform:none;font-weight:400}
-.rv label.wide{grid-column:1/3}.rv label.chk{flex-direction:row;align-items:center;color:var(--dim);letter-spacing:.04em}
-.rv input[type=text],.rv input:not([type]){background:var(--bg);color:var(--text);border:1px solid var(--line);
-  border-radius:4px;padding:8px 10px;font:13px ui-monospace,Consolas,monospace}
-.rv input:focus{outline:none;border-color:var(--gold)}
-#rv-go{background:var(--gold);color:#14110a;border:1px solid var(--gold);justify-self:start}
 /* ---------- intro (shown once per tab) ---------- */
 #intro{position:fixed;inset:0;z-index:50;background:radial-gradient(1200px 600px at 70% 40%,#16130d 0%,#0c0b09 60%);
   display:grid;grid-template-columns:1fr 1.05fr;align-items:center;gap:56px;padding:0 7vw;transition:opacity .7s,visibility .7s}
@@ -323,6 +313,73 @@ section h2::before{content:"";display:inline-block;width:6px;height:6px;backgrou
 .stats b{transition:color .4s}.stats b.bump{color:var(--gold2)}
 .pill.running{animation:pulse 1.8s ease-in-out infinite}
 @keyframes pulse{50%{box-shadow:0 0 0 4px rgba(201,162,74,.12)}}
+/* ---------- new review modal ---------- */
+#reviewbox{display:none;position:fixed;inset:0;z-index:40;background:rgba(6,5,4,.72);backdrop-filter:blur(8px);
+  align-items:center;justify-content:center;padding:24px}
+#reviewbox.open{display:flex;animation:fadein .25s ease-out}
+.rvcard{width:min(860px,100%);max-height:calc(100vh - 48px);overflow:auto;background:linear-gradient(180deg,#17140f,#100e0b);
+  border:1px solid rgba(201,162,74,.35);border-radius:10px;box-shadow:0 40px 120px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.03);
+  animation:pop .35s cubic-bezier(.2,1.2,.4,1)}
+.rvhead{display:flex;justify-content:space-between;gap:20px;padding:26px 30px 18px;border-bottom:1px solid var(--line);
+  background:radial-gradient(500px 160px at 0% 0%,rgba(201,162,74,.12),transparent 70%)}
+.eyebrow{font:600 10.5px ui-monospace,Consolas,monospace;letter-spacing:.24em;text-transform:uppercase;color:var(--gold)}
+.rvhead h3{margin:8px 0 6px;font:400 30px/1.1 Georgia,serif;color:var(--text)}
+.rvhead p{margin:0;color:var(--dim);max-width:62ch}
+.x{background:transparent;border:1px solid var(--line);color:var(--dim);width:36px;height:36px;padding:0;font:400 22px/1 Georgia,serif;
+  border-radius:50%}.x:hover{color:var(--text);border-color:var(--gold)}
+.rvbody{padding:22px 30px 8px;display:grid;gap:18px}
+.fld{display:flex;flex-direction:column;gap:8px}
+.lbl{font:600 10.5px ui-monospace,Consolas,monospace;letter-spacing:.18em;text-transform:uppercase;color:var(--gold)}
+.lbl em{font-style:normal;color:var(--dim);letter-spacing:.04em;text-transform:none;font-weight:400;margin-left:6px}
+.inwrap{display:flex;align-items:center;gap:10px;background:#0b0a08;border:1px solid var(--line);border-radius:6px;padding:0 14px;
+  transition:border-color .2s,box-shadow .2s}
+.inwrap:focus-within{border-color:var(--gold);box-shadow:0 0 0 4px rgba(201,162,74,.12)}
+.inwrap svg{width:18px;height:18px;fill:none;stroke:var(--gold);stroke-width:1.5;flex:none}
+.inwrap input{flex:1;background:transparent;border:0;outline:0;color:var(--text);padding:12px 0;font:14px ui-monospace,Consolas,monospace}
+.fld.big .inwrap input{font-size:16px;padding:15px 0}
+.br{color:var(--gold);font-style:normal;font-size:15px}
+textarea{background:#0b0a08;border:1px solid var(--line);border-radius:6px;color:var(--text);padding:12px 14px;resize:vertical;
+  font:italic 15px/1.5 Georgia,serif;outline:0;transition:border-color .2s,box-shadow .2s}
+textarea:focus{border-color:var(--gold);box-shadow:0 0 0 4px rgba(201,162,74,.12)}
+.recent{display:flex;flex-wrap:wrap;gap:6px}.recent:empty{display:none}
+.recent button{background:#1b1813;border:1px solid var(--line);color:var(--dim);padding:5px 10px;border-radius:999px;
+  font:11.5px ui-monospace,Consolas,monospace;letter-spacing:0;text-transform:none}.recent button:hover{color:var(--gold);border-color:var(--gold)}
+.flow{display:grid;grid-template-columns:1fr auto 1fr;gap:14px;align-items:end}
+.arrow{display:flex;flex-direction:column;align-items:center;gap:6px;padding-bottom:12px;min-width:120px}
+.arrow span{height:1px;width:100%;background:linear-gradient(90deg,transparent,var(--gold),transparent);position:relative;overflow:visible}
+.arrow span::after{content:"";position:absolute;top:-3px;left:0;width:7px;height:7px;background:var(--gold);transform:rotate(45deg);
+  animation:travel 2.4s ease-in-out infinite}
+.arrow b{font:500 10px ui-monospace,Consolas,monospace;letter-spacing:.16em;text-transform:uppercase;color:var(--dim)}
+.mode{display:flex;align-items:center;gap:16px}
+.seg{position:relative;display:inline-flex;background:#0b0a08;border:1px solid var(--line);border-radius:999px;padding:4px}
+.seg button{position:relative;z-index:1;background:transparent;border:0;color:var(--dim);padding:9px 16px;border-radius:999px;
+  font:600 11.5px ui-monospace,Consolas,monospace;letter-spacing:.06em;text-transform:none;transition:color .25s}
+.seg button.on{color:#14110a}
+.seg i{position:absolute;top:4px;bottom:4px;left:4px;border-radius:999px;background:var(--gold);transition:all .3s cubic-bezier(.3,1.3,.5,1)}
+.pipe{list-style:none;margin:4px 0 0;padding:16px 0 4px;display:grid;grid-template-columns:repeat(5,1fr);gap:10px;border-top:1px dashed var(--line)}
+.pipe li{position:relative;color:var(--dim);font-size:12px;line-height:1.35;padding-top:12px;border-top:2px solid #26221b;transition:color .3s}
+.pipe li b{display:block;font:600 10.5px ui-monospace,Consolas,monospace;color:#5d564a;letter-spacing:.12em;margin-bottom:3px}
+.pipe li::before{content:"";position:absolute;top:-2px;left:0;height:2px;width:0;background:var(--gold);transition:width .6s}
+.pipe.run li{animation:lit .01s forwards}.pipe.run li::before{width:100%}
+.pipe.run li:nth-child(1)::before{transition-delay:0s}.pipe.run li:nth-child(2)::before{transition-delay:.5s}
+.pipe.run li:nth-child(3)::before{transition-delay:1s}.pipe.run li:nth-child(4)::before{transition-delay:1.5s}
+.pipe.run li:nth-child(5)::before{transition-delay:2s}
+.pipe.run li:nth-child(1){animation-delay:.2s}.pipe.run li:nth-child(2){animation-delay:.7s}.pipe.run li:nth-child(3){animation-delay:1.2s}
+.pipe.run li:nth-child(4){animation-delay:1.7s}.pipe.run li:nth-child(5){animation-delay:2.2s}
+.rvfoot{display:flex;align-items:center;gap:16px;padding:16px 30px 24px}
+.safe{color:#6d665a;font-size:12px;margin-right:auto}
+#rv-go{display:inline-flex;align-items:center;gap:12px;background:var(--gold);color:#14110a;border:1px solid var(--gold);
+  padding:14px 22px;border-radius:6px;font:700 12.5px ui-monospace,Consolas,monospace;letter-spacing:.12em;text-transform:uppercase;
+  box-shadow:0 10px 30px rgba(201,162,74,.22);position:relative;overflow:hidden}
+#rv-go em{font-style:normal;transition:transform .25s}#rv-go:hover em{transform:translateX(4px)}#rv-go:hover{background:var(--gold2)}
+#rv-go.busy{pointer-events:none;opacity:.85}#rv-go.busy em{animation:spinr 1s linear infinite}
+#rv-msg{font:12px ui-monospace,Consolas,monospace}#rv-msg.err{color:var(--bad)}#rv-msg.ok{color:var(--ok)}
+@keyframes pop{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes fadein{from{opacity:0}to{opacity:1}}
+@keyframes travel{0%{left:0}50%{left:calc(100% - 7px)}100%{left:0}}
+@keyframes lit{to{color:var(--text)}}
+@keyframes spinr{to{transform:rotate(360deg)}}
+@media (max-width:760px){.flow{grid-template-columns:1fr}.arrow{display:none}.pipe{grid-template-columns:1fr 1fr}}
 @media (max-width:900px){#intro{grid-template-columns:1fr;padding-top:90px;overflow:auto}}
 @media (prefers-reduced-motion:reduce){#intro *{animation-duration:.01s!important;animation-delay:0s!important}}
 #banner{display:none;background:var(--bad);color:#120d0b;padding:8px 22px;font:700 12px ui-monospace,Consolas,monospace;
@@ -360,18 +417,35 @@ section h2::before{content:"";display:inline-block;width:6px;height:6px;backgrou
   <button id="stop" title="Kill switch: stops running tests within ~0.1 s">STOP</button>
   <button id="resume">resume</button>
 </header>
-<div id="reviewbox">
-  <div class="rv">
-    <label>Repository folder <span>a git repository on this computer</span><input id="rv-path" placeholder="C:\Users\you\projects\my-app  or  ~/code/my-app"></label>
-    <label>Old version <span>optional</span><input id="rv-base" placeholder="main"></label>
-    <label>New version <span>optional</span><input id="rv-head" placeholder="HEAD"></label>
-    <label class="wide">What the change claims <span>optional, default: commit messages</span>
-      <input id="rv-title" placeholder="Fix empty cart crash. No behaviour change."></label>
-    <label class="chk"><input type="checkbox" id="rv-noai"> code only (no AI)</label>
-    <button id="rv-go">Start review</button><span id="rv-msg" class="k"></span>
+<div id="reviewbox" aria-modal="true" role="dialog">
+ <div class="rvcard">
+  <div class="rvhead">
+    <div><div class="eyebrow">New review</div><h3>Point Verdict at your code</h3>
+      <p>It reviews the change between two versions of your repository like a pull request &mdash; and proves every finding by running it.</p></div>
+    <button class="x" id="rv-close" title="Close">&times;</button>
   </div>
-  <div class="k">Reviews the change between the two versions like a pull request: Verdict runs your tests, contracts and
-    experiments on both versions in throwaway copies; your files are never modified.</div>
+  <div class="rvbody">
+    <label class="fld big"><span class="lbl">Repository folder</span>
+      <div class="inwrap"><svg viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4.2l2 2h8.8A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></svg>
+      <input id="rv-path" spellcheck="false" placeholder="C:\Users\you\projects\my-app"></div>
+      <div class="recent" id="rv-recent"></div></label>
+    <div class="flow">
+      <label class="fld"><span class="lbl">Old version</span><div class="inwrap ref"><i class="br">&#x2387;</i><input id="rv-base" spellcheck="false" placeholder="main"></div></label>
+      <div class="arrow"><span></span><b>compared to</b></div>
+      <label class="fld"><span class="lbl">New version</span><div class="inwrap ref"><i class="br">&#x2387;</i><input id="rv-head" spellcheck="false" placeholder="HEAD"></div></label>
+    </div>
+    <label class="fld"><span class="lbl">What the change claims <em>optional &middot; defaults to the commit messages</em></span>
+      <textarea id="rv-title" rows="2" placeholder="Fix the empty-cart crash. No behaviour change."></textarea></label>
+    <div class="mode"><span class="lbl">Engine</span>
+      <div class="seg" id="rv-seg"><button data-v="ai" class="on">AI agents + code proofs</button><button data-v="code">Code proofs only</button><i></i></div>
+      <input type="checkbox" id="rv-noai" hidden></div>
+    <ol class="pipe" id="rv-pipe">
+      <li><b>01</b>Read the diff</li><li><b>02</b>Agents choose experiments</li><li><b>03</b>Run them on both versions</li>
+      <li><b>04</b>Keep only proven facts</li><li><b>05</b>Report &amp; fix</li></ol>
+  </div>
+  <div class="rvfoot"><span class="safe">&#x25C7; Runs in throwaway copies &mdash; your files are never modified</span>
+    <span id="rv-msg" class="k"></span><button id="rv-go"><span>Start review</span><em>&rarr;</em></button></div>
+ </div>
 </div>
 <main>
   <section><h2>Timeline (from the audit trail)</h2><div id="timeline"></div>
@@ -451,7 +525,7 @@ async function poll(){try{const r=await fetch(`/events?case=${encodeURIComponent
   try{seen=sessionStorage.getItem("verdict-intro")==="1";}catch(e){}
   if(seen){box.classList.add("gone"); return;}
   const close=(review)=>{box.classList.add("gone"); try{sessionStorage.setItem("verdict-intro","1");}catch(e){}
-    document.removeEventListener("keydown",key); if(review) $("reviewbox").style.display="block";};
+    document.removeEventListener("keydown",key); if(review) openReview();};
   const key=()=>close(false);
   $("enter").onclick=()=>close(false); $("intro-review").onclick=()=>close(true);
   document.addEventListener("keydown",key);})();
@@ -467,15 +541,31 @@ async function poll(){try{const r=await fetch(`/events?case=${encodeURIComponent
     if(card){const r=card.getBoundingClientRect(); const x=(e.clientX-r.left)/r.width-.5, y=(e.clientY-r.top)/r.height-.5;
       if(Math.abs(x)<.9&&Math.abs(y)<.9) card.style.transform=`rotateY(${x*7}deg) rotateX(${-y*7}deg)`; else card.style.transform="";}});
   [2900,3400,3900].forEach((ms,i)=>setTimeout(()=>{const c=$("count"); if(c) c.textContent=(i+1)+" / 3";},ms));}catch(e){}})();
-$("addrepo").onclick=()=>{const b=$("reviewbox"); b.style.display=b.style.display==="block"?"none":"block";};
-$("rv-go").onclick=async()=>{const body={path:$("rv-path").value,base:$("rv-base").value,head:$("rv-head").value,
-    title:$("rv-title").value,no_ai:$("rv-noai").checked};
-  $("rv-msg").textContent=" starting...";
+const RV=$("reviewbox");
+function openReview(){RV.classList.add("open"); try{const r=JSON.parse(localStorage.getItem("verdict-recent")||"[]");
+    const box=$("rv-recent"); box.textContent=""; for(const p of r.slice(0,4)){const b=el("button","",p.split(/[\\/]/).pop()||p);
+      b.title=p; b.onclick=(ev)=>{ev.preventDefault(); $("rv-path").value=p;}; box.append(b);}}catch(e){}
+  setTimeout(()=>$("rv-path").focus(),60);}
+function closeReview(){RV.classList.remove("open");}
+$("addrepo").onclick=openReview; $("rv-close").onclick=closeReview;
+RV.onclick=(e)=>{if(e.target===RV) closeReview();};
+document.addEventListener("keydown",e=>{if(e.key==="Escape") closeReview();});
+(function seg(){try{const g=$("rv-seg"), knob=g.querySelector("i"), bs=[...g.querySelectorAll("button")];
+  const put=(b)=>{bs.forEach(x=>x.classList.toggle("on",x===b)); knob.style.left=b.offsetLeft+"px"; knob.style.width=b.offsetWidth+"px";
+    $("rv-noai").checked=b.dataset.v==="code";};
+  bs.forEach(b=>b.onclick=(e)=>{e.preventDefault(); put(b);}); setTimeout(()=>put(bs[0]),50);
+  $("addrepo").addEventListener("click",()=>setTimeout(()=>put(bs.find(b=>b.classList.contains("on"))||bs[0]),30));}catch(e){}})();
+$("rv-go").onclick=async()=>{const go=$("rv-go"), msg=$("rv-msg"); const body={path:$("rv-path").value,base:$("rv-base").value,
+    head:$("rv-head").value,title:$("rv-title").value,no_ai:$("rv-noai").checked};
+  msg.className="k"; msg.textContent="starting..."; go.classList.add("busy"); $("rv-pipe").classList.remove("run");
   try{const r=await fetch("/review",{method:"POST",headers:{"X-Verdict-Token":TOKEN,"Content-Type":"application/json"},
-      body:JSON.stringify(body)}); const j=await r.json();
-    if(j.error){$("rv-msg").textContent=" "+j.error; return;}
-    $("rv-msg").textContent=" started "+j.case; CASE=j.case; reset(); setTimeout(cases,1500);
-  }catch(e){$("rv-msg").textContent=" could not start";}};
+      body:JSON.stringify(body)}); const j=await r.json(); go.classList.remove("busy");
+    if(j.error){msg.className="err"; msg.textContent=j.error; return;}
+    try{const r2=JSON.parse(localStorage.getItem("verdict-recent")||"[]").filter(x=>x!==body.path); r2.unshift(body.path);
+      localStorage.setItem("verdict-recent",JSON.stringify(r2.slice(0,6)));}catch(e){}
+    msg.className="ok"; msg.textContent="started "+j.case; void $("rv-pipe").offsetWidth; $("rv-pipe").classList.add("run");
+    CASE=j.case; reset(); setTimeout(cases,1500); setTimeout(closeReview,3000);
+  }catch(e){go.classList.remove("busy"); msg.className="err"; msg.textContent="could not start the review";}};
 async function post(path){await fetch(path,{method:"POST",headers:{"X-Verdict-Token":TOKEN}});}
 $("stop").onclick=()=>post("/stop"); $("resume").onclick=()=>post("/resume");
 $("case").onchange=e=>{CASE=e.target.value; reset();};
