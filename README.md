@@ -1,7 +1,7 @@
 # Verdict — Don't trust it. Replay it.
 
 [![demo video](https://img.shields.io/badge/demo%20video-2%3A54-c4302b?logo=youtube&logoColor=white)](https://youtu.be/6AF5BYmwxKI)
-[![tests](https://github.com/mra-2007/softcheck/actions/workflows/ci.yml/badge.svg)](https://github.com/mra-2007/softcheck/actions/workflows/ci.yml)
+[![tests](https://github.com/mra-2007/Verdict/actions/workflows/ci.yml/badge.svg)](https://github.com/mra-2007/Verdict/actions/workflows/ci.yml)
 ![275 tests](https://img.shields.io/badge/tests-275-c9a24a)
 ![Trap Pack 3/3](https://img.shields.io/badge/Trap%20Pack-3%2F3%2C%200%20leaks-6fae7f)
 ![licence MIT](https://img.shields.io/badge/licence-MIT-8f877a)
@@ -88,7 +88,7 @@ AI coding agent's) claims were proven false and reviews repeat offenders more de
 Needs Python 3.11+ and git.
 
 ```bash
-git clone https://github.com/mra-2007/softcheck && cd softcheck
+git clone https://github.com/mra-2007/Verdict && cd Verdict
 python -m venv .venv
 # Windows: .venv\Scripts\activate      macOS/Linux: source .venv/bin/activate
 pip install -e .
