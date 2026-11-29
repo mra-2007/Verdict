@@ -107,7 +107,7 @@ class GitHubPublisher:
             case.issue_number = issue.number      # labels (and edits) go to the issue Verdict just opened
         return issue.html_url
 
-    def open_draft_pr(self, case, branch, base, title, body, files, update_paths=None):
+    def open_draft_pr(self, case, branch, base, title, body, files, update_paths=None, fix=None, docs_only=False):
         """Draft PR on an agent/verdict-* branch. New files: tests (anti-cheat checked). Existing files may be
         changed only when listed in update_paths, which the runner sets only for a fix that code verified
         (verify_fix / verify_patch / verify_revert) or a maintainer's docs request; the policy gate checks it too."""
@@ -117,6 +117,15 @@ class GitHubPublisher:
 
         update_paths = set(update_paths or [])
         payload = {"branch": branch, "base": base, "title": title, "body": body, "files": files, "draft": True}
+        # the gate re-checks here with the same facts it saw in apply_actions: a code-verified fix may change the
+        # files it lists, a maintainer's docs request may change docs files; everything else must be a new test
+        if fix:
+            payload["fix"] = fix
+            update_paths &= set(fix.get("paths") or [])
+        if docs_only:
+            payload["docs_only"] = True      # the gate allows only docs paths in a docs-only draft
+        if not fix and not docs_only:
+            update_paths = set()             # a tests-only draft never changes an existing file
         self._authorize(case, "open_draft_pr", payload)
 
         if not case.head_ref:

@@ -378,13 +378,14 @@ def test_verified_fix_updates_existing_source_file(client, case):
     publisher.policy.case = case
     from verdict.policy import VerdictPolicy as P
     publisher.policy = P(case)
-    import verdict.github.publisher as gp
-    # the gate sees the fix in the payload through apply_actions; here call the publisher directly
-    publisher._authorize = lambda *a, **k: None
+    # the real gate re-check runs inside the publisher (no stub): without the fix facts it must refuse calc.py
+    branch = f"agent/verdict-{case.case_id}"
     with pytest.raises(PermissionError):
-        publisher.open_draft_pr(case, "agent/verdict-test-42", "abc123", "[verdict] fix", "b", files)
-    assert publisher.open_draft_pr(case, "agent/verdict-test-42", "abc123", "[verdict] fix", "b", files,
-                                   update_paths=["calc.py"]) == "mock-draft-url"
+        publisher.open_draft_pr(case, branch, "abc123", "[verdict] fix", "b", files)
+    with pytest.raises(PermissionError):      # listing the file as an update is not enough without a verified fix
+        publisher.open_draft_pr(case, branch, "abc123", "[verdict] fix", "b", files, update_paths=["calc.py"])
+    assert publisher.open_draft_pr(case, branch, "abc123", "[verdict] fix", "b", files,
+                                   update_paths=["calc.py"], fix=fix) == "mock-draft-url"
     assert repo.update_file.call_args.kwargs["sha"] == "blob-calc.py"
     assert repo.create_file.call_args.kwargs["path"] == "tests/test_verdict_fix.py"
 
@@ -394,10 +395,10 @@ def test_build_failure_on_main_opens_draft_against_the_branch(client):
     case = Case(case_id="build-7", type=CaseType.BUILD_FAILURE, source=CaseSource.GITHUB, repo="owner/shopcart",
                 head_ref="abc123", meta={"branch": "main"})
     repo = _draft_repo(client, existing={"calc.py"})
-    publisher = GitHubPublisher(client, VerdictPolicy(case), live=True)
-    publisher._authorize = lambda *a, **k: None
+    publisher = GitHubPublisher(client, VerdictPolicy(case), live=True)     # real gate re-check, no stub
     url = publisher.open_draft_pr(case, "agent/verdict-build-7", "abc123", "[verdict] verified fix", "b",
-                                  {"calc.py": "x = 1\n"}, update_paths=["calc.py"])
+                                  {"calc.py": "x = 1\n"}, update_paths=["calc.py"],
+                                  fix={"evidence_id": "E3", "kind": "verify_patch", "paths": ["calc.py"]})
     assert url == "mock-draft-url" and repo.create_pull.call_args.kwargs["base"] == "main"
     assert VerdictPolicy(case).check_output("open_issue", {"title": "[verdict] build-7", "body": "b"}).allowed
     on_pr = case.model_copy(update={"pr_number": 3})
@@ -406,3 +407,35 @@ def test_build_failure_on_main_opens_draft_against_the_branch(client):
     repo.create_issue.return_value.html_url = "issue-url"
     publisher.open_issue(case, "[verdict] build-7", "body")
     assert case.issue_number == 77              # labels go to the issue Verdict just opened
+
+
+def test_docs_draft_passes_the_real_gate_recheck(client):
+    """A maintainer's docs request: the docs file may be updated through the publisher's own gate re-check."""
+    case = Case(case_id="issue-9", type=CaseType.ISSUE, source=CaseSource.GITHUB, repo="owner/shopcart",
+                head_ref="abc123", issue_number=9)
+    repo = _draft_repo(client, existing={"docs/setup.md"})
+    publisher = GitHubPublisher(client, VerdictPolicy(case), live=True)
+    files = {"docs/setup.md": "# Setup\n\nRun `pip install -e .`\n"}
+    url = publisher.open_draft_pr(case, "agent/verdict-issue-9", "abc123", "[verdict] docs", "b", files,
+                                  update_paths=["docs/setup.md"], docs_only=True)
+    assert url == "mock-draft-url" and repo.update_file.call_args.kwargs["path"] == "docs/setup.md"
+    with pytest.raises(PermissionError):      # a source file is not a docs change
+        publisher.open_draft_pr(case, "agent/verdict-issue-9", "abc123", "[verdict] docs", "b",
+                                {"calc.py": "x = 1\n"}, update_paths=["calc.py"], docs_only=True)
+
+
+def test_pr_is_compared_with_its_merge_base(tmp_path):
+    """main moved on after the PR branched: Verdict compares with the branch point, like GitHub's diff."""
+    import subprocess
+    from verdict.cli import _use_merge_base
+    g = lambda *a: subprocess.run(["git", "-C", str(tmp_path), *a], check=True, capture_output=True, text=True).stdout.strip()
+    g("init", "-q", "-b", "main"); g("config", "user.email", "t@t"); g("config", "user.name", "t")
+    (tmp_path / "a.py").write_text("x = 1\n"); g("add", "."); g("commit", "-qm", "one")
+    fork = g("rev-parse", "HEAD")
+    g("checkout", "-qb", "feature"); (tmp_path / "a.py").write_text("x = 2\n"); g("commit", "-qam", "pr")
+    head = g("rev-parse", "HEAD")
+    g("checkout", "-q", "main"); (tmp_path / "ci.yml").write_text("on: push\n"); g("add", "."); g("commit", "-qm", "main moves")
+    tip = g("rev-parse", "HEAD")
+    case = Case(case_id="pr-1", type=CaseType.PR, source=CaseSource.GITHUB, repo="o/r", base_ref=tip, head_ref=head, pr_number=1)
+    _use_merge_base(case, str(tmp_path))
+    assert case.base_ref == fork and case.meta["base_branch_sha"] == tip

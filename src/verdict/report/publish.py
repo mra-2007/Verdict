@@ -23,7 +23,8 @@ class Publisher(Protocol):
     def add_labels(self, case: Case, labels: list[str]) -> str: ...
     def open_issue(self, case: Case, title: str, body: str) -> str: ...
     def open_draft_pr(self, case: Case, branch: str, base: str | None, title: str, body: str,
-                      files: dict[str, str], update_paths: list[str] | None = None) -> str: ...
+                      files: dict[str, str], update_paths: list[str] | None = None,
+                      fix: dict[str, Any] | None = None, docs_only: bool = False) -> str: ...
     def set_status(self, case: Case, sha: str, state: str, description: str, context: str) -> str: ...
 
 
@@ -53,10 +54,11 @@ class FileOutbox:
     def open_issue(self, case, title, body):
         return self._write(case, "issue.md", f"# {title}\n\n{body}")
 
-    def open_draft_pr(self, case, branch, base, title, body, files, update_paths=None):
+    def open_draft_pr(self, case, branch, base, title, body, files, update_paths=None, fix=None, docs_only=False):
         return self._write(case, "draft-pr.json", json.dumps({"branch": branch, "base": base, "draft": True,
                                                                "title": title, "body": body, "files": files,
-                                                               "updates": sorted(update_paths or [])}, indent=1))
+                                                               "updates": sorted(update_paths or []),
+                                                               "fix": fix, "docs_only": docs_only}, indent=1))
 
     def set_status(self, case, sha, state, description, context):
         return self._write(case, "status.json", json.dumps({"sha": sha, "state": state, "context": context,
@@ -118,7 +120,8 @@ def apply_actions(verdict: Verdict, case: Case, policy: PolicyGate, publisher: P
                         updates += list(payload["files"])
                     record["ref"] = publisher.open_draft_pr(case, payload["branch"], payload.get("base"),
                                                             payload["title"], payload["body"], payload["files"],
-                                                            update_paths=updates)
+                                                            update_paths=updates, fix=payload.get("fix"),
+                                                            docs_only=bool(payload.get("docs_only")))
                 elif action.kind == "set_status" and hasattr(publisher, "set_status"):
                     record["ref"] = publisher.set_status(case, payload["sha"], payload["state"],
                                                          payload["description"], payload["context"])

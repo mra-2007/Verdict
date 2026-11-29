@@ -290,6 +290,22 @@ def cmd_review(a) -> int:
     return 0
 
 
+def _use_merge_base(case, repo_path: str) -> None:
+    """Compare a PR with the commit it branched from (what GitHub's diff shows), not with today's base branch:
+    commits that landed on main after the branch was cut are not the PR's changes."""
+    from .judge import gitops
+    if getattr(case.type, "value", case.type) != "pr" or not case.base_ref or not case.head_ref:
+        return
+    try:
+        mb = gitops.git(repo_path, "merge-base", case.base_ref, case.head_ref).strip()
+    except gitops.GitError:
+        return
+    if mb and mb != case.base_ref:
+        case.meta["base_branch_sha"] = case.base_ref
+        case.base_ref = mb
+        print(f"Comparing with the merge base {mb[:10]} (the base branch moved on since the PR branched).")
+
+
 def cmd_event(a) -> int:
     """GitHub Actions entry point: event -> case -> investigation -> publish (live with --live)."""
     from .agents.runner import run_case
@@ -327,6 +343,8 @@ def cmd_event(a) -> int:
             judge = Judge(a.repo_path, sandbox=DockerSandbox() if mode == "docker" else LocalSandbox())
         except gitops.GitError:
             print(f"Commit {case.head_ref} is not in {a.repo_path}; running text-only.")
+    if judge is not None:
+        _use_merge_base(case, a.repo_path)
     policy = VerdictPolicy(case, sandbox_enabled=judge is not None,
                            repo_stop_check=client.stop_active if client else None)
     trace = TraceWriter(os.path.join("traces", f"{case.case_id}.jsonl"), fresh=True)

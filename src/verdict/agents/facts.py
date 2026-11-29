@@ -316,7 +316,7 @@ def decide(cat: C, evs: list[Evidence], raw: dict[str, Any], case: Case) -> tupl
         if cat == C.CLAIM_FALSE and changed and _claims_no_change(case, raw):
             return V.PROVEN, facts + (" The PR says its behaviour does not change, yet "
                                       f"`{changed[0]['call']}` gives a different result on its code.")
-        if cat == C.CLAIM_FALSE and still and _claims_fix(case):
+        if cat == C.CLAIM_FALSE and still and _claims_fix(case) and "break" not in str(raw.get("title", "")).lower():
             return V.PROVEN, facts + (f" The PR claims a fix, yet `{still[0]['call']}` still raises "
                                       f"{still[0]['expect'].split(':', 1)[1].strip()} on its code.")
         if cat == C.CLAIM_VERIFIED and fixed and not broken:
@@ -336,6 +336,8 @@ def decide(cat: C, evs: list[Evidence], raw: dict[str, Any], case: Case) -> tupl
         if cat == C.CLAIM_VERIFIED and t == "fail->pass":
             if not expected or _has_error(e, "base", expected):
                 return V.PROVEN, facts
+    if cat == C.REAL_BUG and any(e.result.get("failing") for e in by(EvidenceKind.RUN_OLD_TESTS_ON_NEW)):
+        return V.PROVEN, facts + " Tests that passed on the old code fail on the new code (a regression)."
     if cat == C.UNDECLARED_BEHAVIOUR_CHANGE and (any(e.result.get("breaking") for e in by(EvidenceKind.API_DIFF))
                                                  or any(e.result.get("failing") for e in by(EvidenceKind.RUN_OLD_TESTS_ON_NEW))):
         return V.PROVEN, facts
