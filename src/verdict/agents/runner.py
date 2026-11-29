@@ -613,7 +613,8 @@ class CaseRunner:
             return []
         try:
             from ..clerk.immune import recall
-            items = recall(self._repo_key())
+            # a re-run of the same case is not "the bug is back": only memories from other cases count
+            items = [i for i in recall(self._repo_key()) if i.get("source_case") != c.case_id]
         except Exception:
             return []
         if not items:
@@ -1159,8 +1160,13 @@ class CaseRunner:
         c = self.case
         ask = bool(c.meta.get("question"))          # ask mode: reply to a maintainer, nothing else
         labels = [] if ask else self._labels(findings)
-        summary = (getattr(self, "answer_text", "") or "No answer could be proven.") if ask else \
-            self._summary(findings, status, tracker, note)
+        if ask:
+            proven = [f for f in findings if f.verdict == V.PROVEN]
+            # the AI ran out of steps before answering: the answer is the proven result, written by code
+            summary = getattr(self, "answer_text", "") or (
+                ("[code] " + proven[0].title) if proven else "No answer could be proven.")
+        else:
+            summary = self._summary(findings, status, tracker, note)
         regression_tests: list[dict[str, Any]] = []
         fix: dict[str, Any] | None = None
         if status != VerdictStatus.STOPPED and not self.policy.kill_switch_active(c.case_id) and not ask:

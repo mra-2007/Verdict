@@ -83,3 +83,20 @@ def test_ci_log_line_gives_the_test_id_not_the_last_word():
     r.trace = SimpleNamespace(emit=lambda e: None)
     assert r._failure_fallback() == []
     assert calls and calls[0] == ("bisect", {"test": "tests/test_calc.py::test_total_coupon"})
+
+
+def test_one_broken_result_is_one_bug():
+    """calc.total(x) and total(x) proving the same 54.0 -> 50: one 'real bug' row, not three."""
+    from verdict.agents.facts import dedupe
+    from verdict.models import Finding, FindingCategory as C, FindingVerdict as V
+    row = lambda call, verb: (f"Contracts run by code on base and head (written by an agent): `{call}` ({verb}): "
+                              f"base returned 54.0, head returned 50 -> {'CHANGED' if verb.startswith('same') else 'BROKEN on head'}.")
+    change = Finding(finding_id="F1", category=C.UNDECLARED_BEHAVIOUR_CHANGE, verdict=V.PROVEN, title="discount changed",
+                     fact=row("total([60], coupon_code='TEN')", "same as before"), evidence_ids=["E3"])
+    bug_a = Finding(finding_id="F2", category=C.REAL_BUG, verdict=V.PROVEN, title="TEN applies $10 not 10%",
+                    fact=row("total([60], coupon_code='TEN')", "must equal 54.0"), evidence_ids=["E3", "E4", "E8"])
+    bug_b = Finding(finding_id="F3", category=C.REAL_BUG, verdict=V.PROVEN, title="regression",
+                    fact=row("calc.total([60], coupon_code='TEN')", "must equal 54.0"), evidence_ids=["E2"])
+    out = dedupe([change, bug_b, bug_a])
+    assert len(out) == 1 and out[0].category == C.REAL_BUG and out[0].title == "TEN applies $10 not 10%"
+    assert {"E2", "E3", "E4", "E8"} <= set(out[0].evidence_ids)

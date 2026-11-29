@@ -62,3 +62,17 @@ def test_ask_mode_answers_with_experiments_and_only_replies(tmp_path):
     out = apply_actions(v, case, policy, FileOutbox(str(tmp_path)), trace)
     body = open(out[0]["ref"], encoding="utf-8").read()
     assert "Verdict's answer to @ali" in body and "Proven by running code" in body and "E1" in body
+
+
+def test_answer_falls_back_to_the_proven_result_when_the_ai_did_not_answer():
+    from verdict.models import Case, Finding, FindingCategory as C, FindingVerdict as V, Verdict
+    from verdict.report.render import render_answer
+    case = Case(case_id="a", type="pr", repo=".", meta={"question": "does total() round 0.005 up?", "question_by": "m"})
+    f = Finding(finding_id="F1", category=C.UNDECLARED_BEHAVIOUR_CHANGE, verdict=V.PROVEN,
+                title="total() no longer rounds 0.005 up to 0.01", fact="`total([0.005])` ... -> CHANGED.")
+    from verdict.models import VerdictStatus
+    v = Verdict(case_id="a", status=VerdictStatus.COMPLETE, findings=[f],
+                summary="[code] total() no longer rounds 0.005 up to 0.01")
+    text = render_answer(v, case)
+    assert "written by code from the proven result below" in text and "[code]" not in text
+    assert "No answer could be proven" not in text

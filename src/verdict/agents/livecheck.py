@@ -323,7 +323,8 @@ def run_scenario(scenario: str, llm, case_id: str | None = None, outbox: str = "
     print(f"\nStatus: {verdict.status.value}   time: {time.monotonic() - start:.0f}s   "
           f"AI calls: {verdict.cost.calls}   tokens: {verdict.cost.tokens_in}+{verdict.cost.tokens_out}   "
           f"models: {', '.join(verdict.cost.models)}")
-    print(f"Summary: {verdict.summary}\n")
+    shown = verdict.summary[7:] + " (written by code from the proven result)" if str(verdict.summary).startswith("[code] ") else verdict.summary
+    print(f"Summary: {shown}\n")
     for f in verdict.findings:
         print(f"- [{f.verdict.value.upper()}] {f.category.value}: {f.title}")
         print(f"    FACT: {f.fact}")

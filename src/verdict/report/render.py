@@ -174,8 +174,12 @@ def render_answer(verdict: Verdict, case: Case) -> str:
     question = _cell(str(case.meta.get("question") or ""), 300)
     proven = [f for f in verdict.findings if f.verdict == V.PROVEN]
     other = [f for f in verdict.findings if f.verdict != V.PROVEN]
-    lines = [f"### 🔎 Verdict's answer to @{who}", "", f"> {question}", "",
-             f"**Answer** (AI, limited to what the evidence below shows): {_cell(verdict.summary, 800)}", ""]
+    answer = str(verdict.summary or "")
+    if answer.startswith("[code] "):        # no AI answer: the proven result below is the answer, stated by code
+        head = f"**Answer** (written by code from the proven result below): {_cell(answer[7:], 800)}"
+    else:
+        head = f"**Answer** (AI, limited to what the evidence below shows): {_cell(answer, 800)}"
+    lines = [f"### 🔎 Verdict's answer to @{who}", "", f"> {question}", "", head, ""]
     if proven:
         lines += ["**Proven by running code:**", ""]
         lines += [f"- {_cell(f.fact, 400)} *(evidence {', '.join(f.evidence_ids) or '-'})*" for f in proven[:6]]

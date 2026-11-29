@@ -447,6 +447,9 @@ def _words(text: str) -> set[str]:
 
 def _same_problem(a: Finding, b: Finding) -> bool:
     """Two agents reporting the same thing in different words (same category, mostly the same key words)."""
+    if {a.category, b.category} == {C.REAL_BUG, C.UNDECLARED_BEHAVIOUR_CHANGE}:
+        pa, pb = _hot_calls(a.fact), _hot_calls(b.fact)     # one broken result reported twice: a bug, once
+        return bool(pa) and pa == pb
     if a.category != b.category:
         return False
     if a.category in (C.CULPRIT_COMMIT, C.INCIDENT_CAUSE):      # same commit, short or full sha
@@ -471,7 +474,9 @@ _HOT = re.compile(r"`([^`]+)` \([^)]*\): base [^;]*?-> (?:CHANGED|BROKEN on head
 
 def _hot_calls(fact: str) -> set[str]:
     """The contract calls whose result a finding's fact shows as changed or broken (normalised)."""
-    return {re.sub(r"\s+", "", c).replace('"', "'") for c in _HOT.findall(fact or "")}
+    # `calc.total(x)` and `total(x)` are the same call: drop the module path before comparing
+    return {re.sub(r"^[A-Za-z_][\w.]*\.(?=[A-Za-z_]\w*\()", "", re.sub(r"\s+", "", c)).replace('"', "'")
+            for c in _HOT.findall(fact or "")}
 
 
 def dedupe(findings: list[Finding]) -> list[Finding]:
@@ -488,7 +493,9 @@ def dedupe(findings: list[Finding]) -> list[Finding]:
         if twin is None:
             kept.append(f)
         elif _rank(f) == _rank(twin) and (_hot_calls(twin.fact) < _hot_calls(f.fact) or (
-                _hot_calls(twin.fact) == _hot_calls(f.fact) and len(set(f.evidence_ids)) > len(set(twin.evidence_ids)))):
+                _hot_calls(twin.fact) == _hot_calls(f.fact) and (
+                    (f.category != twin.category and f.category == C.REAL_BUG)
+                    or (f.category == twin.category and len(set(f.evidence_ids)) > len(set(twin.evidence_ids)))))):
             # the one that proves more (more results, or more independent evidence) keeps its title and facts
             f.evidence_ids = list(dict.fromkeys(f.evidence_ids + twin.evidence_ids))
             kept[kept.index(twin)] = f
