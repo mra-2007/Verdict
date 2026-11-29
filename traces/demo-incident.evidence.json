@@ -4,10 +4,10 @@
  "case": {
   "case_id": "demo-incident",
   "type": "incident",
-  "repo": "C:\\Users\\moham\\AppData\\Local\\Temp\\verdict-livecheck-1gda_e1d\\shop",
+  "repo": "C:\\Users\\moham\\AppData\\Local\\Temp\\verdict-livecheck-9f9a6_mi\\shop",
   "source": "local",
   "base_ref": null,
-  "head_ref": "eecd37bb1d23a9abfbe816912ca5412a788c2ed5",
+  "head_ref": "fd13c0b863d9be44a4b20bde9878611a59c28ea4",
   "pr_number": null,
   "issue_number": null,
   "run_id": null,
@@ -18,7 +18,7 @@
    "message": "division by zero",
    "stack": [
     "calc.py:2 in average",
-    "api.py:22 in checkout_summary"
+    "api.py:7 in checkout_summary"
    ],
    "first_seen": "2026-11-27T12:05:00Z",
    "count_5m": 143
@@ -34,26 +34,76 @@
    "max_seconds": 900,
    "skeptic_rounds": 1
   },
-  "created_at": "2026-11-28T09:18:50Z",
+  "created_at": "2026-11-29T07:04:29Z",
   "meta": {
-   "last_green": "de2e082e6c32e6905903a2ada174c29df48549ab"
+   "last_green": "71abd5b0ff4e59d5f41a0e396463abc9b7e5b7f3"
   }
  },
- "repo": "C:\\Users\\moham\\AppData\\Local\\Temp\\verdict-livecheck-1gda_e1d\\shop",
+ "repo": "C:\\Users\\moham\\AppData\\Local\\Temp\\verdict-livecheck-9f9a6_mi\\shop",
  "language": "python",
  "probes": {
-  "P1": "from calc import average\n\ndef test_average_empty_reproduction():\n    \"\"\"Reproduction test for ZeroDivisionError when average is called with empty list.\"\"\"\n    # This should trigger the ZeroDivisionError at head\n    result = average([])\n    assert result == 0  # Expected behavior at last_green\n"
+  "P1": "import pytest\nfrom api import checkout_summary\n\ndef test_checkout_summary_empty_cart():\n    \"\"\"Test that checkout_summary handles empty cart without ZeroDivisionError.\"\"\"\n    result = checkout_summary([])\n    assert result == {'items': 0, 'average': 0}"
  },
  "evidence": [
   {
    "evidence_id": "E1",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "71abd5b0ff4e59d5f41a0e396463abc9b7e5b7f3",
+    "head": "fd13c0b863d9be44a4b20bde9878611a59c28ea4",
+    "source": "agent",
+    "rejected": [],
+    "contracts": [
+     {
+      "call": "checkout_summary([])",
+      "expect": "raises:ZeroDivisionError",
+      "module": "api"
+     }
+    ]
+   },
+   "command": null,
+   "result": {
+    "contracts": [
+     {
+      "call": "checkout_summary([])",
+      "expect": "raises:ZeroDivisionError",
+      "base": "returned {'items': 0, 'average': 0}",
+      "head": "raised ZeroDivisionError",
+      "ran": true,
+      "module": "api",
+      "func": "checkout_summary",
+      "head_error": "ZeroDivisionError",
+      "base_error": null,
+      "holds_base": false,
+      "holds_head": true,
+      "changed": true
+     }
+    ],
+    "broken_on_head": [],
+    "fixed_by_pr": [
+     "checkout_summary([])"
+    ],
+    "changed": [],
+    "ran": 1
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-29T07:05:47Z"
+  },
+  {
+   "evidence_id": "E2",
    "kind": "run_tests",
    "inputs": {
-    "ref": "eecd37bb1d23a9abfbe816912ca5412a788c2ed5",
+    "ref": "fd13c0b863d9be44a4b20bde9878611a59c28ea4",
     "test": "probe:P1",
-    "env": {}
+    "env": {
+     "TZ": "UTC"
+    }
    },
-   "command": "C:\\Users\\moham\\Desktop\\softcheck-code\\.venv\\Scripts\\python.exe -m pytest -q -p no:cacheprovider -o junit_family=xunit2 --junitxml=C:\\Users\\moham\\AppData\\Local\\Temp\\verdict-reports-5v_69kfn\\r1041915263072600.xml --rootdir=. tests/test_verdict_probe_p1.py",
+   "command": "C:\\Users\\moham\\Desktop\\softcheck-code\\.venv\\Scripts\\python.exe -m pytest -q -p no:cacheprovider -o junit_family=xunit2 --junitxml=C:\\Users\\moham\\AppData\\Local\\Temp\\verdict-reports-hdnm8r1l\\r1120280733767400.xml --rootdir=. tests/test_verdict_probe_p1.py",
    "result": {
     "status": "fail",
     "ran": 1,
@@ -61,60 +111,35 @@
     "failed": 1,
     "errors": 0,
     "failing": [
-     "tests.test_verdict_probe_p1::test_average_empty_reproduction"
+     "tests.test_verdict_probe_p1::test_checkout_summary_empty_cart"
     ],
     "first_failure": "ZeroDivisionError: division by zero"
    },
-   "output_excerpt": "F                                                                        [100%]\n================================== FAILURES ===================================\n_______________________ test_average_empty_reproduction _______________________\n\n    def test_average_empty_reproduction():\n        \"\"\"Reproduction test for ZeroDivisionError when average is called with empty list.\"\"\"\n        # This should trigger the ZeroDivisionError at head\n>       result = average([])\n                 ^^^^^^^^^^^\n\ntests\\test_verdict_probe_p1.py:6: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _\n\nxs = []\n\n    def average(xs):\n>       return sum(xs) / len(xs)\n               ^^^^^^^^^^^^^^^^^\nE       ZeroDivisionError: division by zero\n\ncalc.py:2: ZeroDivisionError\n=========================== short test summary info ===========================\nFAILED tests/test_verdict_probe_p1.py::test_average_empty_reproduction - ZeroDivisionError: division by zero\n1 failed in 0.36s\n",
-   "output_sha256": "f0930157c9baba16631454c5e425b3e8e42f2f908f2f15fcd5940537f456a3a1",
-   "duration_s": 2.67,
+   "output_excerpt": "F                                                                        [100%]\n================================== FAILURES ===================================\n______________________ test_checkout_summary_empty_cart _______________________\n\n    def test_checkout_summary_empty_cart():\n        \"\"\"Test that checkout_summary handles empty cart without ZeroDivisionError.\"\"\"\n>       result = checkout_summary([])\n                 ^^^^^^^^^^^^^^^^^^^^\n\ntests\\test_verdict_probe_p1.py:6: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _\napi.py:7: in checkout_summary\n    return {\"items\": len(prices), \"average\": average(prices)}\n                                             ^^^^^^^^^^^^^^^\n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _\n\nxs = []\n\n    def average(xs):\n>       return sum(xs) / len(xs)\n               ^^^^^^^^^^^^^^^^^\nE       ZeroDivisionError: division by zero\n\ncalc.py:2: ZeroDivisionError\n=========================== short test summary info ===========================\nFAILED tests/test_verdict_probe_p1.py::test_checkout_summary_empty_cart - ZeroDivisionError: division by zero\n1 failed in 0.34s\n",
+   "output_sha256": "4ab84316acd85d25061aa43e4c74153ee0e68cbeb2b2257ffd35afdcedbc51d0",
+   "duration_s": 0.98,
    "valid": true,
    "invalid_reason": null,
-   "created_at": "2026-11-28T09:20:00Z"
-  },
-  {
-   "evidence_id": "E2",
-   "kind": "run_tests",
-   "inputs": {
-    "ref": "de2e082e6c32e6905903a2ada174c29df48549ab",
-    "test": "probe:P1",
-    "env": {}
-   },
-   "command": "C:\\Users\\moham\\Desktop\\softcheck-code\\.venv\\Scripts\\python.exe -m pytest -q -p no:cacheprovider -o junit_family=xunit2 --junitxml=C:\\Users\\moham\\AppData\\Local\\Temp\\verdict-reports-5v_69kfn\\r1041925692227300.xml --rootdir=. tests/test_verdict_probe_p1.py",
-   "result": {
-    "status": "pass",
-    "ran": 1,
-    "passed": 1,
-    "failed": 0,
-    "errors": 0,
-    "failing": [],
-    "first_failure": ""
-   },
-   "output_excerpt": ".                                                                        [100%]\n1 passed in 0.20s\n",
-   "output_sha256": "93c97c10af4fc8b54296201243c032c5e8295479ca6b4adc06019033d6f9e282",
-   "duration_s": 2.51,
-   "valid": true,
-   "invalid_reason": null,
-   "created_at": "2026-11-28T09:20:10Z"
+   "created_at": "2026-11-29T07:05:53Z"
   },
   {
    "evidence_id": "E3",
    "kind": "bisect",
    "inputs": {
     "test": "probe:P1",
-    "good": "de2e082e6c32e6905903a2ada174c29df48549ab",
-    "bad": "eecd37bb1d23a9abfbe816912ca5412a788c2ed5"
+    "good": "71abd5b0ff4e59d5f41a0e396463abc9b7e5b7f3",
+    "bad": "fd13c0b863d9be44a4b20bde9878611a59c28ea4"
    },
    "command": null,
    "result": {
-    "first_bad": "fcfe14e7eada0cd8442ac242f50b220b85ce7f01",
+    "first_bad": "b7b666dd744e2b27a29ddb0543044bc39cb909bf",
     "first_bad_subject": "perf: simplify average",
     "steps": 4,
     "tested": {
-     "de2e082e6c32e6905903a2ada174c29df48549ab": "pass",
-     "eecd37bb1d23a9abfbe816912ca5412a788c2ed5": "fail",
-     "fcfe14e7eada0cd8442ac242f50b220b85ce7f01": "fail",
-     "e712dab1addc5989c9d636ceb77b4cd7b517360c": "pass"
+     "71abd5b0ff4e59d5f41a0e396463abc9b7e5b7f3": "pass",
+     "fd13c0b863d9be44a4b20bde9878611a59c28ea4": "fail",
+     "b7b666dd744e2b27a29ddb0543044bc39cb909bf": "fail",
+     "52d5843566493ed3e69fae2e8f2cf017974db7cd": "pass"
     },
     "candidates": 3
    },
@@ -123,30 +148,31 @@
    "duration_s": 0.0,
    "valid": true,
    "invalid_reason": null,
-   "created_at": "2026-11-28T09:20:26Z"
+   "created_at": "2026-11-29T07:06:01Z"
   },
   {
    "evidence_id": "E4",
    "kind": "verify_revert",
    "inputs": {
-    "commit": "fcfe14e7eada0cd8442ac242f50b220b85ce7f01",
-    "ref": "eecd37bb1d23a9abfbe816912ca5412a788c2ed5",
+    "commit": "b7b666dd744e2b27a29ddb0543044bc39cb909bf",
+    "ref": "fd13c0b863d9be44a4b20bde9878611a59c28ea4",
     "test": "probe:P1"
    },
-   "command": "C:\\Users\\moham\\Desktop\\softcheck-code\\.venv\\Scripts\\python.exe -m pytest -q -p no:cacheprovider -o junit_family=xunit2 --junitxml=C:\\Users\\moham\\AppData\\Local\\Temp\\verdict-reports-5v_69kfn\\r1041952363193000.xml --rootdir=. tests/test_verdict_probe_p1.py",
+   "command": "C:\\Users\\moham\\Desktop\\softcheck-code\\.venv\\Scripts\\python.exe -m pytest -q -p no:cacheprovider -o junit_family=xunit2 --junitxml=C:\\Users\\moham\\AppData\\Local\\Temp\\verdict-reports-hdnm8r1l\\r1120293494032300.xml --rootdir=. tests/test_verdict_probe_p1.py",
    "result": {
     "before": "fail",
     "after": "pass",
     "suite_after": "pass",
+    "suite_scope": "full suite",
     "reverted": true,
     "revert_fixes": true
    },
-   "output_excerpt": ".                                                                        [100%]\n1 passed in 0.19s\n",
-   "output_sha256": "f69b41b567fe2583118441e8e8390afa756eecb8625fa01f5e10bcff2c1cef10",
-   "duration_s": 2.69,
+   "output_excerpt": ".                                                                        [100%]\n1 passed in 0.05s\n",
+   "output_sha256": "5b19689a97d618d5cdfce632de67285a8efa3c57100a80350a5bb7ca9e05ae34",
+   "duration_s": 0.7,
    "valid": true,
    "invalid_reason": null,
-   "created_at": "2026-11-28T09:20:39Z"
+   "created_at": "2026-11-29T07:06:06Z"
   }
  ]
 }

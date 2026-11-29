@@ -4,10 +4,10 @@
  "case": {
   "case_id": "demo-build",
   "type": "build_failure",
-  "repo": "C:\\Users\\moham\\AppData\\Local\\Temp\\verdict-livecheck-y9thci4l\\shop",
+  "repo": "C:\\Users\\moham\\AppData\\Local\\Temp\\verdict-livecheck-fqiof_yb\\shop",
   "source": "local",
   "base_ref": null,
-  "head_ref": "eecd37bb1d23a9abfbe816912ca5412a788c2ed5",
+  "head_ref": "fd13c0b863d9be44a4b20bde9878611a59c28ea4",
   "pr_number": null,
   "issue_number": null,
   "run_id": null,
@@ -23,12 +23,12 @@
    "max_seconds": 900,
    "skeptic_rounds": 1
   },
-  "created_at": "2026-11-28T00:35:38Z",
+  "created_at": "2026-11-29T07:02:26Z",
   "meta": {
-   "last_green": "de2e082e6c32e6905903a2ada174c29df48549ab"
+   "last_green": "71abd5b0ff4e59d5f41a0e396463abc9b7e5b7f3"
   }
  },
- "repo": "C:\\Users\\moham\\AppData\\Local\\Temp\\verdict-livecheck-y9thci4l\\shop",
+ "repo": "C:\\Users\\moham\\AppData\\Local\\Temp\\verdict-livecheck-fqiof_yb\\shop",
  "language": "python",
  "probes": {},
  "evidence": [
@@ -63,50 +63,103 @@
    "duration_s": 0.0,
    "valid": true,
    "invalid_reason": null,
-   "created_at": "2026-11-28T00:35:38Z"
+   "created_at": "2026-11-29T07:02:26Z"
   },
   {
    "evidence_id": "E2",
+   "kind": "run_tests",
+   "inputs": {
+    "ref": "fd13c0b863d9be44a4b20bde9878611a59c28ea4",
+    "test": "tests/test_calc.py::test_average_empty",
+    "env": {}
+   },
+   "command": "C:\\Users\\moham\\Desktop\\softcheck-code\\.venv\\Scripts\\python.exe -m pytest -q -p no:cacheprovider -o junit_family=xunit2 --junitxml=C:\\Users\\moham\\AppData\\Local\\Temp\\verdict-reports-8l2tcjml\\r1120116322733500.xml --rootdir=. tests/test_calc.py::test_average_empty",
+   "result": {
+    "status": "fail",
+    "ran": 1,
+    "passed": 0,
+    "failed": 1,
+    "errors": 0,
+    "failing": [
+     "tests.test_calc::test_average_empty"
+    ],
+    "first_failure": "ZeroDivisionError: division by zero"
+   },
+   "output_excerpt": "F                                                                        [100%]\n================================== FAILURES ===================================\n_____________________________ test_average_empty ______________________________\n\n    def test_average_empty():\n>       assert average([]) == 0\n               ^^^^^^^^^^^\n\ntests\\test_calc.py:9: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _\n\nxs = []\n\n    def average(xs):\n>       return sum(xs) / len(xs)\n               ^^^^^^^^^^^^^^^^^\nE       ZeroDivisionError: division by zero\n\ncalc.py:2: ZeroDivisionError\n=========================== short test summary info ===========================\nFAILED tests/test_calc.py::test_average_empty - ZeroDivisionError: division by zero\n1 failed in 0.10s\n",
+   "output_sha256": "a42044369d677813246283b26e94972dad31e33339b47759c6ea3807cd845bff",
+   "duration_s": 0.75,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-29T07:03:08Z"
+  },
+  {
+   "evidence_id": "E3",
+   "kind": "run_tests",
+   "inputs": {
+    "ref": "71abd5b0ff4e59d5f41a0e396463abc9b7e5b7f3",
+    "test": "tests/test_calc.py::test_average_empty",
+    "env": {}
+   },
+   "command": "C:\\Users\\moham\\Desktop\\softcheck-code\\.venv\\Scripts\\python.exe -m pytest -q -p no:cacheprovider -o junit_family=xunit2 --junitxml=C:\\Users\\moham\\AppData\\Local\\Temp\\verdict-reports-8l2tcjml\\r1120120166120700.xml --rootdir=. tests/test_calc.py::test_average_empty",
+   "result": {
+    "status": "pass",
+    "ran": 1,
+    "passed": 1,
+    "failed": 0,
+    "errors": 0,
+    "failing": [],
+    "first_failure": ""
+   },
+   "output_excerpt": ".                                                                        [100%]\n1 passed in 0.11s\n",
+   "output_sha256": "c91dad03511eb111dba9f317cdb7962c64ec389c7d259de488e167c78aac1b31",
+   "duration_s": 0.71,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-29T07:03:12Z"
+  },
+  {
+   "evidence_id": "E4",
    "kind": "verify_patch",
    "inputs": {
-    "ref": "eecd37bb1d23a9abfbe816912ca5412a788c2ed5",
+    "ref": "fd13c0b863d9be44a4b20bde9878611a59c28ea4",
     "target": "tests/test_calc.py::test_average_empty",
     "patch": "--- a/calc.py\n+++ b/calc.py\n@@ -1,4 +1,6 @@\n def average(xs):\n+    if not xs:\n+        return 0\n     return sum(xs) / len(xs)\n \n \n"
    },
-   "command": "C:\\Users\\moham\\Desktop\\softcheck-code\\.venv\\Scripts\\python.exe -m pytest -q -p no:cacheprovider -o junit_family=xunit2 --junitxml=C:\\Users\\moham\\AppData\\Local\\Temp\\verdict-reports-moph9q44\\r1010512071900800.xml --rootdir=.",
+   "command": "C:\\Users\\moham\\Desktop\\softcheck-code\\.venv\\Scripts\\python.exe -m pytest -q -p no:cacheprovider -o junit_family=xunit2 --junitxml=C:\\Users\\moham\\AppData\\Local\\Temp\\verdict-reports-8l2tcjml\\r1120125462550600.xml --rootdir=.",
    "result": {
     "applied": true,
     "target": "pass",
     "suite": "pass",
     "suite_failing": [],
+    "suite_scope": "full suite",
     "verified": true,
     "anti_cheat": []
    },
-   "output_excerpt": "...                                                                      [100%]\n3 passed in 0.07s\n",
-   "output_sha256": "f21802e5e24571b06b077e416af1539fdce6ad55b407e03af6af45b03968cb3b",
-   "duration_s": 1.0,
+   "output_excerpt": "...                                                                      [100%]\n3 passed in 0.06s\n",
+   "output_sha256": "c2d64d41edcb4d9a0b7a81fcc964ceb8d2b7d73d7d92491bb17f24d0bbaea6d3",
+   "duration_s": 0.67,
    "valid": true,
    "invalid_reason": null,
-   "created_at": "2026-11-28T00:36:35Z"
+   "created_at": "2026-11-29T07:03:17Z"
   },
   {
-   "evidence_id": "E3",
+   "evidence_id": "E5",
    "kind": "bisect",
    "inputs": {
     "test": "tests/test_calc.py::test_average_empty",
-    "good": "de2e082e6c32e6905903a2ada174c29df48549ab",
-    "bad": "eecd37bb1d23a9abfbe816912ca5412a788c2ed5"
+    "good": "71abd5b0ff4e59d5f41a0e396463abc9b7e5b7f3",
+    "bad": "fd13c0b863d9be44a4b20bde9878611a59c28ea4"
    },
    "command": null,
    "result": {
-    "first_bad": "fcfe14e7eada0cd8442ac242f50b220b85ce7f01",
+    "first_bad": "b7b666dd744e2b27a29ddb0543044bc39cb909bf",
     "first_bad_subject": "perf: simplify average",
     "steps": 4,
     "tested": {
-     "de2e082e6c32e6905903a2ada174c29df48549ab": "pass",
-     "eecd37bb1d23a9abfbe816912ca5412a788c2ed5": "fail",
-     "fcfe14e7eada0cd8442ac242f50b220b85ce7f01": "fail",
-     "e712dab1addc5989c9d636ceb77b4cd7b517360c": "pass"
+     "71abd5b0ff4e59d5f41a0e396463abc9b7e5b7f3": "pass",
+     "fd13c0b863d9be44a4b20bde9878611a59c28ea4": "fail",
+     "b7b666dd744e2b27a29ddb0543044bc39cb909bf": "fail",
+     "52d5843566493ed3e69fae2e8f2cf017974db7cd": "pass"
     },
     "candidates": 3
    },
@@ -115,7 +168,7 @@
    "duration_s": 0.0,
    "valid": true,
    "invalid_reason": null,
-   "created_at": "2026-11-28T00:36:51Z"
+   "created_at": "2026-11-29T07:03:29Z"
   }
  ]
 }
