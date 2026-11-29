@@ -801,10 +801,18 @@ class CaseRunner:
 
         if not self.policy.kill_switch_active(c.case_id):
             self._divergences(findings)                           # where old and new code part ways
+        # extra checks only while there is time left: the job has a hard limit and the comment must get out
+        spare = self._time_left(tracker) > 0.25 * c.budget.max_seconds
         if c.meta.get("review_comments") and not self.policy.kill_switch_active(c.case_id):
-            self.referee_results = self._run_referee(tracker)     # other reviewers' comments, checked by code
+            if spare:
+                self.referee_results = self._run_referee(tracker)     # other reviewers' comments, checked by code
+            else:
+                self._skipped("referee", "not enough time left in this run")
         if c.meta.get("open_prs") and not self.policy.kill_switch_active(c.case_id):
-            self.collisions = self._collisions()                  # other open PRs, merged locally
+            if spare and self._time_left(tracker) > 0.2 * c.budget.max_seconds:
+                self.collisions = self._collisions(limit=2)           # other open PRs, merged locally
+            else:
+                self._skipped("collision check", "not enough time left in this run")
         for board in self.boards.values():
             board.close_open()
         budget_hit = any("budget" in r for r in self.stop_reasons)
@@ -1041,6 +1049,15 @@ class CaseRunner:
         self.collisions = self._collisions()
         stopped = self.policy.kill_switch_active(c.case_id)
         return self._finish([], VerdictStatus.STOPPED if stopped else VerdictStatus.COMPLETE, tracker, None)
+
+    @staticmethod
+    def _time_left(tracker: BudgetTracker) -> float:
+        import time
+        return tracker.budget.max_seconds - (time.monotonic() - tracker.start)
+
+    def _skipped(self, what: str, why: str) -> None:
+        self.trace.emit(TraceEvent(case_id=self.case.case_id, actor="runner", type=TraceType.TOOL_CALL,
+                                   data={"tool": "skipped", "what": what, "why": why}))
 
     def _run_referee(self, tracker: BudgetTracker) -> list[dict[str, Any]]:
         """Fact-check other reviewers' comments by running code (see agents/referee.py)."""

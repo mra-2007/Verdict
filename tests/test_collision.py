@@ -117,3 +117,18 @@ def test_failures_from_a_moved_base_branch_are_not_blamed_on_the_other_pr(tmp_pa
     assert rows["main"]["status"] == "conflict" and rows["main"]["new_failures"] == ["tests.test_main_moved::test_half_price"]
     assert rows[22]["status"] == "conflict" and rows[22]["new_failures"] == ["tests.test_loyalty::test_loyalty_price"]
     assert rows[22]["up_to_date"] is True
+
+
+def test_extra_checks_are_skipped_when_the_run_is_out_of_time(tmp_path):
+    from verdict.models import Budget
+    repo, base, a, b = build_collision_repo()
+    case = Case(case_id="col-3", type=CaseType.PR, repo=repo, base_ref=base, head_ref=a, pr_number=21,
+                budget=Budget(max_calls=5, max_tokens=10_000, max_seconds=1),
+                meta={"budget_fixed": True, "open_prs": [{"number": 22, "title": "loyalty", "head_sha": b}],
+                      "review_comments": [{"id": "c1", "author": "bot[bot]", "body": "`total([1])` returns 1"}]})
+    trace = ListTrace()
+    v = run_case(case, ScriptedLLM([]), judge=Judge(repo), policy=VerdictPolicy(case, sandbox_enabled=True),
+                 trace=trace, traces_dir=str(tmp_path))
+    skipped = [e.data["what"] for e in trace.events if e.data.get("tool") == "skipped"]
+    assert skipped == ["referee", "collision check"] and not v.collisions and not v.referee
+    assert [a_.kind for a_ in v.actions][0] == "post_comment"           # the review comment still goes out
