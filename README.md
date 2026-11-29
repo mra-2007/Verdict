@@ -139,7 +139,7 @@ and, when it proved a bug and could fix it, a verified fix). Owners, members and
 ## What it does / never does
 
 Does: comment, add `verdict:` labels, set a `verdict` **status check** (teams can make it required: a merge gate
-decided by proven facts only), open incident issues, open **draft** PRs on `agent/verdict-<case>` branches that
+decided by proven facts only), open `[verdict]` issues (incidents, and CI failures with no PR to comment on), open **draft** PRs on `agent/verdict-<case>` branches that
 contain only tests, a docs change a maintainer asked for, or a fix that code proved (every broken check now holds,
 every passing check still holds, the suite passes, no test edited).
 Never: approve, merge, push to main, force-push, delete, edit CI, deploy, roll back, or post secrets. These are

@@ -1,8 +1,8 @@
 # Verdict GitHub Action — copy to .github/workflows/verdict.yml in the repository to protect.
 # Secrets: add at least one model key (e.g. GROQ_API_KEY / GEMINI_API_KEY) and VERDICT_MODEL_* variables.
 # Safety: Verdict's own code is installed from its trusted repo (never from the PR). PR code only runs inside
-# a Docker container with no secrets and no network during tests. Verdict can only comment, label, open
-# incident issues and draft PRs on agent/* branches; it never approves, merges or deploys.
+# a Docker container with no secrets and no network during tests. Verdict can only comment, label, set the
+# 'verdict' check, open [verdict] issues and draft PRs on agent/verdict-* branches; it never approves, merges or deploys.
 name: verdict
 
 on:
@@ -19,7 +19,7 @@ on:
     types: [created]             # "@verdict <question>" on a PR, by owners/members/collaborators only
 
 permissions:
-  contents: write                # only agent/* branches for draft PRs (enforced by Verdict's policy gate)
+  contents: write                # only agent/verdict-* branches for draft PRs (enforced by Verdict's policy gate)
   pull-requests: write
   issues: write
   statuses: write                # the 'verdict' status check (a branch rule decides; Verdict never merges)
