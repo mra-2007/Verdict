@@ -57,6 +57,7 @@ class ReviewComment:
     line: int | None = None
     url: str | None = None
     author_type: str = ""
+    refereed: bool = False              # Verdict already replied under it (no second reply)
 
 
 @dataclass
@@ -281,7 +282,8 @@ def comments_from_meta(raw: list[dict[str, Any]] | None) -> list[ReviewComment]:
             continue
         out.append(ReviewComment(id=str(r.get("id") or len(out) + 1), author=author, body=body,
                                  kind=str(r.get("kind") or "conversation"), path=r.get("path"),
-                                 line=r.get("line"), url=r.get("url"), author_type=str(r.get("author_type") or "")))
+                                 line=r.get("line"), url=r.get("url"), author_type=str(r.get("author_type") or ""),
+                                 refereed=bool(r.get("refereed"))))
     return out[-MAX_COMMENTS:]
 
 
@@ -526,6 +528,7 @@ def referee(comments: list[ReviewComment], judge=None, base: str | None = None, 
         status, reason = decide(preds[c.id], missing[c.id], bool(injected[c.id]), claims, ai is not None)
         results.append({"id": c.id, "author": clean(c.author, 60), "kind": c.kind, "path": c.path, "line": c.line,
                         "url": c.url, "status": status, "reason": mask_codes(clean(reason, 400)),
+                        "already_refereed": c.refereed,
                         "excerpt": "" if injected[c.id] else excerpt(c.body),
                         "injection_quote": safe_quote(injected[c.id][0]) if injected[c.id] else "",
                         "predictions": [asdict(p) for p in preds[c.id]],

@@ -65,10 +65,15 @@ class GitHubReader:
         for r in islice(pr.get_reviews(), 50):
             if review_id is None or r.id == review_id:
                 add("review", r)
-        for c in islice(pr.get_review_comments(), 100):
+        inline = list(islice(pr.get_review_comments(), 200))
+        answered = {getattr(c, "in_reply_to_id", None) for c in inline       # threads the referee already answered
+                    if getattr(getattr(c, "user", None), "login", "") == "github-actions[bot]"
+                    and "Verdict referee" in (c.body or "")}
+        for c in inline:
             if review_id is None or getattr(c, "pull_request_review_id", None) == review_id:
                 add("inline", c, path=clean(c.path or "", 300),
-                    line=getattr(c, "line", None) or getattr(c, "original_line", None))
+                    line=getattr(c, "line", None) or getattr(c, "original_line", None),
+                    refereed=c.id in answered)
         out.sort(key=lambda x: x["created"])
         return out[-limit:]
 

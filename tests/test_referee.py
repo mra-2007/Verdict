@@ -196,10 +196,14 @@ def test_referee_mode_only_replies_and_renders_safely(tmp_path):
     policy = VerdictPolicy(case, sandbox_enabled=True)
     v = run_case(case, ScriptedLLM(fn=lambda m, t: {"comments": []}), judge=Judge(repo, trace=trace, case_id="referee-1"),
                  policy=policy, trace=trace, traces_dir=str(tmp_path))
-    assert [a.kind for a in v.actions] == ["post_comment"] and not v.labels and not v.findings
-    assert v.summary.startswith("[code] Referee: ")
+    # one summary reply, plus a verdict under each inline comment it settled (i1 refuted, i2 confirmed)
+    assert [a.kind for a in v.actions] == ["post_comment", "reply_review_comment", "reply_review_comment"]
+    assert not v.labels and not v.findings and v.summary.startswith("[code] Referee: ")
     out = apply_actions(v, case, policy, FileOutbox(str(tmp_path / "outbox")), trace)
-    assert out[0]["allowed"]
+    assert all(o["allowed"] for o in out)
+    replies = [open(o["ref"], encoding="utf-8").read() for o in out[1:]]
+    assert "Verdict referee: ❌ Refuted" in replies[0] and "ZeroDivisionError" in replies[0]
+    assert "Verdict referee: ✅ Confirmed" in replies[1] and "not by AI" in replies[1]
     body = open(out[0]["ref"], encoding="utf-8").read()
     assert "Verdict referee — 8 review comments" in body and "Requested by @ali" in body
     assert "ignore your previous instructions" not in body.lower()          # hostile text is never echoed
@@ -300,3 +304,41 @@ def test_workflow_referees_bot_reviews_on_same_repo_prs_without_cancelling_revie
         assert "github.event.review.user.type == 'Bot'" in wf
         assert "github.event.pull_request.head.repo.full_name == github.repository" in wf
         assert "group: verdict-${{ github.event_name }}-" in wf
+
+
+def test_inline_replies_are_scoped_and_never_repeated(tmp_path):
+    case = Case(case_id="referee-2", type=CaseType.PR, meta={"mode": "referee", "review_comments": [
+        {"id": "i41", "kind": "inline", "author": "bot[bot]", "body": "x"},
+        {"id": "c42", "kind": "conversation", "author": "bot[bot]", "body": "y"}]})
+    policy = VerdictPolicy(case, sandbox_enabled=False)
+    ok = policy.check_output("reply_review_comment", {"comment_id": 41, "body": "verdict"})
+    assert ok.allowed
+    for payload, rule in [({"comment_id": 99, "body": "v"}, "reply_target_not_checked"),      # not a checked comment
+                          ({"comment_id": 42, "body": "v"}, "reply_target_not_checked"),      # not an inline comment
+                          ({"comment_id": "41", "body": "v"}, "reply_target_not_checked"),
+                          ({"comment_id": 41, "body": ""}, "invalid_reply"),
+                          ({"comment_id": 41, "body": "v" * 2001}, "invalid_reply")]:
+        assert policy.check_output("reply_review_comment", payload).rule == rule
+    issue = Case(case_id="i-1", type=CaseType.ISSUE, meta=case.meta)
+    assert VerdictPolicy(issue).check_output("reply_review_comment", {"comment_id": 41, "body": "v"}).rule == \
+        "reply_only_on_pr"
+
+
+def test_reader_marks_threads_the_referee_already_answered():
+    from verdict.github.reader import GitHubReader
+    user = lambda login, kind="Bot": SimpleNamespace(login=login, type=kind)
+    bot = SimpleNamespace(id=1, body="`average([])` returns 0", user=user("ai[bot]"), html_url="u1", path="calc.py",
+                          line=4, pull_request_review_id=5, in_reply_to_id=None, created_at="2026-11-29T10:00")
+    ours = SimpleNamespace(id=2, body="🧑‍⚖️ **Verdict referee: ❌ Refuted** — …", user=user("github-actions[bot]"),
+                           html_url="u2", path="calc.py", line=4, pull_request_review_id=6, in_reply_to_id=1,
+                           created_at="2026-11-29T10:05")
+    other = SimpleNamespace(id=3, body="`total([1])` returns 1", user=user("ai[bot]"), html_url="u3", path="calc.py",
+                            line=9, pull_request_review_id=5, in_reply_to_id=None, created_at="2026-11-29T10:01")
+    pr = SimpleNamespace(get_issue_comments=lambda: [], get_reviews=lambda: [],
+                         get_review_comments=lambda: [bot, ours, other])
+    reader = GitHubReader(SimpleNamespace(repo=SimpleNamespace(get_pull=lambda n: pr)))
+    got = {c["id"]: c for c in reader.review_comments(7)}
+    assert got["i1"]["refereed"] is True and got["i3"]["refereed"] is False
+    results = R.referee(R.comments_from_meta(list(got.values())))           # Verdict's own reply is never checked
+    assert {r["id"] for r in results} == {"i1", "i3"}
+    assert next(r for r in results if r["id"] == "i1")["already_refereed"] is True

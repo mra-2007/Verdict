@@ -243,7 +243,8 @@ class Cost(BaseModel):
 
 
 class OutputAction(BaseModel):
-    kind: Literal["post_comment", "edit_comment", "add_labels", "open_issue", "open_draft_pr", "set_status"]
+    kind: Literal["post_comment", "edit_comment", "reply_review_comment", "add_labels", "open_issue", "open_draft_pr",
+                  "set_status"]
     payload: dict[str, Any] = Field(default_factory=dict)
 
 

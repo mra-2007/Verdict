@@ -1246,6 +1246,14 @@ class CaseRunner:
             actions.insert(0, OutputAction(kind="open_issue", payload={"title": f"[verdict] {c.case_id}"}))
         if not ask:
             actions.append(OutputAction(kind="add_labels", payload={"labels": labels}))
+        if has_target and status != VerdictStatus.STOPPED:
+            # the referee's verdict also goes under each inline comment it settled (once per comment)
+            replies = [r for r in getattr(self, "referee_results", []) or []
+                       if r.get("kind") == "inline" and r.get("status") in ("confirmed", "refuted", "not_reproduced")
+                       and not r.get("already_refereed") and str(r.get("id", ""))[1:].isdigit()]
+            for r in replies[:8]:
+                actions.append(OutputAction(kind="reply_review_comment",
+                                            payload={"comment_id": int(r["id"][1:]), "result_id": r["id"]}))
         vaccines = [f for f in findings if f.vaccine and f.verdict == V.PROVEN]
         fix_meta = None
         if fix:

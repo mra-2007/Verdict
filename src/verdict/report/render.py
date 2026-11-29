@@ -243,6 +243,19 @@ def _referee_lines(results: list[dict], case_id: str, heading: str) -> list[str]
     return lines
 
 
+def render_referee_reply(r: dict, case_id: str) -> str:
+    """One verdict, posted in the thread of the inline comment it checked."""
+    from ..agents.referee import ICON as R_ICON, LABEL as R_LABEL
+    evs = ", ".join(r.get("evidence_ids") or []) or "—"
+    note = (" The input was chosen by AI or the claim was hedged, so another input might still show it."
+            if r["status"] == "not_reproduced" else "")
+    lines = [f"🧑‍⚖️ **Verdict referee: {R_ICON.get(r['status'], '•')} {R_LABEL.get(r['status'], r['status'])}** — "
+             f"{_cell(r['reason'], 500)}.{note}", "",
+             f"<sub>Decided by running the old and the new code, not by AI · evidence {evs} · re-check without AI: "
+             f"`verdict replay {case_id}` · Verdict never approves or merges.</sub>"]
+    return redact_secrets("\n".join(lines))
+
+
 def render_referee(verdict: Verdict, case: Case) -> str:
     """Reply to '@verdict referee': every review comment on the PR, checked by running code."""
     who = _cell(str(case.meta.get("referee_by") or "maintainer"), 40)
