@@ -200,6 +200,11 @@ class LiteLLMClient:
                         errors.append(f"{model}: daily quota reached ({_redact(msg)[:200]})")
                         self.failures.append({"model": model, "error": "DailyQuota", "detail": msg})
                         break
+                    if name == "Timeout" or "timed out" in low:
+                        self.exhausted.add(model)   # too slow right now: use the next model, do not wait again
+                        errors.append(f"{model}: timed out after {self.timeout_s}s")
+                        self.failures.append({"model": model, "error": "Timeout", "detail": msg[:200]})
+                        break
                     if name == "NotFoundError" or "error code: 410" in low or " gone" in low or "end of life" in low:
                         self.exhausted.add(model)   # retired or unknown model id: never call it again this run
                         errors.append(f"{model}: model not available ({_redact(msg)[:160]})")

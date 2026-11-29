@@ -290,17 +290,20 @@ def _ping_models(cfg) -> int:
     except Exception as exc:
         print(f"  --  ping: {exc}")
         return 1
-    models = list(dict.fromkeys(cfg["strong"] + cfg["cheap"] + cfg.get("council", []) + cfg.get("coder", [])))
+    for attr, val in (("timeout_s", 45), ("retries_per_model", 0), ("max_wait_s", 5)):
+        if hasattr(llm, attr):
+            setattr(llm, attr, val)      # a ping must answer fast: one try, 45 s at most per model
+    models = list(dict.fromkeys(cfg.get("council", []) + cfg.get("coder", []) + cfg["strong"] + cfg["cheap"]))
     bad = 0
     print("\nPinging each model (one tiny call each):")
     for m in models:
         try:
             r = llm.complete([{"role": "user", "content": 'Reply with exactly this JSON: {"ok": true}'}],
                              tier="strong", json_mode=True, max_tokens=400, only=[m])
-            print(f"  OK  {m}  ({r.tokens_in}+{r.tokens_out} tokens)")
+            print(f"  OK  {m}  ({r.tokens_in}+{r.tokens_out} tokens)", flush=True)
         except Exception as exc:
             bad += 1
-            print(f"  --  {m}  {str(exc)[:160]}")
+            print(f"  --  {m}  {str(exc)[:160]}", flush=True)
     if cfg.get("embed"):
         try:
             llm.embed(["def total(prices): return sum(prices)"], input_type="passage")
