@@ -242,16 +242,16 @@ section h2{font:600 10.5px/1 ui-monospace,Consolas,monospace;letter-spacing:.16e
 #enter{background:var(--gold);color:#14110a;border:1px solid var(--gold)}#enter:hover{background:var(--gold2)}
 #intro-review{background:transparent;color:var(--gold);border:1px solid rgba(201,162,74,.55)}
 #intro .hint{margin-top:16px;font:11px ui-monospace,Consolas,monospace;color:#5f594f;letter-spacing:.08em;animation:fade 1s 2s both}
-.case{position:relative;background:#12100c;border:1px solid #2e2a22;border-radius:4px;padding:26px 28px 30px;
+#intro .case{position:relative;background:#12100c;border:1px solid #2e2a22;border-radius:4px;padding:26px 28px 30px;
   font:13px/1.7 ui-monospace,Consolas,monospace;box-shadow:0 30px 80px rgba(0,0,0,.45);animation:fade .8s .5s both}
-.case .hd{display:flex;justify-content:space-between;color:var(--dim);font-size:10.5px;letter-spacing:.2em;
+#intro .case .hd{display:flex;justify-content:space-between;color:var(--dim);font-size:10.5px;letter-spacing:.2em;
   text-transform:uppercase;border-bottom:1px dashed #2e2a22;padding-bottom:10px;margin-bottom:14px}
-.case .claim{font:400 19px/1.4 Georgia,serif;color:var(--text);position:relative;display:inline-block}
-.case .claim .typed{border-right:2px solid var(--gold);white-space:nowrap;overflow:hidden;display:inline-block;
+#intro .case .claim{font:400 19px/1.4 Georgia,serif;color:var(--text);position:relative;display:inline-block}
+#intro .case .claim .typed{border-right:2px solid var(--gold);white-space:nowrap;overflow:hidden;display:inline-block;
   vertical-align:bottom;width:0;animation:type 1.6s 1s steps(33) forwards,caret .7s 1s 4 step-end,nocaret .1s 3.8s forwards}
-.case .claim::after{content:"";position:absolute;left:0;top:55%;height:2px;width:0;background:var(--bad);
+#intro .case .claim::after{content:"";position:absolute;left:0;top:55%;height:2px;width:0;background:var(--bad);
   animation:strike .5s 5.2s cubic-bezier(.7,0,.3,1) forwards}
-.case .lab{color:var(--gold);font-size:10.5px;letter-spacing:.2em;text-transform:uppercase;margin:18px 0 6px}
+#intro .case .lab{color:var(--gold);font-size:10.5px;letter-spacing:.2em;text-transform:uppercase;margin:18px 0 6px}
 .ex{display:grid;grid-template-columns:1.25fr 1fr 1fr auto;gap:12px;padding:7px 0;border-bottom:1px solid #1f1c16;
   opacity:0;transform:translateY(6px);animation:row .45s forwards}
 .ex:nth-of-type(1){animation-delay:2.9s}.ex:nth-of-type(2){animation-delay:3.4s}.ex:nth-of-type(3){animation-delay:3.9s}
@@ -269,7 +269,7 @@ section h2{font:600 10.5px/1 ui-monospace,Consolas,monospace;letter-spacing:.16e
 #intro{background-size:140% 140%;animation:drift 18s ease-in-out infinite alternate}
 #intro .word i{animation:spin 1.4s cubic-bezier(.7,0,.2,1) both,breathe 4s 1.6s ease-in-out infinite}
 #intro .rule{background-size:200% 100%;animation:shimmer 6s linear infinite}
-.case::before{content:"";position:absolute;left:0;right:0;top:0;height:42px;pointer-events:none;
+#intro .case::before{content:"";position:absolute;left:0;right:0;top:0;height:42px;pointer-events:none;
   background:linear-gradient(180deg,transparent,rgba(201,162,74,.07),transparent);opacity:0;
   animation:scan 4.5s 4.6s ease-in-out infinite}
 .ex .r{transition:text-shadow .3s}.ex .r.bad{animation:glow 3s 4.8s ease-in-out infinite}
@@ -282,12 +282,54 @@ section h2{font:600 10.5px/1 ui-monospace,Consolas,monospace;letter-spacing:.16e
 @keyframes scan{0%{top:0;opacity:0}15%{opacity:1}85%{opacity:1}100%{top:calc(100% - 42px);opacity:0}}
 @keyframes glow{50%{text-shadow:0 0 10px rgba(212,97,79,.55)}}
 @keyframes dot{40%{opacity:1}}
+/* ---------- extra motion & texture ---------- */
+#intro{perspective:1400px}
+#intro .ledger{position:absolute;inset:0;overflow:hidden;pointer-events:none;opacity:.12;
+  -webkit-mask-image:radial-gradient(70% 70% at 50% 50%,#000 20%,transparent 75%);mask-image:radial-gradient(70% 70% at 50% 50%,#000 20%,transparent 75%)}
+#intro .ledger div{position:absolute;top:0;white-space:pre;font:11px/1.9 ui-monospace,Consolas,monospace;color:var(--gold);
+  animation:ledger 60s linear infinite}
+#intro .spot{position:absolute;width:520px;height:520px;border-radius:50%;pointer-events:none;left:-260px;top:-260px;
+  background:radial-gradient(circle,rgba(201,162,74,.13),transparent 65%);transform:translate(50vw,50vh);transition:transform .25s ease-out}
+#intro > div:not(.ledger):not(.spot):not(.meta):not(.rule){position:relative;z-index:1}
+#intro .word span b{background:linear-gradient(100deg,#ece6da 40%,#f3dc9a 50%,#ece6da 60%);background-size:250% 100%;
+  -webkit-background-clip:text;background-clip:text;color:transparent;animation:rise .9s .25s cubic-bezier(.2,.8,.2,1) both,
+  sheen 5s 2.2s ease-in-out infinite}
+#intro .word{position:relative}
+#intro .word::after{content:"";position:absolute;left:0;bottom:-14px;height:2px;width:0;background:var(--gold);
+  animation:under 1.1s 1.1s cubic-bezier(.7,0,.2,1) forwards}
+#intro .case{transform-style:preserve-3d;transition:transform .25s ease-out,box-shadow .25s}
+#intro .case:hover{box-shadow:0 40px 100px rgba(0,0,0,.55),0 0 0 1px rgba(201,162,74,.25)}
+#intro .case .count{float:right;color:var(--gold);font-variant-numeric:tabular-nums}
+#intro .cta button{position:relative;overflow:hidden}
+#intro .cta button::after,#addrepo::after,#rv-go::after{content:"";position:absolute;top:0;left:-60%;width:40%;height:100%;
+  background:linear-gradient(100deg,transparent,rgba(255,255,255,.35),transparent);transform:skewX(-20deg);transition:left .6s}
+#intro .cta button:hover::after,#addrepo:hover::after,#rv-go:hover::after{left:130%}
+#addrepo,#rv-go{position:relative;overflow:hidden}
+@keyframes ledger{from{transform:translateY(0)}to{transform:translateY(-50%)}}
+@keyframes sheen{0%,60%{background-position:120% 0}100%{background-position:-120% 0}}
+@keyframes under{to{width:62%}}
+/* monitor polish */
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+  background:radial-gradient(1000px 500px at 85% -10%,rgba(201,162,74,.07),transparent 60%),
+  radial-gradient(800px 400px at -10% 110%,rgba(201,162,74,.04),transparent 60%)}
+header,main,#reviewbox{position:relative;z-index:1}
+header::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:1px;
+  background:linear-gradient(90deg,transparent,var(--gold),transparent);background-size:200% 100%;animation:shimmer 8s linear infinite;opacity:.6}
+section{transition:border-color .3s}section:hover{border-color:#3a352b}
+section h2::before{content:"";display:inline-block;width:6px;height:6px;background:var(--gold);transform:rotate(45deg);
+  margin-right:9px;vertical-align:1px}
+.ev{animation:slidein .35s ease-out both}.f{animation:slidein .45s ease-out both}
+@keyframes slidein{from{opacity:0;transform:translateX(-6px)}to{opacity:1;transform:none}}
+.stats b{transition:color .4s}.stats b.bump{color:var(--gold2)}
+.pill.running{animation:pulse 1.8s ease-in-out infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 4px rgba(201,162,74,.12)}}
 @media (max-width:900px){#intro{grid-template-columns:1fr;padding-top:90px;overflow:auto}}
 @media (prefers-reduced-motion:reduce){#intro *{animation-duration:.01s!important;animation-delay:0s!important}}
 #banner{display:none;background:var(--bad);color:#120d0b;padding:8px 22px;font:700 12px ui-monospace,Consolas,monospace;
   letter-spacing:.06em}
 </style></head><body>
 <div id="intro" role="dialog" aria-label="Verdict">
+  <div class="ledger"><div id="ledger"></div></div><div class="spot" id="spot"></div>
   <div class="meta"><span>Agentware 2026 &middot; Developer workflow</span><span>Don't trust it. Replay it.</span></div>
   <div class="rule"></div><div class="rule b"></div>
   <div>
@@ -300,7 +342,7 @@ section h2{font:600 10.5px/1 ui-monospace,Consolas,monospace;letter-spacing:.16e
   <div class="case">
     <div class="hd"><span>Pull request #13</span><span>ai-coding-agent[bot]</span></div>
     <div class="claim"><span class="typed">&ldquo;Fixes #12. No behaviour change.&rdquo;</span></div>
-    <div class="lab">Experiments &middot; base vs head<span class="dots"><i></i><i></i><i></i></span></div>
+    <div class="lab">Experiments &middot; base vs head<span class="dots"><i></i><i></i><i></i></span><span class="count" id="count">0 / 3</span></div>
     <div class="ex"><span class="c">average([])</span><span class="v">ZeroDivisionError</span><span class="v">ZeroDivisionError</span><span class="r bad">BROKEN</span></div>
     <div class="ex"><span class="c">total([0.005])</span><span class="v">0.01</span><span class="v">0.0</span><span class="r bad">CHANGED</span></div>
     <div class="ex"><span class="c">total([10, 20])</span><span class="v">30</span><span class="v">30</span><span class="r ok">HOLDS</span></div>
@@ -413,6 +455,18 @@ async function poll(){try{const r=await fetch(`/events?case=${encodeURIComponent
   const key=()=>close(false);
   $("enter").onclick=()=>close(false); $("intro-review").onclick=()=>close(true);
   document.addEventListener("keydown",key);})();
+(function introFx(){try{const box=$("intro"); if(!box||!box.addEventListener) return;
+  const L=$("ledger"); if(L&&L.append){const rows=["E1 static_diff_check  valid  sha256 9f2c41","E2 api_diff           valid  total(prices, coupon_code=) -> (prices, code=)",
+    "E3 run_old_tests      fail   test_total_coupon","E4 mutate              4/6 caught","E5 check_contracts    average([])  ZeroDivisionError -> ZeroDivisionError",
+    "E6 check_contracts    total([0.005])  0.01 -> 0.0  CHANGED","E7 solver_diff        total([-0.001])  -0.0 -> -0.01","E8 shadow_replay      3 calls replayed",
+    "E9 verify_fix         average([]) now 0.0  suite pass"]; let t=""; for(let i=0;i<60;i++) t+=rows[i%rows.length].replace(/\s+/g," ").slice(0,30)+"\n";
+    for(let c=0;c<4;c++){const d=document.createElement("div"); d.textContent=t+t; d.style.left=(3+c*25)+"%";
+      d.style.animationDuration=(50+c*17)+"s"; d.style.animationDelay=(-c*11)+"s"; L.append(d);}}
+  const spot=$("spot"), card=document.querySelector?document.querySelector("#intro .case"):null;
+  box.addEventListener("mousemove",e=>{if(spot) spot.style.transform=`translate(${e.clientX}px,${e.clientY}px)`;
+    if(card){const r=card.getBoundingClientRect(); const x=(e.clientX-r.left)/r.width-.5, y=(e.clientY-r.top)/r.height-.5;
+      if(Math.abs(x)<.9&&Math.abs(y)<.9) card.style.transform=`rotateY(${x*7}deg) rotateX(${-y*7}deg)`; else card.style.transform="";}});
+  [2900,3400,3900].forEach((ms,i)=>setTimeout(()=>{const c=$("count"); if(c) c.textContent=(i+1)+" / 3";},ms));}catch(e){}})();
 $("addrepo").onclick=()=>{const b=$("reviewbox"); b.style.display=b.style.display==="block"?"none":"block";};
 $("rv-go").onclick=async()=>{const body={path:$("rv-path").value,base:$("rv-base").value,head:$("rv-head").value,
     title:$("rv-title").value,no_ai:$("rv-noai").checked};
