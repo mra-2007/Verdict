@@ -424,7 +424,7 @@ section h2 em{font-style:normal;color:#5f594f;letter-spacing:.08em;text-transfor
 .chip.ai{color:var(--gold);border-color:rgba(201,162,74,.35);background:rgba(201,162,74,.07)}
 .chip.code{color:var(--ok);border-color:rgba(111,174,127,.35);background:rgba(111,174,127,.07)}
 .chip.sys{color:var(--info);border-color:rgba(159,179,200,.3);background:rgba(159,179,200,.05)}
-.x .top b{font-weight:600;color:var(--text)}.hid{font:11px ui-monospace,Consolas,monospace;color:#6d665a}
+.x .top b{font-weight:600;color:var(--text)}.via{color:#6d665a;font-size:11px}.hid{font:11px ui-monospace,Consolas,monospace;color:#6d665a}
 .x .txt{color:#b9b1a3;font-size:12.5px;margin-top:3px;overflow-wrap:anywhere}
 .ev.win .txt{color:var(--text)}
 .legend .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin:0 6px 0 12px;vertical-align:0}
@@ -438,6 +438,7 @@ section h2 em{font-style:normal;color:#5f594f;letter-spacing:.08em;text-transfor
 .badge{font:700 10px ui-monospace,Consolas,monospace;letter-spacing:.14em;text-transform:uppercase;padding:3px 8px;border-radius:3px}
 .badge.proven{background:var(--ok);color:#0d140f}.badge.inconclusive,.badge.cannot_verify{border:1px solid var(--gold);color:var(--gold)}
 .badge.disproven{background:var(--bad);color:#140d0b}
+.who{margin-left:auto;display:flex;gap:5px;align-items:center}.who .chip{font-size:9.5px;padding:1px 6px}
 .cat{font:600 10.5px ui-monospace,Consolas,monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
 .ft{font:400 16px/1.35 Georgia,serif;color:var(--text)}
 .f .fact{font:12px/1.55 ui-monospace,Consolas,monospace;color:#9b9384;margin-top:6px}
@@ -569,10 +570,14 @@ function add(e){const d=e.data||{};
   if(e.type==="llm_call"){calls++; tokens+=(d.tokens_in||0)+(d.tokens_out||0);}
   if(e.type==="evidence") evs++;
   if(e.type==="policy_decision" && d.allowed===false) blocked++;
-  const [k,x]=describe(e); const kind=kindOf(e.actor); const row=el("div","ev "+kind+(e.type==="finding"&&d.verdict==="proven"?" win":""));
+  const [k,x]=describe(e); const kind=(e.type==="finding"&&d.category)?"code":kindOf(e.actor); const row=el("div","ev "+kind+(e.type==="finding"&&d.verdict==="proven"?" win":""));
   row.append(el("span","t",(e.ts||"").slice(11,19)), el("span","node"));
-  const body=el("div","x"); const top=el("div","top"); top.append(el("span","chip "+kind,e.actor||""),
-    el("b",(k==="BLOCKED"?"blocked":String(k).toLowerCase()), k));
+  const body=el("div","x"); const top=el("div","top");
+  if(e.type==="finding"&&d.category){            // AI proposed it, code (the Judge) decided the verdict
+    const by=String(d.source_agent||"").split(/[ ,(]/)[0]||"agent";
+    top.append(el("span","chip "+kindOf(by),by), el("span","via","\u2192"), el("span","chip code","judge"));
+  } else top.append(el("span","chip "+kind,e.actor||""));
+  top.append(el("b",(k==="BLOCKED"?"blocked":String(k).toLowerCase()), k));
   if(e.hypothesis_id) top.append(el("span","hid",e.hypothesis_id)); body.append(top, el("div","txt",x)); row.append(body);
   stage(e);
   const tl=$("timeline"); const atEnd=tl.scrollTop+tl.clientHeight>=tl.scrollHeight-40; tl.append(row); if(atEnd) tl.scrollTop=tl.scrollHeight;
@@ -584,6 +589,8 @@ function add(e){const d=e.data||{};
   if(e.type==="finding" && d.category){const f=$("findings"); if(f.querySelector(".k")) f.textContent="";
     const r=el("div","f "+(d.verdict||"")); const head=el("div","fh");
     head.append(el("span","badge "+(d.verdict||""),(d.verdict||"").replace("_"," ")), el("span","cat",String(d.category||"").replace(/_/g," ")));
+    const by=String(d.source_agent||"").split(/[ ,(]/)[0]; if(by){const w=el("span","who"); w.append(el("span","chip "+kindOf(by),by),
+      el("span","via","\u2192"), el("span","chip code","judge")); head.append(w);}
     r.append(head, el("div","ft",d.title||""), el("div","fact",d.fact||""));
     const ids=el("div","ids"); for(const id of (d.evidence_ids||[])) ids.append(el("span","eid",id)); if((d.evidence_ids||[]).length) r.append(ids);
     f.append(r); hero(d);}

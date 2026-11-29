@@ -931,7 +931,7 @@ class CaseRunner:
         built = dedupe(built)
         for i, f in enumerate(built, 1):
             f.finding_id = f"F{i}"
-            self.trace.emit(TraceEvent(case_id=self.case.case_id, actor="runner", type=TraceType.FINDING,
+            self.trace.emit(TraceEvent(case_id=self.case.case_id, actor="judge", type=TraceType.FINDING,
                                        data=f.model_dump(mode="json")))
         return built
 
