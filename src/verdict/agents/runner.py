@@ -18,7 +18,7 @@ from ..models import (Case, CaseType, Depth, EvidenceKind, Finding, FindingCateg
                       OutputAction, TraceEvent, TraceType, Verdict, VerdictStatus, sha256_text)
 from .board import HypothesisBoard
 from .budget import BudgetTracker
-from .facts import build_finding, dedupe
+from .facts import build_finding, dedupe, describe as describe_ev
 from .loop import AgentDeps, AgentLoop, parse_action
 from .skeptic import run_skeptic
 from .tools import Toolbox
@@ -846,12 +846,25 @@ class CaseRunner:
         board = HypothesisBoard()
         self.boards["answerer"] = board
         context = self._case_context("answerer")
-        goal = ("Answer this maintainer question with experiments: "
-                + wrap(str(c.meta.get("question", "")), "maintainer_question", 1000))
+        question = str(c.meta.get("question", ""))
+        goal = ("Answer this maintainer question with experiments: " + wrap(question, "maintainer_question", 1000))
+        pre = self._question_calls(question)
+        if pre is not None:
+            goal += ("\nCode already ran the calls written in the question on base and head (evidence "
+                     f"{pre.evidence_id}): {describe_ev(pre)} Cite it if it answers the question.")
         loop = AgentLoop("answerer", goal, context, self.deps, board, max_steps=10)
         outcome = loop.run()
         self.stop_reasons.append(f"answerer:{outcome.stop_reason}")
         self.raw_findings.extend(outcome.findings)
+        if pre is not None and not any(pre.evidence_id in (r.get("evidence_ids") or []) for r in self.raw_findings):
+            rows = [x for x in pre.result.get("contracts", []) if x.get("ran")]
+            changed = [x for x in rows if x.get("changed")]
+            if changed:
+                self.raw_findings.append({"category": "undeclared_behaviour_change",
+                                          "title": f"`{changed[0]['call']}` gives a different result on the PR",
+                                          "evidence_ids": [pre.evidence_id], "confidence": 0.9,
+                                          "assessment": "The call from the question, run by code on base and head.",
+                                          "source_agent": "baseline"})
         built = self._build(self.raw_findings)
         self.answer_text = clean(outcome.summary or "", 800)
         status = VerdictStatus.STOPPED if outcome.stop_reason == "kill_switch" else VerdictStatus.COMPLETE
@@ -876,6 +889,33 @@ class CaseRunner:
     _NOT_REPRO = {"print", "len", "range", "str", "int", "float", "list", "dict", "set", "tuple", "repr", "type"}
     _NO_BREAKING = re.compile(r"no breaking changes?|non-breaking|backwards?[- ]compatible|"
                               r"nothing (is )?broken|does(n't| not) break", re.I)
+
+    def _question_calls(self, question: str):
+        """Literal calls written in a maintainer's question (e.g. `total([0.005])`), run by code on base and head."""
+        import ast
+        c = self.case
+        if self.judge is None or not c.base_ref or not c.head_ref:
+            return None
+        calls = []
+        for name, args in self._CALL.findall(question or ""):
+            if not args.strip() or name in self._NOT_REPRO:
+                continue
+            try:
+                ast.literal_eval(f"({args},)")
+            except Exception:
+                continue
+            if f"{name}({args})" not in calls:
+                calls.append(f"{name}({args})")
+        if not calls:
+            return None
+        try:
+            return self.judge.check_contracts(c.base_ref, c.head_ref,
+                                              [{"call": x, "expect": "same_as_base"} for x in calls[:3]],
+                                              source="question check")
+        except Exception as exc:
+            self.trace.emit(TraceEvent(case_id=c.case_id, actor="baseline", type=TraceType.ERROR,
+                                       data={"tool": "question_check", "error": clean(str(exc), 200)}))
+            return None
 
     def _claim_probes(self) -> list[dict[str, str]]:
         """Code-only claim check: the PR says it fixes something, and the issue/PR text shows the failing call and

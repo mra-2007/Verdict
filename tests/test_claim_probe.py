@@ -28,3 +28,11 @@ def test_no_breaking_claim_disproved_by_api_change():
     base = [{"evidence_id": "E2", "kind": "api_diff", "valid": True, "result": {"breaking": ["calc.total"]}}]
     raws = _runner(case)._baseline_findings(base)
     assert any(x["category"] == "claim_false" and x["evidence_ids"] == ["E2"] for x in raws)
+
+
+def test_question_calls_need_literal_args():
+    case = Case(case_id="c", type="pr", repo=".", title="t", body="")
+    r = _runner(case)
+    r.judge = None
+    assert r._question_calls("does total([0.005]) change?") is None     # no judge: nothing run
+    assert r._CALL.findall("total() vs total([0.005])")[1] == ("total", "[0.005]")

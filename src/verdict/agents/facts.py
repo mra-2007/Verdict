@@ -125,6 +125,8 @@ def describe(ev: Evidence) -> str:
             src = "real inputs recorded from the repository's own tests, replayed on base and head"
         elif src == "fix check":
             src = "re-run on Verdict's fix"
+        elif src == "question check":
+            src = "the calls written in the maintainer's question, run by code (no AI)"
         elif src == "claim check":
             src = "Verdict's claim check: the failing call from the issue, re-run by code, no AI"
         elif src == "attack council":
