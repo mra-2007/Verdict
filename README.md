@@ -186,6 +186,18 @@ Ruby and PHP (3,300 files / 60,000 symbols in 12 s, cached per commit, searches 
 with `find_code` (BM25 over identifier words, boosted by PageRank and the changed files, optionally re-ranked by a
 free code-embedding model), and on repositories with 150+ files they get a compact repo map.
 
+Measured on 29 Nov (code only, no AI; reproduce with `python bench/navigator_scale.py <repo> "<question>"`):
+
+| Repository | Indexed | Question | Top hit | Search |
+|---|---|---|---|---|
+| [django/django](https://github.com/django/django) (Python) | 38,853 symbols, 2,034 files in 4.9 s | where are database migrations applied | `MigrationExecutor` (`db/migrations/executor.py`) ✓ | 99 ms |
+| | | csrf token check middleware | `CsrfViewMiddleware._check_token` ✓ | 7 ms |
+| | | password hashing pbkdf2 iterations | `PBKDF2PasswordHasher` ✓ | 2 ms |
+| | | queryset filter lookup exact | admin list filters (the `Exact` lookup class is not in the top 3) ✗ | 37 ms |
+| [vuejs/core](https://github.com/vuejs/core) (TypeScript) | 6,094 symbols, 426 files in 0.7 s | compile template to render function | `compileToFunction` ✓ | 5 ms |
+| | | nextTick scheduler flush queue | `queueFlush`, `nextTick` (`runtime-core/src/scheduler.ts`) ✓ | 1 ms |
+| | | reactive proxy track dependency | reactivity helpers, but not the core `track` function ✗ | 14 ms |
+
 ## Languages
 
 Python: everything. JavaScript/TypeScript: tests (`node --test` or `npm test`), contracts and fuzzing on base and
