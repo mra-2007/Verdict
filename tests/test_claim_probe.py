@@ -100,3 +100,18 @@ def test_one_broken_result_is_one_bug():
     out = dedupe([change, bug_b, bug_a])
     assert len(out) == 1 and out[0].category == C.REAL_BUG and out[0].title == "TEN applies $10 not 10%"
     assert {"E2", "E3", "E4", "E8"} <= set(out[0].evidence_ids)
+
+
+def test_each_claim_row_shows_its_own_proof():
+    """'no breaking changes' is proven by the API break (not by an unrelated crash row); the crash claim keeps
+    its own row; the proof column says STILL RAISES."""
+    from verdict.agents.facts import _about, _rows_fact
+    from verdict.report.render import short_proof
+    rows = [{"call": "total([1.006])", "expect": "same_as_base", "ran": True, "changed": True,
+             "base": "returned 1.01", "head": "returned 1.0"},
+            {"call": "average([])", "expect": "raises:ZeroDivisionError", "ran": True, "holds_head": True,
+             "base": "raised ZeroDivisionError", "head": "raised ZeroDivisionError"}]
+    picked = _about(rows, {"title": "PR claim 'fixes empty-cart crash (average() on empty cart)'"})
+    assert [x["call"] for x in picked] == ["average([])"]
+    proof = short_proof(_rows_fact(picked))
+    assert "average([])" in proof and "STILL RAISES" in proof

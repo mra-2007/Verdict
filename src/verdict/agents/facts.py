@@ -238,6 +238,30 @@ def _claims_fix(case: Case) -> bool:
     return bool(re.search(r"\bfix(e[sd])?\b", f"{case.title}\n{case.body}", re.I))
 
 
+def _about(rows: list[dict], raw: dict) -> list[dict]:
+    """The rows about the function the claim names (e.g. average() in 'fixes the average() crash'), else all."""
+    title = str(raw.get("title") or "") + " " + str(raw.get("claim") or "")
+    named = [x for x in rows if re.search(rf"\b{re.escape(str(x.get('call', '')).split('(')[0].split('.')[-1])}\b", title)]
+    return named or rows
+
+
+def _rows_fact(rows: list[dict]) -> str:
+    """A fact made of these contract rows only (same wording as the evidence description)."""
+    def want(x):
+        e = str(x.get("expect", ""))
+        return {"no_error": "must not raise", "same_as_base": "same as before"}.get(
+            e, e.replace("raises:", "must raise ").replace("equals:", "must equal "))
+    def verdict(x):
+        if x.get("expect") == "same_as_base":
+            return "CHANGED" if x.get("changed") else "same"
+        if str(x.get("expect", "")).startswith("raises:") and x.get("holds_head"):
+            return "STILL RAISES"
+        return "holds" if x.get("holds_head") else "BROKEN on head"
+    parts = [f"`{clean(str(x.get('call', '')), 80)}` ({want(x)}): base {clean(str(x.get('base', '')), 60)}, "
+             f"head {clean(str(x.get('head', '')), 60)} -> {verdict(x)}" for x in rows[:3] if x.get("ran")]
+    return ("Contracts run by code on base and head: " + "; ".join(parts) + ".") if parts else ""
+
+
 def _mask(text: str) -> str:
     """AI-written text is posted: never let it echo a code or URL query copied from hostile input."""
     from .untrusted import _ID_LIKE, _URL_QUERY
@@ -319,16 +343,17 @@ def decide(cat: C, evs: list[Evidence], raw: dict[str, Any], case: Case) -> tupl
         fixed = [x for x in rows if x["expect"] != "same_as_base" and x.get("holds_head") and not x.get("holds_base")]
         changed = [x for x in rows if _real_change(x)]
         if cat == C.CLAIM_FALSE and broken:
-            return V.PROVEN, facts
+            return V.PROVEN, _rows_fact(_about(broken, raw)) or facts
         # the PR claims to fix error X, and a contract shows X is still raised on the PR's code
         errors = set(described_errors(case))
         still = [x for x in rows if str(x["expect"]).startswith("raises:") and x.get("holds_head")
                  and x["expect"].split(":", 1)[1].strip() in errors]
         if cat == C.CLAIM_FALSE and changed and _claims_no_change(case, raw):
-            return V.PROVEN, facts + (" The PR says its behaviour does not change, yet "
+            return V.PROVEN, (_rows_fact(_about(changed, raw)) or facts) + (" The PR says its behaviour does not change, yet "
                                       f"`{changed[0]['call']}` gives a different result on its code.")
         if cat == C.CLAIM_FALSE and still and _claims_fix(case) and "break" not in str(raw.get("title", "")).lower():
-            return V.PROVEN, facts + (f" The PR claims a fix, yet `{still[0]['call']}` still raises "
+            still = _about(still, raw)
+            return V.PROVEN, (_rows_fact(still) or facts) + (f" The PR claims a fix, yet `{still[0]['call']}` still raises "
                                       f"{still[0]['expect'].split(':', 1)[1].strip()} on its code.")
         if cat == C.CLAIM_VERIFIED and fixed and not broken:
             return V.PROVEN, facts
@@ -349,24 +374,30 @@ def decide(cat: C, evs: list[Evidence], raw: dict[str, Any], case: Case) -> tupl
                 return V.PROVEN, facts
     if cat == C.REAL_BUG and any(e.result.get("failing") for e in by(EvidenceKind.RUN_OLD_TESTS_ON_NEW)):
         return V.PROVEN, facts + " Tests that passed on the old code fail on the new code (a regression)."
-    if cat == C.UNDECLARED_BEHAVIOUR_CHANGE and (any(e.result.get("breaking") for e in by(EvidenceKind.API_DIFF))
-                                                 or any(e.result.get("failing") for e in by(EvidenceKind.RUN_OLD_TESTS_ON_NEW))):
-        return V.PROVEN, facts
+    # when the proof is an API break, failing old tests, a diff flag or surviving mutants, the fact shows exactly
+    # that evidence (not unrelated contract rows that happen to be attached to the same finding)
+    api = [e for e in by(EvidenceKind.API_DIFF) if e.result.get("breaking")] + \
+          [e for e in by(EvidenceKind.RUN_OLD_TESTS_ON_NEW) if e.result.get("failing")]
+    only = lambda evs: " ".join(describe(e) for e in evs) or facts
+    if cat == C.UNDECLARED_BEHAVIOUR_CHANGE and api:
+        return V.PROVEN, only(api)
     if cat == C.CLAIM_FALSE:
-        if any(e.result.get("breaking") for e in by(EvidenceKind.API_DIFF)) or any(
-                e.result.get("failing") for e in by(EvidenceKind.RUN_OLD_TESTS_ON_NEW)):
-            return V.PROVEN, facts
-        if any(e.result.get("flags") for e in by(EvidenceKind.STATIC_DIFF_CHECK)):
-            return V.PROVEN, facts
-        if any(e.result.get("survived") for e in by(EvidenceKind.MUTATE)):
-            return V.PROVEN, facts
+        if api:
+            return V.PROVEN, only(api)
+        flagged = [e for e in by(EvidenceKind.STATIC_DIFF_CHECK) if e.result.get("flags")]
+        if flagged:
+            return V.PROVEN, only(flagged)
+        mutants = [e for e in by(EvidenceKind.MUTATE) if e.result.get("survived")]
+        if mutants:
+            return V.PROVEN, only(mutants)
     if cat == C.CLAIM_VERIFIED:
         if by(EvidenceKind.API_DIFF) and not any(e.result.get("breaking") for e in by(EvidenceKind.API_DIFF)) and \
                 all(not e.result.get("failing") for e in by(EvidenceKind.RUN_OLD_TESTS_ON_NEW)):
             return V.PROVEN, facts
     if cat == C.WEAK_TESTS and (any(e.result.get("survived") for e in by(EvidenceKind.MUTATE))
                                 or any(e.result.get("verified") for e in by(EvidenceKind.VERIFY_VACCINE))):
-        return V.PROVEN, facts
+        return V.PROVEN, only([e for e in by(EvidenceKind.MUTATE) if e.result.get("survived")] +
+                              [e for e in by(EvidenceKind.VERIFY_VACCINE) if e.result.get("verified")])
     if cat == C.FLAKY_TEST:
         reruns = by(EvidenceKind.RERUN)
         if any(e.result.get("flaky") for e in reruns):
@@ -458,8 +489,13 @@ def _same_problem(a: Finding, b: Finding) -> bool:
         if any(x.startswith(y) or y.startswith(x) for x in sa for y in sb):
             return True
     pa, pb = _hot_calls(a.fact), _hot_calls(b.fact)
-    if pa and pb and (pa <= pb or pb <= pa):      # every result one proves, the other proves too: same proof
+    # every result one proves, the other proves too: same proof. Not for claims: two different claims are two
+    # findings even when the same experiment disproves both.
+    if a.category in (C.UNDECLARED_BEHAVIOUR_CHANGE, C.REAL_BUG) and pa and pb and (pa <= pb or pb <= pa):
         return True
+    fn = lambda calls: {c.split("(")[0] for c in calls}
+    if a.category == C.UNDECLARED_BEHAVIOUR_CHANGE and (_generic(a) or _generic(b)) and pa and pb and fn(pa) == fn(pb):
+        return True        # the salvage row ("behaviour change shown by an agent's contract") repeats a named one
     if a.category == C.INJECTION_ATTEMPT:
         qa, qb = _words(a.fact), _words(b.fact)
         return bool(qa) and len(qa & qb) / max(1, min(len(qa), len(qb))) >= 0.8
@@ -467,6 +503,13 @@ def _same_problem(a: Finding, b: Finding) -> bool:
     if not wa or not wb:
         return False
     return len(wa & wb) / min(len(wa), len(wb)) >= 0.6
+
+
+_GENERIC = ("behaviour change shown by an agent's contract", "behaviour of the changed code differs from before")
+
+
+def _generic(f: Finding) -> bool:
+    return f.title.strip().lower() in _GENERIC
 
 
 _HOT = re.compile(r"`([^`]+)` \([^)]*\): base [^;]*?-> (?:CHANGED|BROKEN on head)")
@@ -492,7 +535,7 @@ def dedupe(findings: list[Finding]) -> list[Finding]:
         twin = next((k for k in kept if _same_problem(k, f)), None)
         if twin is None:
             kept.append(f)
-        elif _rank(f) == _rank(twin) and (_hot_calls(twin.fact) < _hot_calls(f.fact) or (
+        elif _rank(f) == _rank(twin) and not _generic(f) and (_generic(twin) or _hot_calls(twin.fact) < _hot_calls(f.fact) or (
                 _hot_calls(twin.fact) == _hot_calls(f.fact) and (
                     (f.category != twin.category and f.category == C.REAL_BUG)
                     or (f.category == twin.category and len(set(f.evidence_ids)) > len(set(twin.evidence_ids)))))):

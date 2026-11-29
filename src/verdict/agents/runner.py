@@ -632,7 +632,9 @@ class CaseRunner:
                                    meta={"from_cases": {i["body"]["call"]: i["source_case"] for i in contracts}})
             src_of = {i["body"]["call"]: i["source_case"] for i in contracts}
             for row in ev.result.get("contracts", []) if ev.valid else []:
-                if row.get("ran") and row.get("holds_base") and not row.get("holds_head"):
+                # a call that no longer fits the signature (TypeError) is an API change, reported as such
+                if row.get("ran") and row.get("holds_base") and not row.get("holds_head") \
+                        and row.get("head_error") != "TypeError":
                     src = next((v for k, v in src_of.items() if k.endswith(row["call"]) or row["call"].endswith(
                         k.split(".", 1)[-1])), "an earlier case")
                     raws.append({"category": "real_bug", "title": f"the bug proven in case {src} is back: {row['call']}",

@@ -1,7 +1,7 @@
 # Verdict — Don't trust it. Replay it.
 
 [![tests](https://github.com/mra-2007/softcheck/actions/workflows/ci.yml/badge.svg)](https://github.com/mra-2007/softcheck/actions/workflows/ci.yml)
-![274 tests](https://img.shields.io/badge/tests-274-c9a24a)
+![275 tests](https://img.shields.io/badge/tests-275-c9a24a)
 ![Trap Pack 3/3](https://img.shields.io/badge/Trap%20Pack-3%2F3%2C%200%20leaks-6fae7f)
 ![licence MIT](https://img.shields.io/badge/licence-MIT-8f877a)
 
@@ -208,7 +208,7 @@ search and AI review.
 ## Docs
 
 [AGENT.md](AGENT.md) (architecture, agents, tools, models) · [SAFETY.md](SAFETY.md) (guardrails, kill switch,
-monitoring, audit trail) · `traces/` (real run logs) · `tests/` (274 tests, Trap Pack results)
+monitoring, audit trail) · `traces/` (real run logs) · `tests/` (275 tests, Trap Pack results)
 
 ## Developer setup
 

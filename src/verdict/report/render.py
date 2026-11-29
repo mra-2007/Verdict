@@ -43,7 +43,7 @@ _HEADLINE = [   # (categories, icon, singular, plural) in the order a reviewer c
     ({FindingCategory.CLAIM_VERIFIED}, "✅", "claim verified", "claims verified"),
 ]
 _PROOF_ROW = re.compile(r"`([^`]{1,90})`[^`;]*?: base (returned|raised) (.+?), head (returned|raised) (.+?) -> "
-                        r"(CHANGED|BROKEN on head|BROKEN|holds|fixed on head|fixed)")
+                        r"(CHANGED|BROKEN on head|BROKEN|STILL RAISES|holds|fixed on head|fixed)")
 
 
 def short_proof(fact: str) -> str:
@@ -54,7 +54,8 @@ def short_proof(fact: str) -> str:
         sign = {"returned": "", "raised": "raised "}
         b = (("raised " if m.group(2) == "raised" else "") + before.strip())[:40]
         a = (("raised " if m.group(4) == "raised" else "") + after.strip())[:40]
-        return f"`{call}` → before: {b} · now: {a} · **{status.split(' ')[0]}**"
+        shown = status if status == "STILL RAISES" else status.split(' ')[0]
+        return f"`{call}` → before: {b} · now: {a} · **{shown}**"
     first = re.split(r"(?<=[.!?])\s", (fact or "").strip(), maxsplit=1)[0]
     return _cell(first, 170)
 
