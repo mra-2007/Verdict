@@ -223,6 +223,7 @@ def test_proven_contracts_become_verified_tests_and_one_liners(tmp_path, monkeyp
     pr = json.loads((tmp_path / "outbox" / "prot" / "03-draft-pr.json").read_text())
     body = json.dumps(pr)
     assert "assert total([1.006]) == 1.01" in body
+    assert "fails on the changed code" in body and "fails on this PR" not in body  # a fix PR is not the broken code
 
 
 def test_honesty_ledger_tracks_author_across_prs(tmp_path, monkeypatch):

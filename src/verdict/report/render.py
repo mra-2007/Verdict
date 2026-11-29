@@ -245,7 +245,7 @@ def render_draft_pr(verdict: Verdict, files: dict[str, str]) -> tuple[str, str]:
             lines.append(f"- `{f.vaccine['path']}` — {_cell(f.fact, 250)} (evidence {f.vaccine.get('evidence_id')})")
         if f.regression_test:
             t = f.regression_test
-            what = ("passes on the base branch and **fails on this PR** (it catches this change)" if t["kind"] ==
+            what = ("passes on the base branch and **fails on the changed code** (it catches this change)" if t["kind"] ==
                     "regression" else "fails today and **passes once the promised fix really exists**")
             lines.append(f"- `{t['path']}` — generated from a proven contract; {what} "
                          f"(evidence {t['evidence_id']}). {_cell(f.title, 120)}")
