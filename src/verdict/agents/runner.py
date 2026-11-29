@@ -993,6 +993,32 @@ class CaseRunner:
                                        data={"collision": clean(str(exc), 200)}))
             return []
         out: list[dict[str, Any]] = []
+        tip = c.meta.get("base_tip")
+        branch = c.meta.get("base_branch") or "the base branch"
+
+        def row(number, title: str, why: str, ev, up_to_date: bool = False) -> dict[str, Any]:
+            r = ev.result or {}
+            status = ("textual" if r.get("textual_conflict") else "conflict" if r.get("semantic_conflict")
+                      else "clean" if ev.valid else "error")
+            self.trace.emit(TraceEvent(case_id=c.case_id, actor="collision", type=TraceType.TOOL_CALL,
+                                       data={"tool": "merge_check", "pr": number, "why": why, "status": status,
+                                             "evidence_id": ev.evidence_id}))
+            return {"number": number, "title": clean(title, 120), "why": why, "status": status,
+                    "evidence_id": ev.evidence_id, "new_failures": r.get("new_failures", []),
+                    "conflicts": r.get("conflicts", []), "a": r.get("a"), "b": r.get("b"),
+                    "merged_run": r.get("merged_run"), "first_failure": clean(r.get("first_failure") or "", 300),
+                    "up_to_date": up_to_date}
+
+        try:
+            stale = bool(tip) and not gitops.is_ancestor(self.judge.repo, tip, c.head_ref)
+        except Exception:
+            stale = False
+        if stale and not self.policy.kill_switch_active(c.case_id):
+            # the base branch moved on since this PR branched: does merging it TODAY already break something?
+            ev = self.judge.merge_check(c.head_ref, tip)
+            if (ev.result or {}).get("semantic_conflict") or (ev.result or {}).get("textual_conflict"):
+                out.append(row(branch, "", f"`{branch}` has moved on since this PR branched; merging it today breaks "
+                                           "tests that pass on both", ev))
         for o in (c.meta.get("open_prs") or [])[:10]:
             if len(out) >= limit or self.policy.kill_switch_active(c.case_id):
                 break
@@ -1005,17 +1031,8 @@ class CaseRunner:
                 continue                     # that PR's commits are not here (not fetched): nothing to test
             if not why:
                 continue
-            ev = self.judge.merge_check(c.head_ref, head)
-            r = ev.result or {}
-            status = ("textual" if r.get("textual_conflict") else "conflict" if r.get("semantic_conflict")
-                      else "clean" if ev.valid else "error")
-            out.append({"number": o.get("number"), "title": clean(str(o.get("title") or ""), 120), "why": why,
-                        "status": status, "evidence_id": ev.evidence_id, "new_failures": r.get("new_failures", []),
-                        "conflicts": r.get("conflicts", []), "a": r.get("a"), "b": r.get("b"),
-                        "merged_run": r.get("merged_run"), "first_failure": clean(r.get("first_failure") or "", 300)})
-            self.trace.emit(TraceEvent(case_id=c.case_id, actor="collision", type=TraceType.TOOL_CALL,
-                                       data={"tool": "merge_check", "pr": o.get("number"), "why": why,
-                                             "status": status, "evidence_id": ev.evidence_id}))
+            out.append(row(o.get("number"), str(o.get("title") or ""), why,
+                           self.judge.merge_check(c.head_ref, head, tip=tip if stale else None), up_to_date=stale))
         return out
 
     def _collision_only(self, tracker: BudgetTracker) -> Verdict:
@@ -1340,7 +1357,7 @@ class CaseRunner:
         if collision_mode:
             cols = getattr(self, "collisions", []) or []
             bad = [x for x in cols if x["status"] == "conflict"]
-            summary = ("[code] Collision check: " + (f"breaks when merged with {', '.join('#' + str(x['number']) for x in bad)}"
+            summary = ("[code] Collision check: " + (f"breaks when merged with {', '.join(_pr_ref(x['number']) for x in bad)}"
                        if bad else f"{len(cols)} overlapping open PR(s) merged and tested, no conflict" if cols
                        else "no open PR touches the code this PR changes"))
         elif referee_mode:
@@ -1470,6 +1487,10 @@ class CaseRunner:
                                          "cost": tracker.cost.model_dump(), "stop_reasons": self.stop_reasons,
                                          "evidence_sha256": verdict.evidence_sha256}))
         return verdict
+
+
+def _pr_ref(number) -> str:
+    return f"#{number}" if isinstance(number, int) or str(number).isdigit() else f"today's {number}"
 
 
 def _signature(case: Case, f) -> str:

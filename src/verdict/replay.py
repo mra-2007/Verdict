@@ -94,7 +94,7 @@ def _rerun(judge: Judge | None, kind: str, inputs: dict[str, Any], case: Case) -
             raise RuntimeError("contract replay did not produce valid evidence")
         return evidence.result
     if kind == "merge_check":
-        return judge.merge_check(i["a"], i["b"]).result
+        return judge.merge_check(i["a"], i["b"], tip=i.get("tip")).result
     if kind == "divergence":
         return judge.divergence(i["base"], i["head"], i["call"], module=i.get("module")).result
     if kind == "run_tests":

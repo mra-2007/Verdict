@@ -131,6 +131,7 @@ def _question_case(payload: dict[str, Any], repo: str, client, reader) -> Case:
     if COLLISION_CMD.match(question):   # '@verdict collisions': merge with overlapping open PRs and test
         meta = {"author": pr.user.login if pr.user else "", "event": "issue_comment", "mode": "collision",
                 "collision_by": user.get("login", ""), "comment_id": comment.get("id"),
+                "base_branch": getattr(pr.base, "ref", "") or "",
                 "open_prs": _open_prs(reader, number, getattr(pr.base, "ref", None))}
         return Case(case_id=f"collision-{number}-{comment.get('id')}", type=CaseType.PR, repo=repo,
                     source=CaseSource.GITHUB, base_ref=pr.base.sha, head_ref=pr.head.sha, pr_number=number,
@@ -170,6 +171,7 @@ def case_from_event(event_name: str, payload: dict[str, Any], client=None, reade
         comments = _review_comments(reader, int(pr["number"]))
         if comments:                       # other reviewers already commented: the referee checks them too
             meta["review_comments"] = comments
+        meta["base_branch"] = (pr.get("base") or {}).get("ref") or ""
         others = _open_prs(reader, int(pr["number"]), (pr.get("base") or {}).get("ref"))
         if others:                         # other open PRs: the collision check merges the overlapping ones
             meta["open_prs"] = others

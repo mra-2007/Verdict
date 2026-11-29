@@ -101,3 +101,19 @@ def test_collision_command_and_pr_events_list_open_prs():
     from tests.test_triggers import pr_event
     pr = case_from_event("pull_request_target", pr_event(), reader=_Reader())
     assert pr.meta["open_prs"][0]["number"] == 22
+
+
+def test_failures_from_a_moved_base_branch_are_not_blamed_on_the_other_pr(tmp_path):
+    """The base branch moved on since this PR branched (a new test there uses the old API): merging this PR TODAY
+    breaks that test - reported as its own row - and only the real collision is blamed on the other PR."""
+    repo, base, a, b = build_collision_repo()
+    tip = _commit(repo, {"tests/test_main_moved.py": "from pricing import apply_discount\n\n\n"
+                         "def test_half_price():\n    assert apply_discount(200, 50) == 100.0\n"}, "test on main")
+    case = Case(case_id="col-2", type=CaseType.PR, repo=repo, base_ref=base, head_ref=a, pr_number=21,
+                meta={"mode": "collision", "base_branch": "main", "base_tip": tip,
+                      "open_prs": [{"number": 22, "title": "loyalty", "head_sha": b}]})
+    r = CaseRunner(case, ScriptedLLM([]), judge=Judge(repo), trace=ListTrace(), traces_dir=str(tmp_path))
+    rows = {x["number"]: x for x in r._collisions()}
+    assert rows["main"]["status"] == "conflict" and rows["main"]["new_failures"] == ["tests.test_main_moved::test_half_price"]
+    assert rows[22]["status"] == "conflict" and rows[22]["new_failures"] == ["tests.test_loyalty::test_loyalty_price"]
+    assert rows[22]["up_to_date"] is True

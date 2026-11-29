@@ -96,3 +96,10 @@ def merge_commit(repo: str, a: str, b: str) -> tuple[str | None, list[str]]:
             git(wt, "merge", "--abort", check=False)
             return None, files or ["(git could not merge)"]
         return git(wt, "rev-parse", "HEAD").strip(), []
+
+
+def is_ancestor(repo: str, a: str, b: str) -> bool:
+    """Is commit `a` already contained in `b`?"""
+    env = {**os.environ, **GIT_ENV}
+    return subprocess.run(["git", "-C", repo, "merge-base", "--is-ancestor", a, b], capture_output=True,
+                          env=env).returncode == 0

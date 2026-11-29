@@ -108,7 +108,8 @@ def render_comment(verdict: Verdict, case: Case | None = None) -> str:
     from .graph import section as graph_section
     lines += graph_section(verdict, case)
     lines += _collision_lines(verdict.collisions or [], verdict.case_id,
-                              "### 🧩 Collision check: open PRs that touch the same code, merged with this one and tested")
+                              "### 🧩 Collision check: merged with today's base branch and with open PRs that touch "
+                              "the same code, then tested")
     if verdict.referee:
         lines += _referee_lines(verdict.referee, verdict.case_id,
                                 "### 🧑‍⚖️ Referee: other reviewers' comments, checked by running code")
@@ -318,19 +319,23 @@ def _collision_lines(cols: list[dict], case_id: str, heading: str) -> list[str]:
     lines = [heading, "", "| PR | Why it was checked | Each alone | Merged with this PR | Verdict |", "|---|---|---|---|---|"]
     for x in cols:
         icon, word = _COLLISION.get(x["status"], ("•", x["status"]))
-        alone = f"this PR: {_run_text(x.get('a'))}<br>#{x['number']}: {_run_text(x.get('b'))}"
+        is_pr = isinstance(x["number"], int) or str(x["number"]).isdigit()
+        ref = f"#{x['number']}" if is_pr else f"today's `{_cell(x['number'], 40)}`"
+        me = "this PR (up to date with the base branch)" if x.get("up_to_date") else "this PR"
+        alone = f"{me}: {_run_text(x.get('a'))}<br>{ref}: {_run_text(x.get('b'))}"
         if x["status"] == "conflict":
-            merged = (", ".join(f"`{_cell(t, 70)}`" for t in x["new_failures"][:3]) + " **fail**"
+            merged = (", ".join(f"`{_cell(t.rsplit('::', 1)[-1], 60)}`" for t in x["new_failures"][:3])
+                      + (f" +{len(x['new_failures']) - 3}" if len(x["new_failures"]) > 3 else "") + " **fail**"
                       + (f"<br><sub>{_cell(x.get('first_failure'), 160)}</sub>" if x.get("first_failure") else ""))
         elif x["status"] == "textual":
             merged = "conflicting edits in " + ", ".join(f"`{_cell(f, 60)}`" for f in x.get("conflicts", [])[:3])
             alone = "—"
         else:
             merged = _run_text(x.get("merged_run"))
-        lines.append(f"| #{x['number']} {_cell(x.get('title'), 60)} | {_cell(x['why'], 120)} | {alone} | {merged} | "
+        lines.append(f"| {ref} {_cell(x.get('title'), 60) if x.get('title') else ''} | {_cell(x['why'], 160)} | {alone} | {merged} | "
                      f"{icon} {word} |")
     evs = ", ".join(x["evidence_id"] for x in cols if x.get("evidence_id"))
-    lines += ["", f"<sub>A conflict counts only when a test passes on each PR alone and fails on the merged code, twice. "
+    lines += ["", f"<sub>A conflict counts only when a test passes on each side alone and fails on the merged code, twice. "
                   f"The merge exists only in Verdict's sandbox; nothing was pushed. Evidence: {evs or '—'} · re-check "
                   f"without AI: `verdict replay {case_id}`.</sub>", ""]
     return lines
@@ -339,7 +344,8 @@ def _collision_lines(cols: list[dict], case_id: str, heading: str) -> list[str]:
 def render_collisions(verdict: Verdict, case: Case) -> str:
     """Reply to '@verdict collisions'."""
     cols = verdict.collisions or []
-    lines = ["### 🧩 Verdict collision check — open PRs merged with this one and tested", ""]
+    lines = ["### 🧩 Verdict collision check — this PR merged with today's base branch and with open PRs that touch "
+             "the same code, then tested", ""]
     if case.meta.get("collision_by"):
         lines += [f"Requested by @{_cell(case.meta['collision_by'], 40)}.", ""]
     lines += _collision_lines(cols, verdict.case_id, "")[1:] if cols else \

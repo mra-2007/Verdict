@@ -834,10 +834,23 @@ class Judge:
         return self._record(EvidenceKind.CHECK_CONTRACTS, inputs, result, valid=result["ran"] > 0,
                             reason=None if result["ran"] else "no contract could import its function")
 
-    def merge_check(self, a: str, b: str) -> Evidence:
+    def merge_check(self, a: str, b: str, tip: str | None = None) -> Evidence:
         """Do two changes break only when merged? Tests run on A, on B and on A merged with B (a local merge
-        commit, nothing pushed). A semantic conflict = tests that pass on both alone and fail, twice, merged."""
-        inputs = {"a": a, "b": b}
+        commit, nothing pushed). A semantic conflict = tests that pass on both alone and fail, twice, merged.
+        With `tip` (today's base branch), A and B are each first brought up to date with it, so failures that
+        come from the base branch having moved on are not blamed on the other change."""
+        inputs = {"a": a, "b": b, "tip": tip}
+
+        def current(x: str) -> tuple[str | None, list[str]]:
+            if not tip or gitops.is_ancestor(self.repo, tip, x):
+                return x, []
+            return gitops.merge_commit(self.repo, x, tip)
+        a, ca = current(a)
+        b, cb = current(b) if a else (None, [])
+        if a is None or b is None:
+            return self._record(EvidenceKind.MERGE_CHECK, inputs, {"textual_conflict": True, "with_base": True,
+                                                                   "conflicts": (ca or cb)[:10],
+                                                                   "semantic_conflict": False, "new_failures": []})
         merged, conflicts = gitops.merge_commit(self.repo, a, b)
         if merged is None:
             return self._record(EvidenceKind.MERGE_CHECK, inputs, {"textual_conflict": True,

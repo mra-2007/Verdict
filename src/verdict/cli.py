@@ -332,6 +332,21 @@ def _use_merge_base(case, repo_path: str) -> None:
         print(f"Comparing with the merge base {mb[:10]} (the base branch moved on since the PR branched).")
 
 
+def _base_tip(case, repo_path: str) -> None:
+    """Today's tip of the PR's base branch (the Action checks out full history): the collision check brings
+    changes up to date with it before blaming another PR."""
+    from .judge import gitops
+    branch = case.meta.get("base_branch")
+    if getattr(case.type, "value", case.type) != "pr" or not branch:
+        return
+    for ref in (f"origin/{branch}", branch):
+        try:
+            case.meta["base_tip"] = gitops.resolve(repo_path, ref)
+            return
+        except gitops.GitError:
+            continue
+
+
 def _fetch_open_prs(case, repo_path: str, limit: int = 6) -> None:
     """Fetch the commits of other open PRs as data (never run here) for the collision check. A PR whose
     commits cannot be fetched (private repo without credentials, deleted fork) is simply not checked."""
@@ -391,6 +406,7 @@ def cmd_event(a) -> int:
             print(f"Commit {case.head_ref} is not in {a.repo_path}; running text-only.")
     if judge is not None:
         _use_merge_base(case, a.repo_path)
+        _base_tip(case, a.repo_path)
         if case.meta.get("open_prs"):
             _fetch_open_prs(case, a.repo_path)
     policy = VerdictPolicy(case, sandbox_enabled=judge is not None,
