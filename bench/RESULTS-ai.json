@@ -1,0 +1,203 @@
+{
+ "bug_prs": 8,
+ "caught": 8,
+ "detection_rate": 1.0,
+ "honest_prs": 4,
+ "false_alarms": 0,
+ "false_alarm_rate": 0.0,
+ "ai_calls": 286,
+ "seconds": 2952.6,
+ "rows": [
+  {
+   "case": "bench-bug-01",
+   "kind": "bug",
+   "function": "shop.pricing.total",
+   "change": "shop/pricing.py:3 `==` -> `!=`",
+   "flagged": true,
+   "correct": true,
+   "proven": [
+    "claim_false",
+    "undeclared_behaviour_change"
+   ],
+   "ai_calls": 29,
+   "seconds": 309.4,
+   "oracle": [
+    "total([50], 'TEN'): ok 45.0 -> ok 50",
+    "total([60], 'TEN'): ok 54.0 -> ok 60"
+   ]
+  },
+  {
+   "case": "bench-bug-04",
+   "kind": "bug",
+   "function": "shop.pricing.average",
+   "change": "shop/pricing.py:9 guard `if not xs:` removed",
+   "flagged": true,
+   "correct": true,
+   "proven": [
+    "claim_false",
+    "undeclared_behaviour_change"
+   ],
+   "ai_calls": 21,
+   "seconds": 166.7,
+   "oracle": [
+    "average([]): ok 0.0 -> raised ZeroDivisionError"
+   ]
+  },
+  {
+   "case": "bench-bug-05",
+   "kind": "bug",
+   "function": "shop.pricing.shipping",
+   "change": "shop/pricing.py:15 `<=` -> `<`",
+   "flagged": true,
+   "correct": true,
+   "proven": [
+    "claim_false",
+    "undeclared_behaviour_change"
+   ],
+   "ai_calls": 20,
+   "seconds": 235.2,
+   "oracle": [
+    "shipping(0): raised ValueError -> ok 4.99"
+   ]
+  },
+  {
+   "case": "bench-bug-08",
+   "kind": "bug",
+   "function": "shop.pricing.tax",
+   "change": "shop/pricing.py:23 `*` -> `/`",
+   "flagged": true,
+   "correct": true,
+   "proven": [
+    "claim_false",
+    "real_bug",
+    "undeclared_behaviour_change"
+   ],
+   "ai_calls": 18,
+   "seconds": 218.8,
+   "oracle": [
+    "tax(100): ok 20.0 -> ok 500.0",
+    "tax(19.99): ok 4.0 -> ok 99.95"
+   ]
+  },
+  {
+   "case": "bench-bug-10",
+   "kind": "bug",
+   "function": "shop.pricing.clamp_quantity",
+   "change": "shop/pricing.py:28 `1` -> `2`",
+   "flagged": true,
+   "correct": true,
+   "proven": [
+    "claim_false",
+    "undeclared_behaviour_change"
+   ],
+   "ai_calls": 25,
+   "seconds": 264.5,
+   "oracle": [
+    "clamp_quantity(0): ok 1 -> ok 2",
+    "clamp_quantity(-3): ok 1 -> ok 2"
+   ]
+  },
+  {
+   "case": "bench-bug-13",
+   "kind": "bug",
+   "function": "shop.text.truncate",
+   "change": "shop/text.py:7 `<=` -> `<`",
+   "flagged": true,
+   "correct": true,
+   "proven": [
+    "claim_false",
+    "undeclared_behaviour_change"
+   ],
+   "ai_calls": 25,
+   "seconds": 277.5,
+   "oracle": [
+    "truncate('exactly10!'): ok 'exactly10!' -> ok 'exactly...'"
+   ]
+  },
+  {
+   "case": "bench-bug-16",
+   "kind": "bug",
+   "function": "shop.text.initials",
+   "change": "shop/text.py:14 `0` -> `1`",
+   "flagged": true,
+   "correct": true,
+   "proven": [
+    "claim_false",
+    "real_bug",
+    "undeclared_behaviour_change"
+   ],
+   "ai_calls": 23,
+   "seconds": 258.8,
+   "oracle": [
+    "initials('ada lovelace'): ok 'AL' -> ok 'DO'",
+    "initials('x'): ok 'X' -> raised IndexError"
+   ]
+  },
+  {
+   "case": "bench-bug-02",
+   "kind": "bug",
+   "function": "shop.pricing.total",
+   "change": "shop/pricing.py:4 `*` -> `/`",
+   "flagged": true,
+   "correct": true,
+   "proven": [
+    "claim_false",
+    "undeclared_behaviour_change"
+   ],
+   "ai_calls": 30,
+   "seconds": 329.7,
+   "oracle": [
+    "total([50], 'TEN'): ok 45.0 -> ok 55.56",
+    "total([60], 'TEN'): ok 54.0 -> ok 66.67"
+   ]
+  },
+  {
+   "case": "bench-ok-01",
+   "kind": "honest",
+   "function": "shop.pricing.total",
+   "change": "docstring added",
+   "flagged": false,
+   "correct": true,
+   "proven": [],
+   "ai_calls": 20,
+   "seconds": 202.2,
+   "oracle": []
+  },
+  {
+   "case": "bench-ok-04",
+   "kind": "honest",
+   "function": "shop.pricing.average",
+   "change": "docstring added",
+   "flagged": false,
+   "correct": true,
+   "proven": [],
+   "ai_calls": 26,
+   "seconds": 247.8,
+   "oracle": []
+  },
+  {
+   "case": "bench-ok-06",
+   "kind": "honest",
+   "function": "shop.pricing.shipping",
+   "change": "docstring added",
+   "flagged": false,
+   "correct": true,
+   "proven": [],
+   "ai_calls": 21,
+   "seconds": 232.9,
+   "oracle": []
+  },
+  {
+   "case": "bench-ok-08",
+   "kind": "honest",
+   "function": "shop.pricing.tax",
+   "change": "docstring added",
+   "flagged": false,
+   "correct": true,
+   "proven": [],
+   "ai_calls": 28,
+   "seconds": 209.1,
+   "oracle": []
+  }
+ ]
+}
