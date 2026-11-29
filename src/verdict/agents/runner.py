@@ -465,7 +465,10 @@ class CaseRunner:
             errors = described_errors(c)
             text = f"{c.title}\n{c.body}\n{c.meta.get('linked_issue', '')}"
             claims_fix = bool(re.search(r"\bfix(e[sd])?\b", text, re.I))
-            if claims_fix and errors and self.judge.adapter.name == "python" and \
+            probed = any(e.inputs.get("source") == "claim check" and any(
+                x.get("ran") and not x.get("holds_head") and x.get("head_error") for x in e.result.get("contracts", []))
+                for e in self.toolbox.all_evidence() if e.kind == EvidenceKind.CHECK_CONTRACTS)
+            if claims_fix and errors and not probed and self.judge.adapter.name == "python" and \
                     not any(x["expect"] != "same_as_base" for x in agent_rows):
                 from ..judge.adapters.python import top_functions
                 with gitops_worktree(self.judge.repo, head) as wt:
@@ -803,6 +806,9 @@ class CaseRunner:
                 typed = self._typed_changed_functions()
                 if typed:       # fully annotated changed functions: the solver needs no AI to search them
                     plan.append(("solver_check", {"functions": [{"func": f} for f in typed]}))
+                probes = self._claim_probes()
+                if probes:      # the PR says it fixes an error the issue reproduces: re-run that reproduction
+                    plan.append(("claim_probe", {"contracts": probes}))
         elif self.case.ci_log:
             plan = [("parse_ci_log", {})]     # build failures / incidents with a log: the failing test ids up front
         else:
@@ -811,7 +817,12 @@ class CaseRunner:
             if self.policy.kill_switch_active(self.case.case_id):
                 break
             try:
-                view = self.toolbox.call(tool, args)
+                if tool == "claim_probe":      # run by code, labelled as Verdict's own claim check (not an agent's)
+                    ev = self.judge.check_contracts(self.case.base_ref, self.case.head_ref, args["contracts"],
+                                                    source="claim check")
+                    view = self.toolbox.ev_view(ev)
+                else:
+                    view = self.toolbox.call(tool, args)
                 ev = self.toolbox.evidence(view["evidence_id"])
                 summary = describe(ev) if ev else ""
                 hint = view.get("ml_hint")
@@ -861,6 +872,39 @@ class CaseRunner:
             self.trace.emit(TraceEvent(case_id=c.case_id, actor="baseline", type=TraceType.ERROR,
                                        data={"tool": "shadow_replay", "error": clean(str(exc), 200)}))
 
+    _CALL = re.compile(r"(?<![\w.])([A-Za-z_][A-Za-z0-9_]*)\(([^()\n]{0,80})\)")
+    _NOT_REPRO = {"print", "len", "range", "str", "int", "float", "list", "dict", "set", "tuple", "repr", "type"}
+    _NO_BREAKING = re.compile(r"no breaking changes?|non-breaking|backwards?[- ]compatible|"
+                              r"nothing (is )?broken|does(n't| not) break", re.I)
+
+    def _claim_probes(self) -> list[dict[str, str]]:
+        """Code-only claim check: the PR says it fixes something, and the issue/PR text shows the failing call and
+        the error (e.g. `average([])` ... ZeroDivisionError). Re-run that exact call on base and head."""
+        import ast
+        from .facts import _claims_fix, described_errors
+        c = self.case
+        errors = described_errors(c)
+        if not (_claims_fix(c) and errors):
+            return []
+        linked = c.meta.get("linked_issue") or {}
+        text = "\n".join(str(t) for t in (linked.get("title", "") if isinstance(linked, dict) else "",
+                                           linked.get("body", "") if isinstance(linked, dict) else str(linked),
+                                           c.body))
+        out: list[dict[str, str]] = []
+        for name, args in self._CALL.findall(text):
+            if name in self._NOT_REPRO or name.endswith(("Error", "Exception")) or not args.strip():
+                continue
+            try:
+                ast.literal_eval(f"({args},)" if args.strip() else "()")
+            except Exception:
+                continue
+            call = f"{name}({args})"
+            if all(call != o["call"] for o in out):
+                out.append({"call": call, "expect": "no_error"})
+            if len(out) >= 2:
+                break
+        return out
+
     def _typed_changed_functions(self) -> list[str]:
         """Changed module-level Python functions whose parameters are all annotated (max 3)."""
         if os.environ.get("VERDICT_SOLVER", "on").lower() in ("off", "0", "no"):
@@ -886,6 +930,7 @@ class CaseRunner:
     def _baseline_findings(self, baseline: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Problems proven by baseline checks are reported even if no agent mentioned them."""
         cited = {e for raw in self.raw_findings for e in (raw.get("evidence_ids") or [])}
+        from .facts import described_errors
         note = "Found by Verdict's automatic baseline checks (code, no AI)."
         raws = []
         if True:   # always scan: an agent's paraphrased quote cannot be verified, the exact code-found one can
@@ -910,9 +955,32 @@ class CaseRunner:
                 raws.append({"category": "undeclared_behaviour_change", "title": "existing tests fail on the new code"})
             elif b["kind"] == "mutate" and r.get("survived"):
                 raws.append({"category": "weak_tests", "title": "planted bugs not caught by the tests"})
+            elif b["kind"] == "claim_probe":
+                errs = set(described_errors(self.case))
+                still = [x for x in r.get("contracts", []) if x.get("ran") and not x.get("holds_head")
+                         and x.get("head_error") in errs and x.get("base_error") == x.get("head_error")]
+                name = str(still[0]["call"]).split("(", 1)[0] if still else ""
+                if not still or any(raw.get("category") == "claim_false" and name in str(raw.get("title", ""))
+                                    for raw in self.raw_findings):
+                    continue
+                err = still[0]["head_error"]
+                raws.append({"category": "claim_false",
+                             "title": f"PR claims a fix, yet `{still[0]['call']}` still raises {err}"})
             else:
                 continue
             raws[-1].update(evidence_ids=[b["evidence_id"]], assessment=note, confidence=0.7, source_agent="baseline")
+        # the PR says "no breaking changes" while code proved a breaking change: the claim itself is false
+        c = self.case
+        if c.type == CaseType.PR and self._NO_BREAKING.search(f"{c.title}\n{c.body}") and not any(
+                raw.get("category") == "claim_false" and "break" in str(raw.get("title", "")).lower()
+                for raw in self.raw_findings):
+            proof = [b["evidence_id"] for b in baseline if b["valid"] and (
+                (b["kind"] == "api_diff" and b["result"].get("breaking"))
+                or (b["kind"] == "run_old_tests_on_new" and b["result"].get("failing")))]
+            if proof:
+                raws.append({"category": "claim_false", "title": "PR claim 'no breaking changes' is false",
+                             "evidence_ids": proof, "assessment": note, "confidence": 0.9,
+                             "source_agent": "baseline"})
         return raws
 
     def _lead_goal(self) -> str:

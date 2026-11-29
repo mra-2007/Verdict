@@ -1,0 +1,30 @@
+"""Code-only claim checks: a 'fix' whose reproduction still fails, and a false 'no breaking changes'."""
+from types import SimpleNamespace
+
+from verdict.agents.runner import CaseRunner as Runner
+from verdict.models import Case
+
+
+def _runner(case):
+    r = Runner.__new__(Runner)
+    r.case = case
+    r.raw_findings = []
+    return r
+
+
+def test_probe_taken_from_linked_issue():
+    case = Case(case_id="c", type="pr", repo=".", title="Fix empty-cart crash", body="Fixes #1. No breaking changes.",
+                meta={"linked_issue": {"title": "average() crashes", "body": "average([]) raises ZeroDivisionError"}})
+    assert _runner(case)._claim_probes() == [{"call": "average([])", "expect": "no_error"}]
+
+
+def test_no_probe_without_fix_claim_or_error():
+    case = Case(case_id="c", type="pr", repo=".", title="Refactor", body="average([]) is slow")
+    assert _runner(case)._claim_probes() == []
+
+
+def test_no_breaking_claim_disproved_by_api_change():
+    case = Case(case_id="c", type="pr", repo=".", title="t", body="No breaking changes.")
+    base = [{"evidence_id": "E2", "kind": "api_diff", "valid": True, "result": {"breaking": ["calc.total"]}}]
+    raws = _runner(case)._baseline_findings(base)
+    assert any(x["category"] == "claim_false" and x["evidence_ids"] == ["E2"] for x in raws)
