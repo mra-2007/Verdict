@@ -98,7 +98,10 @@ def mermaid(verdict, case=None) -> str | None:
         vid = node(_id("V", r["id"]), f"{R_ICON.get(status, '')} {status.replace('_', ' ')}",
                    "good" if status == "confirmed" else ("bad" if status in ("refuted", "injection") else "warn"))
         evs = r.get("evidence_ids") or []
-        if not evs:
+        if not evs and r.get("missing"):
+            sym = node(_id("S", r["id"]), f"code search: {r['missing'][0]} not found", "ev")
+            edges += [f"{cid} --> {sym}", f"{sym} --> {vid}"]
+        elif not evs:
             edges.append(f"{cid} --> {vid}")
         for eid in evs[:2]:
             e = ev_node(eid)
