@@ -397,8 +397,12 @@ class CaseRunner:
         for e in evs:
             if e.kind == EvidenceKind.RUN_TESTS and e.valid and e.result.get("status") == "fail":
                 tests += [t for t in e.result.get("failing", []) if t not in tests]
-            if e.kind == EvidenceKind.PARSE_CI_LOG:
-                tests += [str(t).split()[-1] for t in e.result.get("failing", []) if str(t).split()]
+            if e.kind == EvidenceKind.PARSE_CI_LOG:     # "FAILED tests/x.py::test_y - assert 50 == 54.0" -> the test id
+                for t in e.result.get("failing", []):
+                    words = str(t).split()
+                    tid = next((w for w in words if "::" in w or w.endswith(".py")), None)
+                    if tid and tid not in tests:
+                        tests.append(tid)
         def runnable(t: str) -> str:          # "tests.test_calc::test_x" -> "tests/test_calc.py::test_x"
             mod, sep, name = t.partition("::")
             if sep and "/" not in mod and not mod.endswith(".py"):
@@ -1162,7 +1166,8 @@ class CaseRunner:
         if status != VerdictStatus.STOPPED and not self.policy.kill_switch_active(c.case_id) and not ask:
             try:
                 from . import fixit
-                fix = fixit.run(self, findings) or fixit.from_agent_evidence(self)
+                # failed builds / incidents: the agents' own verified patch or revert first (no extra AI call)
+                fix = fixit.from_agent_evidence(self) or fixit.run(self, findings)
             except Exception as exc:
                 self.trace.emit(TraceEvent(case_id=c.case_id, actor="fixit", type=TraceType.ERROR,
                                            data={"fixit": clean(str(exc), 300)}))
@@ -1223,11 +1228,14 @@ class CaseRunner:
                 "evidence_ids": [f.vaccine["evidence_id"] for f in vaccines] +
                                 [t["evidence_id"] for t in regression_tests] + ([fix["evidence_id"]] if fix else [])}))
         if fix and c.type in (CaseType.BUILD_FAILURE, CaseType.INCIDENT):
+            files = dict(fix["files"])
+            for t in regression_tests:          # the tests proven on this failure travel with the fix
+                files[t["path"]] = t["content"]
             actions.append(OutputAction(kind="open_draft_pr", payload={
                 "branch": f"agent/verdict-{c.case_id}", "base": c.head_ref or fix.get("base"), "draft": True,
-                "title": f"[verdict] verified fix for {c.case_id}", "files": dict(fix["files"]),
+                "title": f"[verdict] verified fix for {c.case_id}", "files": files,
                 "fix": {"evidence_id": fix["evidence_id"], "kind": fix["kind"], "paths": sorted(fix["files"])},
-                "evidence_ids": [fix["evidence_id"]]}))
+                "evidence_ids": [fix["evidence_id"]] + [t["evidence_id"] for t in regression_tests]}))
         docs = getattr(self, "docs_change", None)
         if docs and c.type == CaseType.ISSUE and status != VerdictStatus.STOPPED:
             actions.append(OutputAction(kind="open_draft_pr", payload={

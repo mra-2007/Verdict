@@ -59,3 +59,27 @@ def test_same_proof_is_one_finding_and_the_fuller_one_is_kept():
     out = dedupe([rounding, wrong_title, rename])
     assert [f.title for f in out] == ["rounding changed", "API breaking change: parameter renamed"]
     assert "E12" in out[1].evidence_ids
+
+
+def test_ci_log_line_gives_the_test_id_not_the_last_word():
+    """'FAILED tests/x.py::test_y - assert 50 == 54.0' must bisect with tests/x.py::test_y (not '54.0')."""
+    from verdict.models import CaseType, Evidence, EvidenceKind
+    case = Case(case_id="b", type=CaseType.BUILD_FAILURE, repo=".", head_ref="h", meta={"last_green": "g"})
+    r = _runner(case)
+    ev = Evidence(evidence_id="E1", kind=EvidenceKind.PARSE_CI_LOG, valid=True, inputs={}, result={
+        "failing": ["FAILED tests/test_calc.py::test_total_coupon - assert 50 == 54.0"]})
+    calls = []
+
+    class Box:
+        def all_evidence(self):
+            return [ev]
+
+        def call(self, tool, args):
+            calls.append((tool, args))
+            return {"valid": False, "result": {}}
+    r.toolbox, r.judge = Box(), object()
+    r.policy = SimpleNamespace(kill_switch_active=lambda cid: False)
+    r._fallback_note = lambda *a, **k: None
+    r.trace = SimpleNamespace(emit=lambda e: None)
+    assert r._failure_fallback() == []
+    assert calls and calls[0] == ("bisect", {"test": "tests/test_calc.py::test_total_coupon"})

@@ -109,7 +109,7 @@ def _apply_edits(files: dict[str, str], edits: list[dict]) -> dict[str, str]:
 def run(runner, findings: list[Finding]) -> dict[str, Any] | None:
     """Fix-it for a PR case. Returns the verified fix (files + evidence) or None."""
     c, judge, toolbox, trace = runner.case, runner.judge, runner.toolbox, runner.trace
-    if judge is None or c.type != CaseType.PR or not c.head_ref:
+    if judge is None or c.type not in (CaseType.PR, CaseType.BUILD_FAILURE, CaseType.INCIDENT) or not c.head_ref:
         return None
     if getattr(runner.policy, "sandbox_enabled", True) is False:
         return None

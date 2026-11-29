@@ -139,11 +139,16 @@ def render_comment(verdict: Verdict, case: Case | None = None) -> str:
                                     f"{f.regression_test['transition']}" for f in regs) + ")")
         if vaccines:
             bits.append(f"{len(vaccines)} test(s) that pass on this PR and catch planted bugs the suite missed")
-        lines += [f"🧪 **Draft PR with verified tests:** {'; '.join(bits)}.", ""]
+        if any(getattr(a, "kind", "") == "open_draft_pr" for a in (verdict.actions or [])):
+            lines += [f"🧪 **Draft PR with verified tests:** {'; '.join(bits)}.", ""]
+        else:
+            lines += [f"🧪 **Verified tests** (not published: no draft PR for this case): {'; '.join(bits)}.", ""]
     if verdict.fix:
         from ..agents.fixit import describe
         fx = {**verdict.fix, "files": {p: "" for p in verdict.fix.get("paths", [])}}
-        lines += [f"🔧 **Verified fix in the draft PR** (AI wrote it, code proved it): {_cell(describe(fx), 700)}", ""]
+        who = {"verify_fix": "AI wrote it, code proved it", "verify_patch": "the Build Doctor (AI) wrote it, code proved it",
+               "verify_revert": "a revert of the first bad commit, proved by code"}.get(fx.get("kind"), "proved by code")
+        lines += [f"🔧 **Verified fix in the draft PR** ({who}): {_cell(describe(fx), 700)}", ""]
     if verdict.hypotheses:
         lines += ["<details><summary>Hypotheses the agents investigated</summary>", ""]
         seen_h: set[str] = set()
