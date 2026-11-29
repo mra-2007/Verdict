@@ -68,6 +68,7 @@ class EvidenceKind(str, Enum):
     PARSE_CI_LOG = "parse_ci_log"
     VERIFY_VACCINE = "verify_vaccine"
     CHECK_CONTRACTS = "check_contracts"
+    DIVERGENCE = "divergence"
 
 
 class FindingCategory(str, Enum):
@@ -232,6 +233,7 @@ class Finding(BaseModel):
     reproduce: str | None = None      # one command anyone can run to see the fact for themselves
     source_agent: str = ""
     title: str = ""                   # short human label (claim text, test name, ...)
+    divergence: dict[str, Any] | None = None   # where old and new code part ways (traced by code, no AI)
 
 
 class Cost(BaseModel):

@@ -797,6 +797,8 @@ class CaseRunner:
             if not run_skeptic(findings, self.deps, case_text, rnd, counter):
                 break
 
+        if not self.policy.kill_switch_active(c.case_id):
+            self._divergences(findings)                           # where old and new code part ways
         if c.meta.get("review_comments") and not self.policy.kill_switch_active(c.case_id):
             self.referee_results = self._run_referee(tracker)     # other reviewers' comments, checked by code
         for board in self.boards.values():
@@ -877,9 +879,57 @@ class CaseRunner:
                                           "assessment": "The call from the question, run by code on base and head.",
                                           "source_agent": "baseline"})
         built = self._build(self.raw_findings)
+        self._divergences(built, limit=1)
         self.answer_text = clean(outcome.summary or "", 800)
         status = VerdictStatus.STOPPED if outcome.stop_reason == "kill_switch" else VerdictStatus.COMPLETE
         return self._finish(built, status, tracker, None)
+
+    _TRACE_CATEGORIES = ("undeclared_behaviour_change", "claim_false", "real_bug", "incident_cause", "culprit_commit")
+
+    def _divergences(self, findings: list[Finding], limit: int = 2) -> None:
+        """For proven behaviour differences, run the proving call line by line on both versions and record where
+        they part ways (judge/divergence.py; code only, no AI). At most `limit` traces per case."""
+        if self.judge is None or getattr(getattr(self.judge, "adapter", None), "name", "") != "python":
+            return
+        done: dict[str, Any] = {}
+        for f in findings:
+            if f.verdict != V.PROVEN or f.category.value not in self._TRACE_CATEGORIES or f.divergence:
+                continue
+            if self.policy.kill_switch_active(self.case.case_id):
+                return
+            pick = None
+            for eid in f.evidence_ids:
+                ev = self.toolbox.evidence(eid)
+                if not ev or ev.kind != EvidenceKind.CHECK_CONTRACTS or not ev.valid:
+                    continue
+                for row in (ev.result or {}).get("contracts", []):
+                    # a real difference on a call that fits both versions (a TypeError means the signature changed)
+                    if row.get("ran") and row.get("changed") and "TypeError" not in (row.get("base_error"),
+                                                                                     row.get("head_error")):
+                        pick = (ev.inputs.get("base"), ev.inputs.get("head"), row["call"], row.get("module") or None)
+                        break
+                if pick:
+                    break
+            if not pick or not pick[0] or not pick[1]:
+                continue
+            key = "|".join(str(x) for x in pick)
+            if key not in done:
+                if len(done) >= limit:
+                    continue
+                try:
+                    trace_ev = self.judge.divergence(pick[0], pick[1], pick[2], module=pick[3])
+                    done[key] = trace_ev if trace_ev.valid and trace_ev.result.get("diverged") else None
+                except Exception as exc:
+                    self.trace.emit(TraceEvent(case_id=self.case.case_id, actor="judge", type=TraceType.ERROR,
+                                               data={"divergence": clean(str(exc), 200)}))
+                    done[key] = None
+            trace_ev = done[key]
+            if trace_ev is None:
+                continue
+            f.divergence = {"evidence_id": trace_ev.evidence_id,
+                            **{k: trace_ev.result[k] for k in ("call", "old", "new", "divergence")}}
+            if trace_ev.evidence_id not in f.evidence_ids:
+                f.evidence_ids.append(trace_ev.evidence_id)
 
     def _run_referee(self, tracker: BudgetTracker) -> list[dict[str, Any]]:
         """Fact-check other reviewers' comments by running code (see agents/referee.py)."""

@@ -104,6 +104,7 @@ def render_comment(verdict: Verdict, case: Case | None = None) -> str:
         lines += ["</details>", ""]
     else:
         lines += ["No finding could be proven.", ""]
+    lines += _divergence_lines(sorted(verdict.findings, key=_sort_key))
     if verdict.referee:
         lines += _referee_lines(verdict.referee, verdict.case_id,
                                 "### 🧑‍⚖️ Referee: other reviewers' comments, checked by running code")
@@ -188,6 +189,7 @@ def render_answer(verdict: Verdict, case: Case) -> str:
         lines += ["**Proven by running code:**", ""]
         lines += [f"- {_cell(f.fact, 400)} *(evidence {', '.join(f.evidence_ids) or '-'})*" for f in proven[:6]]
         lines.append("")
+        lines += _divergence_lines(proven)
     else:
         lines += ["**Nothing was proven either way** by the experiments run; treat the answer above as unverified.", ""]
     if other:
@@ -202,6 +204,59 @@ def render_answer(verdict: Verdict, case: Case) -> str:
                      f"`{(verdict.evidence_sha256 or '')[:12]}` · only owners, members and collaborators can ask · "
                      f"Verdict never approves, merges or deploys.</sub>"]
     return redact_secrets("\n".join(lines))
+
+
+def _step(s: dict | None) -> str:
+    if not s:
+        return "— (the run had already ended)"
+    where = f"`{_cell(s.get('where'), 60)}`"
+    if s.get("event") == "return":
+        return f"{where} returned **{_cell(s.get('returned'), 60)}**"
+    if s.get("event") == "exception":
+        return f"{where} `{_cell(s.get('src'), 90)}` raised **{_cell(s.get('raised'), 40)}**"
+    return f"{where} `{_cell(s.get('src'), 90)}`"
+
+
+def _values(s: dict | None, other: dict | None = None) -> str:
+    """Variable values at a step: all of them for the shared state, only the differing ones after the split."""
+    vals = (s or {}).get("values") or {}
+    if other is None:
+        show = [f"{k}={v}" for k, v in vals.items()][:3]
+    else:
+        theirs = set(str(v) for v in ((other or {}).get("values") or {}).values())
+        show = [f"{k}={v}" for k, v in vals.items() if str(v) not in theirs][:3]
+    return f"<br><sub>{_cell(', '.join(show), 120)}</sub>" if show else ""
+
+
+def _outcome(r: dict | None) -> str:
+    r = r or {}
+    return f"raised **{_cell(r.get('value'), 40)}**" if r.get("status") == "raised" else f"returned **{_cell(r.get('value'), 60)}**"
+
+
+def _divergence_lines(findings: list[Finding]) -> list[str]:
+    """Where the old and the new code part ways, traced line by line by code (judge/divergence.py)."""
+    shown, lines = set(), []
+    for f in findings:
+        d = f.divergence
+        if not d or not d.get("divergence"):
+            continue
+        div = d["divergence"]
+        point = ((div.get("old_step") or {}).get("where"), (div.get("new_step") or {}).get("where"))
+        if point in shown:          # another input that parts ways at the same lines: shown once
+            continue
+        shown.add(point)
+        lines += [f"**`{_cell(d['call'], 90)}`** — old code {_outcome(d.get('old'))}, new code {_outcome(d.get('new'))} "
+                  f"*(evidence {d.get('evidence_id')})*", "", "| | Old code | New code |", "|---|---|---|"]
+        if div.get("old_before") or div.get("new_before"):
+            lines.append(f"| Same state until step {div.get('same_steps')} | {_step(div.get('old_before'))}"
+                         f"{_values(div.get('old_before'), None)} | {_step(div.get('new_before'))}"
+                         f"{_values(div.get('new_before'), None)} |")
+        lines += [f"| **First difference** | {_step(div.get('old_step'))}{_values(div.get('old_step'), div.get('new_step'))} | "
+                  f"{_step(div.get('new_step'))}{_values(div.get('new_step'), div.get('old_step'))} |", ""]
+    if not lines:
+        return []
+    return ["🔬 **Where the old and the new code part ways** — the proving call, run line by line on both versions "
+            "in the sandbox and aligned by program state (code only, no AI):", ""] + lines
 
 
 def _referee_lines(results: list[dict], case_id: str, heading: str) -> list[str]:

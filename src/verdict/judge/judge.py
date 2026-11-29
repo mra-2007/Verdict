@@ -834,6 +834,64 @@ class Judge:
         return self._record(EvidenceKind.CHECK_CONTRACTS, inputs, result, valid=result["ran"] > 0,
                             reason=None if result["ran"] else "no contract could import its function")
 
+    def divergence(self, base: str, head: str, call: str, module: str | None = None) -> Evidence:
+        """Run one call line by line on base and head; report the first step where their states differ."""
+        from . import contracts as K
+        from . import divergence as D
+        from .adapters.python import top_functions
+        inputs = {"base": base, "head": head, "call": call, "module": module}
+        if self.adapter.name != "python":
+            return self._record(EvidenceKind.DIVERGENCE, inputs, {}, valid=False,
+                                reason="line-by-line tracing supports Python repositories")
+        try:
+            c = K.parse({"call": call, "expect": "same_as_base"})
+        except K.ContractError as exc:
+            return self._record(EvidenceKind.DIVERGENCE, inputs, {}, valid=False, reason=str(exc)[:160])
+        if c.fuzz:
+            return self._record(EvidenceKind.DIVERGENCE, inputs, {}, valid=False, reason="trace one concrete call")
+        got: dict[str, dict | None] = {}
+        output: dict[str, str] = {}
+        with ExitStack() as stack:
+            wts = {"base": stack.enter_context(gitops.worktree(self.repo, base)),
+                   "head": stack.enter_context(gitops.worktree(self.repo, head))}
+            funcs = top_functions(wts["head"]) | top_functions(wts["base"])
+            mod = module or c.module
+            if not mod:      # bare name: the module that defines it, changed files first (as for contracts)
+                changed = {f[:-3].replace("/", ".") for f in self.changed_source_lines(base, head) if f.endswith(".py")}
+                found = sorted((k.rsplit(".", 1)[0] for k in funcs if k.rsplit(".", 1)[1] == c.func),
+                               key=lambda m: (m not in changed, m))
+                mod = found[0] if found else ""
+            inputs["module"] = mod
+            if f"{mod}.{c.func}" not in funcs:
+                return self._record(EvidenceKind.DIVERGENCE, inputs, {}, valid=False,
+                                    reason="only module-level functions defined in this repository can be traced")
+            for side, wt in wts.items():
+                install_error = self._prepare(wt)
+                if install_error:
+                    return self._record(EvidenceKind.DIVERGENCE, inputs, {}, install_error, valid=False,
+                                        reason="dependency install failed")
+                with open(os.path.join(wt, ".verdict_trace.py"), "w", encoding="utf-8") as fh:
+                    fh.write(D.script_for(mod, c.func, c.args_src, c.kwargs_src))
+                env = getattr(self.adapter, "sandbox_env", lambda: {})() if self.in_container else None
+                res = self.sandbox.run([self.adapter.python, ".verdict_trace.py"], cwd=wt, env=env, network=False,
+                                       timeout_s=60)
+                output[side] = res.output[-400:]
+                got[side] = None if (res.timed_out or res.stopped) else D.read(res.output)
+        if not got.get("base") or not got.get("head"):
+            return self._record(EvidenceKind.DIVERGENCE, inputs, {},
+                                "\n".join(f"[{k}] {v}" for k, v in output.items()), valid=False,
+                                reason="the trace did not finish (crash, timeout or stop)")
+        old, new = got["base"], got["head"]
+        if "import_error" in (old["result"].get("status"), new["result"].get("status")):
+            return self._record(EvidenceKind.DIVERGENCE, inputs, {"old": old["result"], "new": new["result"]},
+                                valid=False, reason="the function could not be imported on one side")
+        div = D.first_divergence(old["events"], new["events"])
+        result = {"call": call, "old": old["result"], "new": new["result"], "diverged": div is not None,
+                  "divergence": div, "steps_old": len(old["events"]), "steps_new": len(new["events"]),
+                  "truncated": bool(old.get("truncated") or new.get("truncated"))}
+        result["where"] = D.where(result)
+        return self._record(EvidenceKind.DIVERGENCE, inputs, result)
+
 def _files(root: str, pred) -> list[str]:
     out = []
     for r, dirs, files in os.walk(root):
