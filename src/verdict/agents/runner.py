@@ -851,6 +851,7 @@ class CaseRunner:
         Any difference it proves is reported by the salvage step even if no agent cited it."""
         c = self.case
         if (c.type != CaseType.PR or self.judge is None or not c.base_ref or not c.head_ref
+                or getattr(self.judge.adapter, "name", "") != "python"
                 or self.policy.kill_switch_active(c.case_id)
                 or os.environ.get("VERDICT_SHADOW", "on").lower() in ("off", "0", "no")):
             return

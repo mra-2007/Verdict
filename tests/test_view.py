@@ -75,3 +75,36 @@ def test_monitor_draws_the_blast_radius_map():
              "const s=E['map'].innerHTML;if(!s.includes('checkout')||!s.includes('#7f1d1d'))process.exit(3);")
     r = subprocess.run(["node", "-e", stub + js + check], capture_output=True, text=True, timeout=30)
     assert r.returncode == 0, r.stderr[-500:]
+
+
+def test_review_a_repo_from_the_monitor(tmp_path, monkeypatch):
+    """Localhost + token only; only a real git folder; refs checked; starts `verdict review` in the background."""
+    import json
+    import threading
+    import urllib.request
+    from http.server import ThreadingHTTPServer
+
+    from verdict import view
+    from verdict.agents.livecheck import build_pr_repo
+    repo, _, _ = build_pr_repo()
+    started = []
+    monkeypatch.setattr("subprocess.Popen", lambda cmd, **k: started.append(cmd))
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), view._handler("tok", None, str(tmp_path)))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{srv.server_address[1]}/review"
+
+    def post(body, tok="tok"):
+        req = urllib.request.Request(url, data=json.dumps(body).encode(), method="POST",
+                                     headers={"X-Verdict-Token": tok, "Content-Type": "application/json"})
+        try:
+            return 200, json.loads(urllib.request.urlopen(req).read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+    assert post({"path": repo}, tok="x")[0] == 403
+    assert post({"path": str(tmp_path)})[0] == 400
+    assert post({"path": repo, "head": "main; rm -rf /"})[0] == 400
+    code, body = post({"path": repo, "base": "main", "title": "Fix crash", "no_ai": True})
+    srv.shutdown()
+    assert code == 200 and body["case"].startswith("review-")
+    cmd = started[0]
+    assert cmd[1:4] == ["-m", "verdict.cli", "review"] and "--no-ai" in cmd and cmd[cmd.index("--base") + 1] == "main"

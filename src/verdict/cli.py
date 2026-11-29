@@ -175,6 +175,69 @@ def cmd_run(a) -> int:
     return 0
 
 
+def review_case(path: str, base: str | None = None, head: str | None = None, title: str | None = None,
+                body: str | None = None, case_id: str | None = None):
+    """A PR-style case for any local git repository: head (default HEAD) reviewed against base
+    (default: where it branched from main/master, else the previous commit)."""
+    from .judge import gitops
+    from .models import Case
+    repo = os.path.abspath(os.path.expanduser(path))
+    if not os.path.isdir(os.path.join(repo, ".git")) and not os.path.isfile(os.path.join(repo, ".git")):
+        raise SystemExit(f"{repo} is not a git repository")
+    head_sha = gitops.resolve(repo, head or "HEAD")
+    if base:
+        base_sha = gitops.resolve(repo, base)
+    else:
+        base_sha = None
+        for b in ("origin/main", "main", "origin/master", "master"):
+            try:
+                mb = gitops.git(repo, "merge-base", b, head_sha).strip()
+            except Exception:
+                continue
+            if mb and mb != head_sha:
+                base_sha = mb
+                break
+        base_sha = base_sha or gitops.resolve(repo, f"{head_sha}~1")
+    msg = gitops.git(repo, "log", "--format=%s%n%n%b", f"{base_sha}..{head_sha}").strip()
+    first = msg.splitlines()[0] if msg else "local change"
+    stamp = time.strftime("%H%M%S")
+    return Case(case_id=case_id or f"review-{os.path.basename(repo)[:24]}-{stamp}", type="pr", repo=repo, base_ref=base_sha,
+                head_ref=head_sha, pr_number=0, title=title or first, body=body if body is not None else msg[:4000],
+                meta={"author": "local", "source": "verdict review"})
+
+
+def cmd_review(a) -> int:
+    """Review the change in your own local repository (any branch or commit range), like a pull request."""
+    from .agents.runner import run_case
+    from .judge import DockerSandbox, Judge, LocalSandbox
+    from .policy import VerdictPolicy
+    from .report import FileOutbox, apply_actions
+    from .trace import TraceWriter
+    case = review_case(a.path, a.base, a.head, a.title, a.body, getattr(a, "case_id", None))
+    mode = os.environ.get("VERDICT_SANDBOX", "auto").lower()
+    use_docker = mode == "docker" or (mode == "auto" and DockerSandbox.available())
+    judge = Judge(case.repo, sandbox=DockerSandbox() if use_docker else LocalSandbox())
+    print(f"Reviewing {case.repo}: {case.base_ref[:10]}..{case.head_ref[:10]} \"{case.title}\" "
+          f"({'Docker sandbox' if use_docker else 'local run: your own repository'})")
+    if a.no_ai:
+        from .interfaces import OfflineLLM
+        llm = OfflineLLM()
+    else:
+        from .models_llm import from_env
+        llm = from_env(".env")
+    trace = TraceWriter(os.path.join("traces", f"{case.case_id}.jsonl"), fresh=True)
+    policy = VerdictPolicy(case, sandbox_enabled=True)
+    server = _start_view(case.case_id, a.view)
+    verdict = run_case(case, llm, judge=judge, policy=policy, trace=trace)
+    results = apply_actions(verdict, case, policy, FileOutbox(a.outbox), trace)
+    for f in verdict.findings:
+        print(f"- [{f.verdict.value.upper()}] {f.category.value}: {f.title}")
+    comment = next((r.get("ref") for r in results if r["kind"] == "post_comment" and r.get("allowed")), None)
+    print(f"\nStatus: {verdict.status.value}  findings: {len(verdict.findings)}  report: {comment}")
+    _keep_view(server)
+    return 0
+
+
 def cmd_event(a) -> int:
     """GitHub Actions entry point: event -> case -> investigation -> publish (live with --live)."""
     from .agents.runner import run_case
@@ -359,6 +422,17 @@ def main(argv: list[str] | None = None) -> int:
     d.add_argument("--record", action="store_true", help="record AI replies for mock mode")
     d.add_argument("--view", action="store_true", help="open the live monitor (with STOP button) while it runs")
     d.set_defaults(fn=cmd_demo)
+    rv = sub.add_parser("review", help="review a change in your own local repository like a pull request")
+    rv.add_argument("path", help="folder of a git repository")
+    rv.add_argument("--base", help="old version (default: where HEAD branched from main/master)")
+    rv.add_argument("--head", help="new version (default: HEAD)")
+    rv.add_argument("--title", help="what the change claims (default: commit messages)")
+    rv.add_argument("--body", help="longer description (default: commit messages)")
+    rv.add_argument("--no-ai", action="store_true", help="code-only checks")
+    rv.add_argument("--view", action="store_true", help="open the live monitor")
+    rv.add_argument("--outbox", default="outbox")
+    rv.add_argument("--case-id", help=argparse.SUPPRESS)
+    rv.set_defaults(fn=cmd_review)
     bn = sub.add_parser("bench", help="measure accuracy on generated PRs with known truth")
     bn.add_argument("--no-ai", action="store_true", help="code only (no keys needed)")
     bn.add_argument("--cases", type=int, default=16, help="planted-bug PRs (default 16)")

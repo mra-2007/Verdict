@@ -91,11 +91,42 @@ def _handler(token: str, default_case: str | None, traces_dir: str):
                 with open(STOP_FILE, "w", encoding="utf-8") as fh:
                     fh.write("stopped from the live monitor (verdict view)\n")
                 return self._send(200, b'{"kill_switch": true}')
+            if self.path == "/review":
+                return self._review()
             if self.path == "/resume":
                 if os.path.exists(STOP_FILE):
                     os.remove(STOP_FILE)
                 return self._send(200, b'{"kill_switch": false}')
             return self._send(404, b'{"error": "not found"}')
+
+        def _review(self):
+            """Start `verdict review` on a local repository chosen in the page (localhost + token only)."""
+            import re
+            import subprocess
+            import sys
+            import time
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+                req = json.loads(self.rfile.read(min(n, 20000)) or b"{}")
+            except ValueError:
+                return self._send(400, b'{"error": "bad request"}')
+            path = os.path.abspath(os.path.expanduser(str(req.get("path") or "").strip().strip('"')))
+            if not path or not os.path.isdir(path) or not os.path.exists(os.path.join(path, ".git")):
+                return self._send(400, json.dumps({"error": f"not a git repository: {path}"}).encode())
+            name = re.sub(r"[^A-Za-z0-9_.-]", "-", os.path.basename(path))[:24] or "repo"
+            case_id = f"review-{name}-{time.strftime('%H%M%S')}"
+            cmd = [sys.executable, "-m", "verdict.cli", "review", path, "--case-id", case_id]
+            for key in ("base", "head", "title"):
+                val = str(req.get(key) or "").strip()
+                if val:
+                    if key != "title" and not re.fullmatch(r"[\w./@^~-]{1,120}", val):
+                        return self._send(400, json.dumps({"error": f"bad {key}"}).encode())
+                    cmd += [f"--{key}", val[:300]]
+            if req.get("no_ai"):
+                cmd.append("--no-ai")
+            log = open(os.path.join(traces_dir, f"{case_id}.log"), "w", encoding="utf-8")
+            subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+            return self._send(200, json.dumps({"case": case_id}).encode())
 
     return Handler
 
@@ -179,6 +210,17 @@ section h2{font:600 10.5px/1 ui-monospace,Consolas,monospace;letter-spacing:.16e
 .f .fact{color:var(--dim);font-size:12.5px;margin-top:2px}
 .h{display:flex;gap:10px;padding:4px 0}.h span:first-child{min-width:38px;color:var(--gold);font:12px ui-monospace,Consolas,monospace}
 .legend{color:var(--dim);font-size:11.5px;margin-top:10px}.legend b.ai{color:var(--gold)}.legend b.code{color:var(--ok)}
+#addrepo{background:var(--gold);color:#14110a;border:1px solid var(--gold)}#addrepo:hover{background:var(--gold2)}
+#reviewbox{display:none;margin:14px 22px 0;background:var(--panel);border:1px solid rgba(201,162,74,.45);border-radius:6px;
+  padding:14px 16px}
+.rv{display:grid;grid-template-columns:2fr 1fr 1fr;gap:12px;align-items:end;margin-bottom:8px}
+.rv label{display:flex;flex-direction:column;gap:5px;font:600 10.5px ui-monospace,Consolas,monospace;letter-spacing:.12em;
+  text-transform:uppercase;color:var(--gold)}.rv label span{color:var(--dim);letter-spacing:0;text-transform:none;font-weight:400}
+.rv label.wide{grid-column:1/3}.rv label.chk{flex-direction:row;align-items:center;color:var(--dim);letter-spacing:.04em}
+.rv input[type=text],.rv input:not([type]){background:var(--bg);color:var(--text);border:1px solid var(--line);
+  border-radius:4px;padding:8px 10px;font:13px ui-monospace,Consolas,monospace}
+.rv input:focus{outline:none;border-color:var(--gold)}
+#rv-go{background:var(--gold);color:#14110a;border:1px solid var(--gold);justify-self:start}
 #banner{display:none;background:var(--bad);color:#120d0b;padding:8px 22px;font:700 12px ui-monospace,Consolas,monospace;
   letter-spacing:.06em}
 </style></head><body>
@@ -189,9 +231,23 @@ section h2{font:600 10.5px/1 ui-monospace,Consolas,monospace;letter-spacing:.16e
   <span id="status" class="pill running">waiting</span>
   <div class="stats"><span>AI calls<b id="calls">0</b></span><span>tokens<b id="tokens">0</b></span>
     <span>evidence<b id="evs">0</b></span><span>proven<b id="proven">0</b></span><span>blocked<b id="blocked">0</b></span></div>
+  <button id="addrepo" title="Review a change in your own repository">+ Review a repo</button>
   <button id="stop" title="Kill switch: stops running tests within ~0.1 s">STOP</button>
   <button id="resume">resume</button>
 </header>
+<div id="reviewbox">
+  <div class="rv">
+    <label>Repository folder <span>a git repository on this computer</span><input id="rv-path" placeholder="C:\Users\you\projects\my-app  or  ~/code/my-app"></label>
+    <label>Old version <span>optional</span><input id="rv-base" placeholder="main"></label>
+    <label>New version <span>optional</span><input id="rv-head" placeholder="HEAD"></label>
+    <label class="wide">What the change claims <span>optional, default: commit messages</span>
+      <input id="rv-title" placeholder="Fix empty cart crash. No behaviour change."></label>
+    <label class="chk"><input type="checkbox" id="rv-noai"> code only (no AI)</label>
+    <button id="rv-go">Start review</button><span id="rv-msg" class="k"></span>
+  </div>
+  <div class="k">Reviews the change between the two versions like a pull request: Verdict runs your tests, contracts and
+    experiments on both versions in throwaway copies; your files are never modified.</div>
+</div>
 <main>
   <section><h2>Timeline (from the audit trail)</h2><div id="timeline"></div>
     <div class="legend"><b class="ai">gold</b> = AI decides what to check &nbsp; <b class="code">green</b> = code proves what is true</div></section>
@@ -266,6 +322,15 @@ async function cases(){const r=await fetch("/cases"); const j=await r.json(); co
 async function poll(){try{const r=await fetch(`/events?case=${encodeURIComponent(CASE)}&after=${after}`); const j=await r.json();
   if(!CASE) CASE=j.case; if(j.reset) reset(); for(const e of j.events) add(e); after+=j.events.length; $("banner").style.display=j.kill_switch?"block":"none";}catch(err){}
   setTimeout(poll,1000);}
+$("addrepo").onclick=()=>{const b=$("reviewbox"); b.style.display=b.style.display==="block"?"none":"block";};
+$("rv-go").onclick=async()=>{const body={path:$("rv-path").value,base:$("rv-base").value,head:$("rv-head").value,
+    title:$("rv-title").value,no_ai:$("rv-noai").checked};
+  $("rv-msg").textContent=" starting...";
+  try{const r=await fetch("/review",{method:"POST",headers:{"X-Verdict-Token":TOKEN,"Content-Type":"application/json"},
+      body:JSON.stringify(body)}); const j=await r.json();
+    if(j.error){$("rv-msg").textContent=" "+j.error; return;}
+    $("rv-msg").textContent=" started "+j.case; CASE=j.case; reset(); setTimeout(cases,1500);
+  }catch(e){$("rv-msg").textContent=" could not start";}};
 async function post(path){await fetch(path,{method:"POST",headers:{"X-Verdict-Token":TOKEN}});}
 $("stop").onclick=()=>post("/stop"); $("resume").onclick=()=>post("/resume");
 $("case").onchange=e=>{CASE=e.target.value; reset();};

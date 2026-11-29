@@ -60,7 +60,8 @@ verdict demo incident --mock   # production alert: reproduce, bisect, verified r
 verdict demo regress --no-ai   # weeks later a PR re-breaks the incident fix: immune memory catches it, 0 AI calls
 verdict demo js --no-ai        # JavaScript + TypeScript PR: code alone proves "no behaviour change" is false
 verdict bench --no-ai          # measured accuracy: 26 generated PRs with known truth, scored by code (~80 s)
-verdict view                   # live monitor of the newest run (timeline, findings, STOP button)
+verdict view                   # live monitor (timeline, findings, STOP) + "Review a repo" for your own code
+verdict review ~/code/my-app   # review your own repo: HEAD against where it branched from main
 verdict replay demo-pr         # re-run every experiment with no AI and check the facts still hold
 ```
 
@@ -126,6 +127,7 @@ Run the Trap Pack yourself (needs a model key): `python -m trap_harness --run 5`
 | Command | What it does |
 |---|---|
 | `verdict demo pr\|build\|incident\|regress\|js\|ask [--mock] [--record] [--no-ai] [--view]` | demo scenario on a throwaway repo |
+| `verdict review PATH [--base main] [--head HEAD] [--title "claim"] [--view]` | review a change in **your own repository** like a PR (also the "+ Review a repo" button in `verdict view`) |
 | `verdict bench [--no-ai] [--cases N]` | measured accuracy on generated PRs with known truth |
 | `verdict run --case case.json --repo PATH [--view]` | investigate one case from a JSON file |
 | `verdict event --live` | handle a GitHub event (used by the Action) |
