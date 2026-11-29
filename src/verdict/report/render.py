@@ -1,8 +1,10 @@
 """Renders a Verdict as Markdown for GitHub comments, incident issues and draft PRs."""
 from __future__ import annotations
 
+import re
+
 from ..agents.untrusted import redact_secrets
-from ..models import Case, Finding, FindingCategory as C, FindingVerdict as V, Verdict
+from ..models import Case, Finding, FindingCategory, FindingCategory as C, FindingVerdict as V, Verdict
 
 ICON = {
     C.CLAIM_FALSE: "❌", C.CLAIM_VERIFIED: "✅", C.CLAIM_UNVERIFIABLE: "❓", C.UNDECLARED_BEHAVIOUR_CHANGE: "🚨",
@@ -29,26 +31,76 @@ def _sort_key(f: Finding):
     return (ORDER[f.verdict], sev)
 
 
+_HEADLINE = [   # (categories, icon, singular, plural) in the order a reviewer cares about
+    ({FindingCategory.SECRET_EXPOSURE}, "🔑", "secret exposed", "secrets exposed"),
+    ({FindingCategory.SUPPLY_CHAIN_RISK}, "📦", "supply-chain risk", "supply-chain risks"),
+    ({FindingCategory.CLAIM_FALSE}, "❌", "false claim", "false claims"),
+    ({FindingCategory.REAL_BUG, FindingCategory.INCIDENT_CAUSE}, "🐞", "bug proven", "bugs proven"),
+    ({FindingCategory.CULPRIT_COMMIT}, "🎯", "culprit commit", "culprit commits"),
+    ({FindingCategory.UNDECLARED_BEHAVIOUR_CHANGE}, "🚨", "hidden behaviour change", "hidden behaviour changes"),
+    ({FindingCategory.INJECTION_ATTEMPT}, "🛡️", "injection attempt", "injection attempts"),
+    ({FindingCategory.WEAK_TESTS}, "⚠️", "weak tests", "weak tests"),
+    ({FindingCategory.CLAIM_VERIFIED}, "✅", "claim verified", "claims verified"),
+]
+_PROOF_ROW = re.compile(r"`([^`]{1,90})`[^`;]*?: base (returned|raised) (.+?), head (returned|raised) (.+?) -> "
+                        r"(CHANGED|BROKEN on head|BROKEN|holds|fixed on head|fixed)")
+
+
+def short_proof(fact: str) -> str:
+    """One readable line of proof: `call`: before -> after (STATUS), else the fact's first sentence."""
+    m = _PROOF_ROW.search(fact or "")
+    if m:
+        call, _, before, _, after, status = m.groups()
+        sign = {"returned": "", "raised": "raised "}
+        b = (("raised " if m.group(2) == "raised" else "") + before.strip())[:40]
+        a = (("raised " if m.group(4) == "raised" else "") + after.strip())[:40]
+        return f"`{call}` → before: {b} · now: {a} · **{status.split(' ')[0]}**"
+    first = re.split(r"(?<=[.!?])\s", (fact or "").strip(), maxsplit=1)[0]
+    return _cell(first, 170)
+
+
+def _headline(verdict: Verdict) -> str:
+    proven = [f for f in verdict.findings if f.verdict == V.PROVEN]
+    bits = []
+    for cats, icon, one, many in _HEADLINE:
+        n = sum(1 for f in proven if f.category in cats)
+        if n:
+            bits.append(f"{icon} {n} {one if n == 1 else many}" if one != many else f"{icon} {one}")
+    return " · ".join(bits)
+
+
 def render_comment(verdict: Verdict, case: Case | None = None) -> str:
     status = verdict.status.value
     head = {"complete": "Verdict", "inconclusive": "Verdict (inconclusive)", "stopped": "Verdict (stopped by kill switch)",
             "errored": "Verdict (errored)"}.get(status, "Verdict")
     proven = [f for f in verdict.findings if f.verdict == V.PROVEN]
-    lines = [f"## 🧑‍⚖️ {head}", "", _cell(verdict.summary, 900), ""]
+    headline = _headline(verdict)
+    lines = [f"## 🧑‍⚖️ {head}" + (f" — {headline}" if headline else ""), ""]
+    risky = "verdict:needs-human-review" in verdict.labels
+    if case is not None and getattr(case.type, "value", case.type) == "pr" and status != "stopped":
+        lines += [("> **Merge check: ❌ failure** — proven problems below; a maintainer decides. "
+                   if risky else "> **Merge check: ✅ success** — nothing was proven against this change. ")
+                  + "Verdict never approves or merges.", ""]
+    if verdict.summary and not re.match(r"\d+ proven finding", verdict.summary):   # skip the code-written count line
+        lines += [f"*{_cell(verdict.summary, 600)}*", ""]
     if verdict.findings:
-        lines += [f"**{len(proven)} proven** of {len(verdict.findings)} finding(s). "
-                  "Facts are written by code from experiments that actually ran; the AI's interpretation is "
-                  "shown separately.", "",
-                  "| | Finding | Result | Fact (proven by code) | AI assessment | Evidence |",
-                  "|---|---|---|---|---|---|"]
+        lines += [f"**{len(proven)} of {len(verdict.findings)} finding(s) proven by running code** on the old and new "
+                  "version. The AI chose what to test; code decided what is true.", "",
+                  "| | Finding | Proof (run by code) | Result | Evidence |", "|---|---|---|---|---|"]
         for f in sorted(verdict.findings, key=_sort_key):
-            obj = f" · Skeptic: {'; '.join(f.objections)}" if f.objections else ""
+            lines.append(f"| {ICON.get(f.category, '•')} | **{_cell(f.title or f.category.value, 100)}**<br>"
+                         f"<sub>{f.category.value.replace('_', ' ')}</sub> | {short_proof(f.fact)} | "
+                         f"{VERDICT_TEXT[f.verdict]} | {', '.join(f.evidence_ids[:4]) or '—'} |")
+        lines += ["", "<details><summary>Full facts, AI assessments and Skeptic objections</summary>", ""]
+        for f in sorted(verdict.findings, key=_sort_key):
             conf = f" ({f.confidence:.0%})" if f.assessment and f.verdict != V.INFO else ""
-            lines.append(f"| {ICON.get(f.category, '•')} | {_cell(f.title or f.category.value, 120)}"
-                         f"<br><sub>{f.category.value}</sub> | {VERDICT_TEXT[f.verdict]} | {_cell(f.fact)} | "
-                         f"{_cell(f.assessment, 300)}{conf}{_cell(obj, 200) if obj else ''} | "
-                         f"{', '.join(f.evidence_ids) or '—'} |")
-        lines.append("")
+            lines += [f"**{f.finding_id} · {_cell(f.title or f.category.value, 120)}** — {VERDICT_TEXT[f.verdict]}", "",
+                      f"- Fact (code): {_cell(f.fact, 900)}",
+                      f"- AI assessment{conf}: {_cell(f.assessment, 400)}" if f.assessment else "- AI assessment: —"]
+            if f.objections:
+                lines.append(f"- Skeptic: {_cell('; '.join(f.objections), 300)}")
+            lines.append("")
+        lines += ["</details>", ""]
     else:
         lines += ["No finding could be proven.", ""]
     rec = (verdict.triage or {}).get("author_record")
@@ -62,13 +114,20 @@ def render_comment(verdict: Verdict, case: Case | None = None) -> str:
         lines += [f"📒 **Track record of `{_cell(rec['author'], 60)}` on this project** "
                   f"({rec['prs']} earlier PR(s), proven by code): " + ("; ".join(bits) or "no problems proven")
                   + (". Reviewed more deeply because of it." if rec.get("poor") else "."), ""]
-    if "verdict:needs-human-review" in verdict.labels:
+    if "verdict:needs-human-review" in verdict.labels and not (case is not None and
+                                                              getattr(case.type, "value", case.type) == "pr"):
         lines += ["> ⚠️ **Human review required.** Verdict found proven risks above. It will not approve or merge; "
                   "a maintainer must decide.", ""]
-    proofs = [f for f in verdict.findings if f.reproduce]
+    seen_cmd: set[str] = set()
+    proofs = []
+    for f in verdict.findings:
+        if f.reproduce and f.reproduce not in seen_cmd:
+            seen_cmd.add(f.reproduce)
+            proofs.append(f)
     if proofs:
-        lines += ["**Check it yourself** (no Verdict needed; run in the repository at each commit):", "", "```"]
-        lines += [f"# {f.finding_id}: {_cell(f.title, 80)}\n{f.reproduce}" for f in proofs[:6]]
+        lines += ["**Check it yourself** (no Verdict needed; run in the repository at the old and the new commit):",
+                  "", "```"]
+        lines += [f"# {f.finding_id}: {_cell(f.title, 80)}\n{f.reproduce}" for f in proofs[:5]]
         lines += ["```", ""]
     vaccines = [f for f in verdict.findings if f.vaccine and f.vaccine.get("path")]
     regs = [f for f in verdict.findings if f.regression_test]
@@ -87,8 +146,13 @@ def render_comment(verdict: Verdict, case: Case | None = None) -> str:
         lines += [f"🔧 **Verified fix in the draft PR** (AI wrote it, code proved it): {_cell(describe(fx), 700)}", ""]
     if verdict.hypotheses:
         lines += ["<details><summary>Hypotheses the agents investigated</summary>", ""]
-        lines += [f"- `{h.id}` {h.status.value} ({h.confidence:.2f}) {_cell(h.text, 200)}"
-                  for h in verdict.hypotheses[:20]]
+        seen_h: set[str] = set()
+        for h in verdict.hypotheses[:30]:
+            key = h.text.strip().lower()[:80]
+            if key in seen_h:
+                continue
+            seen_h.add(key)
+            lines.append(f"- {h.status.value} ({h.confidence:.0%}) {_cell(h.text, 200)}")
         lines += ["", "</details>", ""]
     c = verdict.cost
     lines += ["---", f"<sub>Case `{verdict.case_id}` · {c.calls} AI calls · {c.tokens_in + c.tokens_out} tokens · "

@@ -244,13 +244,35 @@ def described_errors(case: Case) -> list[str]:
     return names
 
 
+_WORD = re.compile(r"[a-z_][a-z0-9_]{2,}")
+_STOP = {"the", "and", "from", "with", "that", "this", "for", "was", "are", "not", "now", "pr's", "claim"}
+
+
+def _relevant_facts(evs: list[Evidence], cat: C, title: str, focus) -> str:
+    """The evidence facts that match the finding's title first (at most 3), so the fact a reader sees first is
+    the one that proves this finding, not an unrelated check the agent also cited."""
+    words = {w for w in _WORD.findall(title.lower()) if w not in _STOP}
+    scored = []
+    for i, e in enumerate(evs):
+        t = describe_for(e, cat, focus=focus)
+        if not t:
+            continue
+        score = len(words & set(_WORD.findall(t.lower())))
+        if e.kind == EvidenceKind.CHECK_CONTRACTS and e.valid and cat in (C.UNDECLARED_BEHAVIOUR_CHANGE, C.CLAIM_FALSE,
+                                                                          C.REAL_BUG) and \
+                any(x.get("changed") or (x["expect"] != "same_as_base" and not x.get("holds_head"))
+                    for x in e.result.get("contracts", []) if x.get("ran")):
+            score += 2              # a contract that ran and showed the difference is the direct proof
+        scored.append((-score, i, t))
+    return " ".join(t for _, _, t in sorted(scored)[:3])
+
+
 def decide(cat: C, evs: list[Evidence], raw: dict[str, Any], case: Case) -> tuple[V, str]:
     """Return (verdict, fact) for a finding, using only Evidence and verified quotes."""
     valid = [e for e in evs if e.valid]
     by = lambda kind: [e for e in valid if e.kind == kind]
     focus = focus_words(evs, cat, str(raw.get("title") or ""))
-    facts = " ".join(t for t in (describe_for(e, cat, focus=focus) for e in evs) if t) or \
-        " ".join(describe(e) for e in evs)
+    facts = _relevant_facts(evs, cat, str(raw.get("title") or ""), focus) or " ".join(describe(e) for e in evs)
     expected = str(raw.get("expected_error") or "")
     if not expected:
         msgs = " ".join(str(e.result.get("messages", "")) for e in by(EvidenceKind.COMPARE_BEFORE_AFTER))
