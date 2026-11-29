@@ -66,8 +66,9 @@ def test_monitor_draws_the_blast_radius_map():
     src = open(view.__file__, encoding="utf-8").read()
     js = re.search(r"<script>(.*?)</script>", src, re.S).group(1).replace("__TOKEN__", "t").replace("__CASE__", "null")
     stub = ("const E={};function mk(id){return E[id]||={id,style:{},textContent:'',innerHTML:'',className:'',append(){},"
-            "querySelector(){return null},scrollTop:0,clientHeight:0,scrollHeight:0};}"
-            "global.document={getElementById:mk,createElement:()=>({append(){}}),createTextNode:t=>t,querySelectorAll:()=>[]};"
+            "querySelector(){return null},scrollTop:0,clientHeight:0,scrollHeight:0,classList:{add(){}}};}"
+            "global.document={getElementById:mk,createElement:()=>({append(){}}),createTextNode:t=>t,querySelectorAll:()=>[],"
+            "addEventListener(){},removeEventListener(){}};"
             "global.fetch=async()=>({json:async()=>({cases:[],events:[]})});global.setTimeout=()=>0;global.setInterval=()=>0;")
     check = ("add({type:'tool_call',data:{tool:'blast_radius',changed:['calc.total'],callers:[{function:'api.checkout',"
              "distance:1,via:'calc.total'}],tests:[{name:'t.test_total',reaches:['calc.total']}]}});"

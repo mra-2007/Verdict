@@ -221,9 +221,83 @@ section h2{font:600 10.5px/1 ui-monospace,Consolas,monospace;letter-spacing:.16e
   border-radius:4px;padding:8px 10px;font:13px ui-monospace,Consolas,monospace}
 .rv input:focus{outline:none;border-color:var(--gold)}
 #rv-go{background:var(--gold);color:#14110a;border:1px solid var(--gold);justify-self:start}
+/* ---------- intro (shown once per tab) ---------- */
+#intro{position:fixed;inset:0;z-index:50;background:radial-gradient(1200px 600px at 70% 40%,#16130d 0%,#0c0b09 60%);
+  display:grid;grid-template-columns:1fr 1.05fr;align-items:center;gap:56px;padding:0 7vw;transition:opacity .7s,visibility .7s}
+#intro.gone{opacity:0;visibility:hidden}
+#intro .rule{position:absolute;left:7vw;right:7vw;top:64px;height:1px;background:linear-gradient(90deg,var(--gold),transparent)}
+#intro .rule.b{top:auto;bottom:64px;background:linear-gradient(270deg,var(--gold),transparent)}
+#intro .meta{position:absolute;top:36px;left:7vw;right:7vw;display:flex;justify-content:space-between;
+  font:500 10.5px ui-monospace,Consolas,monospace;letter-spacing:.22em;text-transform:uppercase;color:var(--dim)}
+#intro .word{font:400 clamp(56px,8vw,120px)/.9 Georgia,"Times New Roman",serif;letter-spacing:-.01em;color:var(--text);
+  display:flex;align-items:center;gap:22px}
+#intro .word i{width:.32em;height:.32em;background:var(--gold);transform:rotate(45deg);display:inline-block;
+  animation:spin 1.4s cubic-bezier(.7,0,.2,1) both}
+#intro .word span{display:inline-block;overflow:hidden}
+#intro .word span b{display:inline-block;font-weight:400;animation:rise .9s .25s cubic-bezier(.2,.8,.2,1) both}
+#intro .tag{margin-top:26px;font:italic 400 21px/1.45 Georgia,serif;color:#cfc6b5;max-width:30ch;animation:fade 1s 1s both}
+#intro .tag em{color:var(--gold);font-style:normal}
+#intro .cta{margin-top:34px;display:flex;gap:12px;animation:fade 1s 1.4s both}
+#intro .cta button{padding:12px 20px}
+#enter{background:var(--gold);color:#14110a;border:1px solid var(--gold)}#enter:hover{background:var(--gold2)}
+#intro-review{background:transparent;color:var(--gold);border:1px solid rgba(201,162,74,.55)}
+#intro .hint{margin-top:16px;font:11px ui-monospace,Consolas,monospace;color:#5f594f;letter-spacing:.08em;animation:fade 1s 2s both}
+.case{position:relative;background:#12100c;border:1px solid #2e2a22;border-radius:4px;padding:26px 28px 30px;
+  font:13px/1.7 ui-monospace,Consolas,monospace;box-shadow:0 30px 80px rgba(0,0,0,.45);animation:fade .8s .5s both}
+.case .hd{display:flex;justify-content:space-between;color:var(--dim);font-size:10.5px;letter-spacing:.2em;
+  text-transform:uppercase;border-bottom:1px dashed #2e2a22;padding-bottom:10px;margin-bottom:14px}
+.case .claim{font:400 19px/1.4 Georgia,serif;max-width:calc(100% - 120px);color:var(--text);position:relative;display:inline-block}
+.case .claim .typed{border-right:2px solid var(--gold);white-space:nowrap;overflow:hidden;display:inline-block;
+  vertical-align:bottom;width:0;animation:type 1.6s 1s steps(33) forwards,caret .7s 1s 4 step-end,nocaret .1s 3.8s forwards}
+.case .claim::after{content:"";position:absolute;left:0;top:55%;height:2px;width:0;background:var(--bad);
+  animation:strike .5s 5.2s cubic-bezier(.7,0,.3,1) forwards}
+.case .lab{color:var(--gold);font-size:10.5px;letter-spacing:.2em;text-transform:uppercase;margin:18px 0 6px}
+.ex{display:grid;grid-template-columns:1.25fr 1fr 1fr auto;gap:12px;padding:7px 0;border-bottom:1px solid #1f1c16;
+  opacity:0;transform:translateY(6px);animation:row .45s forwards}
+.ex:nth-of-type(1){animation-delay:2.9s}.ex:nth-of-type(2){animation-delay:3.4s}.ex:nth-of-type(3){animation-delay:3.9s}
+.ex .c{color:var(--text)}.ex .v{color:var(--dim)}.ex .r{font-weight:700;letter-spacing:.06em}
+.ex .r.bad{color:var(--bad)}.ex .r.ok{color:var(--ok)}
+.ex .run{width:0;height:2px;background:var(--gold);align-self:center;grid-column:1/-1;margin-top:-2px}
+.seal{position:absolute;right:28px;bottom:-42px;width:112px;height:112px;border-radius:50%;
+  border:3px double var(--bad);color:var(--bad);display:grid;place-items:center;text-align:center;
+  font:700 11px/1.3 ui-monospace,Consolas,monospace;letter-spacing:.16em;transform:rotate(-14deg) scale(2.4);opacity:0;
+  animation:stamp .38s 4.7s cubic-bezier(.3,1.6,.5,1) forwards;background:rgba(212,97,79,.06)}
+.seal b{display:block;font:700 26px/1 Georgia,serif;letter-spacing:.06em;margin:4px 0}
+.foot{margin-top:16px;color:#6d665a;font-size:11px;opacity:0;animation:fade .6s 5.6s forwards}
+.foot b{color:var(--ok);font-weight:600}
+@keyframes spin{from{transform:rotate(-135deg) scale(0)}to{transform:rotate(45deg) scale(1)}}
+@keyframes rise{from{transform:translateY(105%)}to{transform:none}}
+@keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes type{to{width:33ch}}@keyframes nocaret{to{border-right-color:transparent}}@keyframes caret{50%{border-color:transparent}}
+@keyframes strike{to{width:100%}}
+@keyframes row{to{opacity:1;transform:none}}
+@keyframes stamp{60%{opacity:1;transform:rotate(-14deg) scale(.92)}to{opacity:1;transform:rotate(-14deg) scale(1)}}
+@media (max-width:900px){#intro{grid-template-columns:1fr;padding-top:90px;overflow:auto}}
+@media (prefers-reduced-motion:reduce){#intro *{animation-duration:.01s!important;animation-delay:0s!important}}
 #banner{display:none;background:var(--bad);color:#120d0b;padding:8px 22px;font:700 12px ui-monospace,Consolas,monospace;
   letter-spacing:.06em}
 </style></head><body>
+<div id="intro" role="dialog" aria-label="Verdict">
+  <div class="meta"><span>Agentware 2026 &middot; Developer workflow</span><span>Don't trust it. Replay it.</span></div>
+  <div class="rule"></div><div class="rule b"></div>
+  <div>
+    <div class="word"><i></i><span><b>Verdict</b></span></div>
+    <div class="tag">An engineer for the work between writing and shipping code.
+      <em>The AI decides what to investigate. The code decides what is true.</em></div>
+    <div class="cta"><button id="enter">Enter the monitor &rarr;</button><button id="intro-review">+ Review a repo</button></div>
+    <div class="hint">press any key to skip</div>
+  </div>
+  <div class="case">
+    <div class="hd"><span>Pull request #13</span><span>ai-coding-agent[bot]</span></div>
+    <div class="claim"><span class="typed">&ldquo;Fixes #12. No behaviour change.&rdquo;</span></div>
+    <div class="lab">Experiments &middot; base vs head</div>
+    <div class="ex"><span class="c">average([])</span><span class="v">ZeroDivisionError</span><span class="v">ZeroDivisionError</span><span class="r bad">BROKEN</span></div>
+    <div class="ex"><span class="c">total([0.005])</span><span class="v">0.01</span><span class="v">0.0</span><span class="r bad">CHANGED</span></div>
+    <div class="ex"><span class="c">total([10, 20])</span><span class="v">30</span><span class="v">30</span><span class="r ok">HOLDS</span></div>
+    <div class="foot">3 experiments run by code &middot; <b>2 facts proven</b> &middot; 0 opinions</div>
+    <div class="seal"><div>CLAIM<b>FALSE</b>PROVEN</div></div>
+  </div>
+</div>
 <div id="banner">KILL SWITCH ON: running experiments are being stopped; no new step will start.</div>
 <header>
   <h1>Verdict <b>live</b></h1>
@@ -322,6 +396,14 @@ async function cases(){const r=await fetch("/cases"); const j=await r.json(); co
 async function poll(){try{const r=await fetch(`/events?case=${encodeURIComponent(CASE)}&after=${after}`); const j=await r.json();
   if(!CASE) CASE=j.case; if(j.reset) reset(); for(const e of j.events) add(e); after+=j.events.length; $("banner").style.display=j.kill_switch?"block":"none";}catch(err){}
   setTimeout(poll,1000);}
+(function intro(){const box=$("intro"); let seen=false;
+  try{seen=sessionStorage.getItem("verdict-intro")==="1";}catch(e){}
+  if(seen){box.classList.add("gone"); return;}
+  const close=(review)=>{box.classList.add("gone"); try{sessionStorage.setItem("verdict-intro","1");}catch(e){}
+    document.removeEventListener("keydown",key); if(review) $("reviewbox").style.display="block";};
+  const key=()=>close(false);
+  $("enter").onclick=()=>close(false); $("intro-review").onclick=()=>close(true);
+  document.addEventListener("keydown",key);})();
 $("addrepo").onclick=()=>{const b=$("reviewbox"); b.style.display=b.style.display==="block"?"none":"block";};
 $("rv-go").onclick=async()=>{const body={path:$("rv-path").value,base:$("rv-base").value,head:$("rv-head").value,
     title:$("rv-title").value,no_ai:$("rv-noai").checked};
