@@ -16,7 +16,7 @@ Verdict has exactly six outputs, checked by the policy gate (`src/verdict/policy
 | `post_comment` | text only; blocked if it contains a canary or an unmasked secret. An `@verdict` question gets only this output (no labels, status or PR) |
 | `edit_comment` | only comments Verdict itself created |
 | `add_labels` | only labels in the `verdict:` namespace |
-| `open_issue` | only for incident cases, `[verdict]` titles |
+| `open_issue` | only for incidents and for CI failures that have no PR to comment on, `[verdict]` titles |
 | `open_draft_pr` | draft only, branch `agent/verdict-<case>` only, no skipped/weakened tests, no CI files. Files: **tests only**, plus (a) docs files for a maintainer's docs issue, or (b) the exact source files of a fix that code verified (`verify_fix`: every broken check now holds, every passing check still holds, suite passes, anti-cheat clean). `.github/` is never allowed |
 | `set_status` | PR cases only, context `verdict` only, only on the reviewed commit; `failure` only from PROVEN false claims, attacks, secrets or bugs. A branch rule chosen by humans decides what it blocks |
 
