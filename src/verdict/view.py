@@ -246,7 +246,7 @@ section h2{font:600 10.5px/1 ui-monospace,Consolas,monospace;letter-spacing:.16e
   font:13px/1.7 ui-monospace,Consolas,monospace;box-shadow:0 30px 80px rgba(0,0,0,.45);animation:fade .8s .5s both}
 .case .hd{display:flex;justify-content:space-between;color:var(--dim);font-size:10.5px;letter-spacing:.2em;
   text-transform:uppercase;border-bottom:1px dashed #2e2a22;padding-bottom:10px;margin-bottom:14px}
-.case .claim{font:400 19px/1.4 Georgia,serif;max-width:calc(100% - 120px);color:var(--text);position:relative;display:inline-block}
+.case .claim{font:400 19px/1.4 Georgia,serif;color:var(--text);position:relative;display:inline-block}
 .case .claim .typed{border-right:2px solid var(--gold);white-space:nowrap;overflow:hidden;display:inline-block;
   vertical-align:bottom;width:0;animation:type 1.6s 1s steps(33) forwards,caret .7s 1s 4 step-end,nocaret .1s 3.8s forwards}
 .case .claim::after{content:"";position:absolute;left:0;top:55%;height:2px;width:0;background:var(--bad);
@@ -258,11 +258,6 @@ section h2{font:600 10.5px/1 ui-monospace,Consolas,monospace;letter-spacing:.16e
 .ex .c{color:var(--text)}.ex .v{color:var(--dim)}.ex .r{font-weight:700;letter-spacing:.06em}
 .ex .r.bad{color:var(--bad)}.ex .r.ok{color:var(--ok)}
 .ex .run{width:0;height:2px;background:var(--gold);align-self:center;grid-column:1/-1;margin-top:-2px}
-.seal{position:absolute;right:28px;bottom:-42px;width:112px;height:112px;border-radius:50%;
-  border:3px double var(--bad);color:var(--bad);display:grid;place-items:center;text-align:center;
-  font:700 11px/1.3 ui-monospace,Consolas,monospace;letter-spacing:.16em;transform:rotate(-14deg) scale(2.4);opacity:0;
-  animation:stamp .38s 4.7s cubic-bezier(.3,1.6,.5,1) forwards;background:rgba(212,97,79,.06)}
-.seal b{display:block;font:700 26px/1 Georgia,serif;letter-spacing:.06em;margin:4px 0}
 .foot{margin-top:16px;color:#6d665a;font-size:11px;opacity:0;animation:fade .6s 5.6s forwards}
 .foot b{color:var(--ok);font-weight:600}
 @keyframes spin{from{transform:rotate(-135deg) scale(0)}to{transform:rotate(45deg) scale(1)}}
@@ -271,7 +266,22 @@ section h2{font:600 10.5px/1 ui-monospace,Consolas,monospace;letter-spacing:.16e
 @keyframes type{to{width:33ch}}@keyframes nocaret{to{border-right-color:transparent}}@keyframes caret{50%{border-color:transparent}}
 @keyframes strike{to{width:100%}}
 @keyframes row{to{opacity:1;transform:none}}
-@keyframes stamp{60%{opacity:1;transform:rotate(-14deg) scale(.92)}to{opacity:1;transform:rotate(-14deg) scale(1)}}
+#intro{background-size:140% 140%;animation:drift 18s ease-in-out infinite alternate}
+#intro .word i{animation:spin 1.4s cubic-bezier(.7,0,.2,1) both,breathe 4s 1.6s ease-in-out infinite}
+#intro .rule{background-size:200% 100%;animation:shimmer 6s linear infinite}
+.case::before{content:"";position:absolute;left:0;right:0;top:0;height:42px;pointer-events:none;
+  background:linear-gradient(180deg,transparent,rgba(201,162,74,.07),transparent);opacity:0;
+  animation:scan 4.5s 4.6s ease-in-out infinite}
+.ex .r{transition:text-shadow .3s}.ex .r.bad{animation:glow 3s 4.8s ease-in-out infinite}
+.dots{display:inline-flex;gap:4px;margin-left:8px;vertical-align:middle}
+.dots i{width:4px;height:4px;border-radius:50%;background:var(--gold);opacity:.25;animation:dot 1.2s infinite}
+.dots i:nth-child(2){animation-delay:.2s}.dots i:nth-child(3){animation-delay:.4s}
+@keyframes drift{from{background-position:0% 0%}to{background-position:100% 60%}}
+@keyframes breathe{50%{transform:rotate(45deg) scale(.86);box-shadow:0 0 18px rgba(201,162,74,.35)}}
+@keyframes shimmer{to{background-position:-200% 0}}
+@keyframes scan{0%{top:0;opacity:0}15%{opacity:1}85%{opacity:1}100%{top:calc(100% - 42px);opacity:0}}
+@keyframes glow{50%{text-shadow:0 0 10px rgba(212,97,79,.55)}}
+@keyframes dot{40%{opacity:1}}
 @media (max-width:900px){#intro{grid-template-columns:1fr;padding-top:90px;overflow:auto}}
 @media (prefers-reduced-motion:reduce){#intro *{animation-duration:.01s!important;animation-delay:0s!important}}
 #banner{display:none;background:var(--bad);color:#120d0b;padding:8px 22px;font:700 12px ui-monospace,Consolas,monospace;
@@ -290,12 +300,11 @@ section h2{font:600 10.5px/1 ui-monospace,Consolas,monospace;letter-spacing:.16e
   <div class="case">
     <div class="hd"><span>Pull request #13</span><span>ai-coding-agent[bot]</span></div>
     <div class="claim"><span class="typed">&ldquo;Fixes #12. No behaviour change.&rdquo;</span></div>
-    <div class="lab">Experiments &middot; base vs head</div>
+    <div class="lab">Experiments &middot; base vs head<span class="dots"><i></i><i></i><i></i></span></div>
     <div class="ex"><span class="c">average([])</span><span class="v">ZeroDivisionError</span><span class="v">ZeroDivisionError</span><span class="r bad">BROKEN</span></div>
     <div class="ex"><span class="c">total([0.005])</span><span class="v">0.01</span><span class="v">0.0</span><span class="r bad">CHANGED</span></div>
     <div class="ex"><span class="c">total([10, 20])</span><span class="v">30</span><span class="v">30</span><span class="r ok">HOLDS</span></div>
-    <div class="foot">3 experiments run by code &middot; <b>2 facts proven</b> &middot; 0 opinions</div>
-    <div class="seal"><div>CLAIM<b>FALSE</b>PROVEN</div></div>
+    <div class="foot">3 experiments run by code &middot; <b>2 facts proven</b> &middot; claim disproved &middot; 0 opinions</div>
   </div>
 </div>
 <div id="banner">KILL SWITCH ON: running experiments are being stopped; no new step will start.</div>
