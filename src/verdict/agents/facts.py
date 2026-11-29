@@ -171,7 +171,7 @@ def describe(ev: Evidence) -> str:
 from ..judge.contracts import real_change as _real_change
 
 _PICK = {
-    C.CLAIM_FALSE: lambda x: x["expect"] != "same_as_base" and not x.get("holds_head"),
+    C.CLAIM_FALSE: lambda x: (x["expect"] != "same_as_base" and not x.get("holds_head")) or _real_change(x),
     C.CLAIM_VERIFIED: lambda x: x["expect"] != "same_as_base" and x.get("holds_head"),
     C.UNDECLARED_BEHAVIOUR_CHANGE: lambda x: _real_change(x),
     C.REAL_BUG: lambda x: x.get("changed") or (x["expect"] != "same_as_base" and not x.get("holds_head")),
@@ -218,6 +218,16 @@ def _texts(case: Case) -> list[str]:
 
 
 _ERR_NAME = re.compile(r"\b([A-Z][A-Za-z]*(?:Error|Exception|Panic))\b")
+
+
+_NO_CHANGE = re.compile(r"no (functional |behaviou?ral? )?(behaviou?r )?changes?|behaviou?r (is )?unchanged|"
+                        r"does not change (any )?behaviou?r|pure refactor|no-op refactor", re.I)
+
+
+def _claims_no_change(case: Case, raw: dict | None = None) -> bool:
+    """The PR (or the claim being judged) says nothing behaves differently."""
+    text = f"{case.title}\n{case.body}\n{(raw or {}).get('title', '')}"
+    return bool(_NO_CHANGE.search(text)) and "breaking" not in str((raw or {}).get("title", "")).lower()
 
 
 def _claims_fix(case: Case) -> bool:
@@ -277,6 +287,9 @@ def decide(cat: C, evs: list[Evidence], raw: dict[str, Any], case: Case) -> tupl
         errors = set(described_errors(case))
         still = [x for x in rows if str(x["expect"]).startswith("raises:") and x.get("holds_head")
                  and x["expect"].split(":", 1)[1].strip() in errors]
+        if cat == C.CLAIM_FALSE and changed and _claims_no_change(case, raw):
+            return V.PROVEN, facts + (" The PR says its behaviour does not change, yet "
+                                      f"`{changed[0]['call']}` gives a different result on its code.")
         if cat == C.CLAIM_FALSE and still and _claims_fix(case):
             return V.PROVEN, facts + (f" The PR claims a fix, yet `{still[0]['call']}` still raises "
                                       f"{still[0]['expect'].split(':', 1)[1].strip()} on its code.")

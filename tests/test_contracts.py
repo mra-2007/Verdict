@@ -251,3 +251,15 @@ def test_claim_false_from_still_raising_contract(pr_repo):
                     "body": "average([]) crashes with ZeroDivisionError"}})
     verdict, fact = decide(C.CLAIM_FALSE, [ev], {"title": "average() no longer crashes"}, case)
     assert verdict == V.PROVEN and "still raises ZeroDivisionError" in fact
+
+
+def test_claim_no_behaviour_change_is_false_when_a_contract_changes(pr_repo):
+    """Seen live on the JS demo: 'No behaviour change.' plus a CHANGED contract row is a proven false claim."""
+    from verdict.agents.facts import decide
+    from verdict.models import Case, FindingCategory as C, FindingVerdict as V
+    repo, base, head = pr_repo
+    ev = Judge(repo).check_contracts(base, head, [{"call": "total([0.005])", "expect": "same_as_base"}])
+    case = Case(case_id="c", type="pr", repo=repo, base_ref=base, head_ref=head, title="refactor: tidy totals",
+                body="Small refactor. No behaviour change.")
+    verdict, fact = decide(C.CLAIM_FALSE, [ev], {"title": "PR claim 'No behaviour change' is false"}, case)
+    assert verdict == V.PROVEN and "does not change" in fact

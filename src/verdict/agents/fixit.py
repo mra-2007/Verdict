@@ -132,7 +132,12 @@ def run(runner, findings: list[Finding]) -> dict[str, Any] | None:
                           data={"subagent": "fix-it", "goal": "write a fix for the proven bug; code re-runs every check",
                                 "must": [m["call"] for m in must], "keep": len(keep)}))
     for attempt in range(1, MAX_TRIES + 1):
-        if (tracker and tracker.exceeded()) or runner.policy.kill_switch_active(c.case_id):
+        # Fix-it has its own reserve of MAX_TRIES calls on top of the case budget (it runs after the
+        # investigation, which may have used the whole budget); the kill switch still stops it.
+        over = tracker is not None and tracker.cost.calls >= tracker.budget.max_calls + MAX_TRIES
+        if over or runner.policy.kill_switch_active(c.case_id):
+            trace.emit(TraceEvent(case_id=c.case_id, actor="fixit", type=TraceType.ERROR,
+                                  data={"fixit": "stopped: kill switch" if not over else "stopped: no budget left"}))
             return None
         try:
             reply = runner.llm.complete(msgs, tier="coder", json_mode=True, max_tokens=2500)
