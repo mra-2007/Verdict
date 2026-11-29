@@ -264,6 +264,7 @@ class Verdict(BaseModel):
     triage: dict[str, Any] = Field(default_factory=dict)
     fix: dict[str, Any] | None = None      # a fix Verdict wrote and proved (Fix-it), or None
     referee: list[dict[str, Any]] = Field(default_factory=list)   # other reviewers' comments, checked by code
+    evidence_index: dict[str, dict[str, Any]] = Field(default_factory=dict)  # eid -> kind + short label
 
 
 class TraceEvent(BaseModel):

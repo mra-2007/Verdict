@@ -117,12 +117,16 @@ def test_runner_traces_proven_changes_only(tmp_path):
                                                  {"call": "total([60], coupon_code='TEN')", "expect": "same_as_base"}])
     same = judge.check_contracts(base, head, [{"call": "average([2, 4])", "expect": "same_as_base"}])
     proven = Finding(finding_id="F1", category=FindingCategory.UNDECLARED_BEHAVIOUR_CHANGE,
-                     verdict=FindingVerdict.PROVEN, evidence_ids=[changed.evidence_id])
+                     verdict=FindingVerdict.PROVEN, evidence_ids=[changed.evidence_id],
+                     fact="`total([1.006])` (same as before): base returned 1.01, head returned 1.0 -> CHANGED")
+    other = Finding(finding_id="F4", category=FindingCategory.CLAIM_FALSE, verdict=FindingVerdict.PROVEN,
+                    evidence_ids=[changed.evidence_id], fact="`average([])` still raises ZeroDivisionError")
     unproven = Finding(finding_id="F2", category=FindingCategory.UNDECLARED_BEHAVIOUR_CHANGE,
                        verdict=FindingVerdict.CANNOT_VERIFY, evidence_ids=[changed.evidence_id])
     nothing = Finding(finding_id="F3", category=FindingCategory.REAL_BUG, verdict=FindingVerdict.PROVEN,
                       evidence_ids=[same.evidence_id])
-    r._divergences([proven, unproven, nothing])
+    r._divergences([other, proven, unproven, nothing])
     assert proven.divergence["call"] == "total([1.006])"            # the TypeError row (renamed kwarg) is skipped
     assert proven.divergence["evidence_id"] in proven.evidence_ids
     assert unproven.divergence is None and nothing.divergence is None
+    assert other.divergence is None                                # never another finding's proof

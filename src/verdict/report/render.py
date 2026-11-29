@@ -105,6 +105,8 @@ def render_comment(verdict: Verdict, case: Case | None = None) -> str:
     else:
         lines += ["No finding could be proven.", ""]
     lines += _divergence_lines(sorted(verdict.findings, key=_sort_key))
+    from .graph import section as graph_section
+    lines += graph_section(verdict, case)
     if verdict.referee:
         lines += _referee_lines(verdict.referee, verdict.case_id,
                                 "### 🧑‍⚖️ Referee: other reviewers' comments, checked by running code")
@@ -324,6 +326,8 @@ def render_referee(verdict: Verdict, case: Case) -> str:
              intro, ""]
     if results:
         lines += _referee_lines(results, verdict.case_id, "")[1:]
+        from .graph import section as graph_section
+        lines += graph_section(verdict, case)
     else:
         lines += ["No review comments from other reviewers to check.", ""]
     c = verdict.cost

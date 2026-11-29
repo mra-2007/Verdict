@@ -884,6 +884,21 @@ class CaseRunner:
         status = VerdictStatus.STOPPED if outcome.stop_reason == "kill_switch" else VerdictStatus.COMPLETE
         return self._finish(built, status, tracker, None)
 
+    def _evidence_index(self, findings: list[Finding]) -> dict[str, dict[str, Any]]:
+        """Kind and a short label for each evidence record a finding or a referee verdict points to (proof graph)."""
+        from ..report.graph import evidence_label
+        wanted = {e for f in findings for e in f.evidence_ids}
+        wanted |= {e for r in getattr(self, "referee_results", []) or [] for e in r.get("evidence_ids", [])}
+        out: dict[str, dict[str, Any]] = {}
+        for eid in sorted(wanted):
+            ev = self.toolbox.evidence(eid)
+            if ev is not None:
+                try:
+                    out[eid] = {"kind": ev.kind.value, "label": clean(evidence_label(ev), 120), "valid": ev.valid}
+                except Exception:
+                    out[eid] = {"kind": ev.kind.value, "label": ev.kind.value, "valid": ev.valid}
+        return out
+
     _TRACE_CATEGORIES = ("undeclared_behaviour_change", "claim_false", "real_bug", "incident_cause", "culprit_commit")
 
     def _divergences(self, findings: list[Finding], limit: int = 2) -> None:
@@ -903,9 +918,11 @@ class CaseRunner:
                 if not ev or ev.kind != EvidenceKind.CHECK_CONTRACTS or not ev.valid:
                     continue
                 for row in (ev.result or {}).get("contracts", []):
-                    # a real difference on a call that fits both versions (a TypeError means the signature changed)
+                    # a real difference on a call that fits both versions (a TypeError means the signature changed),
+                    # and a call this finding's own fact names: never another finding's proof
                     if row.get("ran") and row.get("changed") and "TypeError" not in (row.get("base_error"),
-                                                                                     row.get("head_error")):
+                                                                                     row.get("head_error")) \
+                            and row.get("call") and row["call"] in (f.fact or ""):
                         pick = (ev.inputs.get("base"), ev.inputs.get("head"), row["call"], row.get("module") or None)
                         break
                 if pick:
@@ -1359,7 +1376,8 @@ class CaseRunner:
                           actions=actions, cost=tracker.cost, evidence_file=ev_path, fix=fix_meta,
                           evidence_sha256=sha256_text(blob), hypotheses=hyps,
                           triage={k: v for k, v in (self.triage or {}).items()},
-                          referee=list(getattr(self, "referee_results", []) or []))
+                          referee=list(getattr(self, "referee_results", []) or []),
+                          evidence_index=self._evidence_index(findings))
         self.trace.emit(TraceEvent(case_id=c.case_id, actor="runner", type=TraceType.CASE_END,
                                    data={"status": status.value, "findings": len(findings), "labels": labels,
                                          "cost": tracker.cost.model_dump(), "stop_reasons": self.stop_reasons,
