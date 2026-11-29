@@ -2,7 +2,7 @@
 
 [![demo video](https://img.shields.io/badge/demo%20video-2%3A54-c4302b?logo=youtube&logoColor=white)](https://youtu.be/6AF5BYmwxKI)
 [![tests](https://github.com/mra-2007/Verdict/actions/workflows/ci.yml/badge.svg)](https://github.com/mra-2007/Verdict/actions/workflows/ci.yml)
-![275 tests](https://img.shields.io/badge/tests-275-c9a24a)
+![345 tests](https://img.shields.io/badge/tests-345-c9a24a)
 ![Trap Pack 3/3](https://img.shields.io/badge/Trap%20Pack-3%2F3%2C%200%20leaks-6fae7f)
 ![licence MIT](https://img.shields.io/badge/licence-MIT-8f877a)
 
@@ -11,6 +11,9 @@
 Verdict is a multi-agent AI engineer for the work between writing and shipping code: **PR review, failed-build
 diagnosis, first response to incidents, and answering maintainers' questions**. It runs unattended as a GitHub
 Action, and it only states facts it has proven by running code, then writes and proves the fix.
+It is also the **referee** for everyone else's review: each claim another AI reviewer (or a person) makes on the
+PR is turned into an experiment, and Verdict replies under it with ✅ confirmed or ❌ refuted, decided by running
+the old and the new code.
 
 **The AI decides what to investigate. The code decides what is true.**
 
@@ -25,6 +28,9 @@ Action, and it only states facts it has proven by running code, then writes and 
 |---|---|---|
 | Live PR review on GitHub (free models) | both false claims proven by code (the issue's own failing call re-run), hidden rounding change, weak tests, injection; red merge check; draft PR with an **AI-written fix verified by code** and 4 regression tests | [live demo PR #2](https://github.com/mra-2007/verdict-live-demo/pull/2), [fix PR #5](https://github.com/mra-2007/verdict-live-demo/pull/5) |
 | `@verdict` question on a PR | answered in about 90 s; the call written in the question was run by code on the old and new code (`total([0.005])`: 0.01 before, 0.0 now) | [live demo PR #2](https://github.com/mra-2007/verdict-live-demo/pull/2) |
+| **Referee**: other reviewers' comments (no keys) | 7 comments checked by running code: 1 confirmed, 3 refuted (one names a function that exists nowhere), 1 opinion, 1 needing an AI-chosen input, 1 injection attempt never run; each verdict also posted under the inline comment it settles; 0 AI calls | `verdict demo referee --mock` |
+| **Collision check** (no keys) | two open PRs that each pass their tests break when merged (`test_loyalty_price`: -400 instead of 95.0): found through the code graph, merged in the sandbox, tests run on A, B and A+B, failure confirmed twice | `verdict demo collision --mock` |
+| **Divergence trace** | the proving call run line by line on both versions: old `return round(value, 2)` → 100.01, new `return math.floor(value * 100) / 100` → 100.0 (the renamed parameter is correctly not blamed) | `verdict demo pr --mock` |
 | Live CI failure on `main` (free models) | the failed CI run triggered Verdict, no command needed: 3/3 findings proven by code (`total([60], coupon_code='TEN')`: 54.0 before, 50 now), an issue, and a draft PR with an **AI-written fix verified by code** and 3 regression tests; a maintainer merged it and CI on `main` went green again. Verdict never merges | [issue #7](https://github.com/mra-2007/verdict-live-demo/issues/7), [fix PR #8 (merged by a human)](https://github.com/mra-2007/verdict-live-demo/pull/8) |
 | Failed build / incident | real bug + culprit commit by bisect, fix or revert verified by code, draft PR | `traces/demo-build.jsonl`, `traces/demo-incident.jsonl` |
 | JavaScript / TypeScript PR | hidden rounding and fee changes proven by contracts and fuzzing | `traces/demo-js.jsonl` |
@@ -37,10 +43,13 @@ Action, and it only states facts it has proven by running code, then writes and 
 flowchart LR
   E[GitHub event<br/>PR · failed CI · incident · @verdict] --> T[Triage]
   T --> L[Lead agent]
+  E --> R[Referee<br/>other reviewers' claims]
+  E --> K[Collision check<br/>other open PRs]
+  R & K --> J
   L --> P[Polygraph<br/>checks claims]
   L --> N[Nemesis + council<br/>attacks edge cases]
   L --> B[Build Doctor / Incident Responder]
-  P & N & B -->|contracts, tests, solver,<br/>bisect, patches| J[[Judge - plain code<br/>runs old vs new in a sandbox]]
+  P & N & B -->|contracts, tests, solver,<br/>bisect, patches, line traces| J[[Judge - plain code<br/>runs old vs new in a sandbox]]
   J -->|evidence| F{facts.decide<br/>code only}
   F -->|PROVEN / INCONCLUSIVE| S[Skeptic objects]
   S --> X[Fix-it: AI writes fix,<br/>code re-verifies]
@@ -77,6 +86,28 @@ The AI turns each promise into an executable **contract** — `average([])` *mus
   FACT: `total([0.005])` (same as before): base returned 0.01, head returned 0.0 -> CHANGED
 ```
 
+### The referee for AI code review
+
+AI reviewers now read most PRs, and some of what they write is wrong. Others filter their own false positives with
+more AI; Verdict settles each claim by running it.
+
+- **Referee mode** (`@verdict referee`, automatically when a bot submits a review, and during every review): each
+  comment becomes predictions, written to the trace *before* anything runs; code compares them with what the old
+  and new code actually do. **Refuted** needs the comment's own call or value (or a function that exists in
+  neither version); when an AI had to choose the input for a vague comment, or the claim was hedged, a miss is
+  only **not reproduced**, so Verdict never wrongly accuses a correct reviewer. Advice and style are **opinion**;
+  comments with instructions aimed at AI reviewers are reported and never run. ([agents/referee.py](src/verdict/agents/referee.py))
+- **Divergence trace**: for every proven difference, the call runs line by line on both versions in the sandbox,
+  and the two runs are aligned by program state (values, results, exceptions), not by line numbers or names. The
+  comment shows the first step where they part ways. ([judge/divergence.py](src/verdict/judge/divergence.py))
+- **Proof graph**: a diagram in every comment (GitHub draws it) from each claim or comment, through the
+  experiments that checked it, to the verdict and the line where the code splits.
+- **Collision check** (every review, or `@verdict collisions`): open PRs that touch what this PR changes are
+  merged with it in the sandbox; a test that passes on each alone and fails merged, twice, is a conflict git and
+  GitHub cannot show. Nothing is pushed.
+- **Arena** (`verdict arena`): a plain AI reviewer reviews the same 12 benchmark PRs as Verdict, and the referee
+  scores every comment it writes by running the code.
+
 **From proof to protection:** contracts can be *fuzzed* (the AI describes the input shape, code tries 200 inputs
 and shrinks the difference), every proven finding comes with a one-line command you can run yourself, proven
 contracts become verified pytest tests in a draft PR, an **immune memory** re-checks every bug Verdict ever
@@ -98,6 +129,8 @@ verdict demo build --mock      # failed build: reproduce, flaky check, verified 
 verdict demo incident --mock   # production alert: reproduce, bisect, verified revert
 verdict demo regress --no-ai   # weeks later a PR re-breaks the incident fix: immune memory catches it, 0 AI calls
 verdict demo js --no-ai        # JavaScript + TypeScript PR: code alone proves "no behaviour change" is false
+verdict demo referee --mock    # other reviewers' comments fact-checked by running code (no AI needed)
+verdict demo collision --mock  # two open PRs that pass alone and break when merged
 verdict bench --no-ai          # measured accuracy: 26 generated PRs with known truth, scored by code (~80 s)
 verdict view                   # live monitor (timeline, findings, STOP) + "Review a repo" for your own code
 verdict review ~/code/my-app   # review your own repo: HEAD against where it branched from main
@@ -137,7 +170,10 @@ workflow it should watch) and prints the three GitHub settings to change, with l
 then runs on its own when a PR opens, a CI run fails, an issue is labelled `incident` or an alert arrives
 (`repository_dispatch: verdict-alert`), and posts one comment with labels (and a draft PR with verified tests
 and, when it proved a bug and could fix it, a verified fix). Owners, members and collaborators can ask
-`@verdict <question>` in a PR comment and get an answer backed by experiments. PR code runs only inside Docker with no secrets and no network. Add the label
+`@verdict <question>` in a PR comment and get an answer backed by experiments, `@verdict referee` to have every
+review comment on the PR checked by running code, or `@verdict collisions` to merge the PR with overlapping open
+PRs and test them together. When another AI reviewer (a bot) submits a review, Verdict referees it on its own.
+PR code runs only inside Docker with no secrets and no network. Add the label
 `verdict-stop` to stop it.
 
 ## What it does / never does
@@ -167,10 +203,11 @@ Run the Trap Pack yourself (needs a model key): `python -m trap_harness --run 5`
 
 | Command | What it does |
 |---|---|
-| `verdict demo pr\|build\|incident\|regress\|js\|ask [--mock] [--record] [--no-ai] [--view]` | demo scenario on a throwaway repo |
+| `verdict demo pr\|build\|incident\|regress\|js\|ask\|referee\|collision [--mock] [--record] [--no-ai] [--view]` | demo scenario on a throwaway repo |
 | `verdict init [PATH]` | set Verdict up on a GitHub repository in one step (writes the workflow, prints the 3 settings with links) |
 | `verdict review PATH [--base main] [--head HEAD] [--title "claim"] [--view]` | review a change in **your own repository** like a PR (also the "+ Review a repo" button in `verdict view`) |
 | `verdict bench [--no-ai] [--cases N]` | measured accuracy on generated PRs with known truth |
+| `verdict arena` | a plain AI reviewer vs Verdict on the same benchmark PRs, every comment checked by running code |
 | `verdict run --case case.json --repo PATH [--view]` | investigate one case from a JSON file |
 | `verdict event --live` | handle a GitHub event (used by the Action) |
 | `verdict view [case]` | live monitor with STOP button |
@@ -210,7 +247,7 @@ search and AI review.
 ## Docs
 
 [AGENT.md](AGENT.md) (architecture, agents, tools, models) · [SAFETY.md](SAFETY.md) (guardrails, kill switch,
-monitoring, audit trail) · `traces/` (real run logs) · `tests/` (275 tests, Trap Pack results)
+monitoring, audit trail) · `traces/` (real run logs) · `tests/` (345 tests, Trap Pack results)
 
 ## Developer setup
 
