@@ -1,0 +1,6 @@
+Reviewing /home/runner/work/Verdict/Verdict/bench/realbugs/work/tqdm-3: 71852cc622..8e0435cdb2 "refactor: simplify tqdm/_tqdm.py" (local run: your own repository)
+[verdict] no VERDICT_MODEL_* set; using free defaults for your keys: ['nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b', 'groq/openai/gpt-oss-120b']
+- [INCONCLUSIVE] claim_false: PR claim 'No behaviour change' is false - removing __bool__/__nonzero__ changes boolean behavior
+- [PROVEN] undeclared_behaviour_change: behaviour change: a test written during the review passes on the old code and fails on the PR
+
+Status: complete  findings: 2  report: /home/runner/work/Verdict/Verdict/bench/realbugs/runs/real-tqdm-3-regression-ai/outbox/real-tqdm-3-regression-ai/01-comment.md

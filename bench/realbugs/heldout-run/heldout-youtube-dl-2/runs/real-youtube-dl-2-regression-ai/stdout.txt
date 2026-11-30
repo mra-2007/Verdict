@@ -1,0 +1,5 @@
+Reviewing /home/runner/work/Verdict/Verdict/bench/realbugs/work/youtube-dl-2: 129b1519c9..e89f86fb1b "refactor: simplify youtube_dl/extractor/common.py" (local run: your own repository)
+[verdict] no VERDICT_MODEL_* set; using free defaults for your keys: ['nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b', 'groq/openai/gpt-oss-120b']
+- [INCONCLUSIVE] undeclared_behaviour_change: Duplicate format_id handling changed from append to merge
+
+Status: inconclusive  findings: 1  report: /home/runner/work/Verdict/Verdict/bench/realbugs/runs/real-youtube-dl-2-regression-ai/outbox/real-youtube-dl-2-regression-ai/01-comment.md

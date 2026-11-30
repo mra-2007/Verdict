@@ -1,0 +1,45 @@
+{
+ "bug": "4",
+ "base": "a96edc4146ca7fec7462200cdf777b1dac2ad3cb",
+ "head": "7f7495f63c694fccd8d059eb4066b496cb524595",
+ "control": "44d24a37af5f6f95748715da47bd3b8b348013b6",
+ "src": [
+  "cookiecutter/exceptions.py",
+  "cookiecutter/generate.py",
+  "cookiecutter/hooks.py"
+ ],
+ "removed_tests": [
+  "tests/test_hooks.py"
+ ],
+ "fixed": "457a1a4e862aab4102b644ff1d2b2e2b5a766b3c",
+ "buggy": "9568ab6ecd2d6836646006c59473c4a4ac0dee04",
+ "ai": true,
+ "regression": {
+  "case": "real-cookiecutter-4-regression-ai",
+  "exit": 0,
+  "seconds": 658.7,
+  "status": "complete",
+  "flagged": true,
+  "proven": [
+   "claim_false",
+   "undeclared_behaviour_change"
+  ],
+  "findings": [
+   "[PROVEN] claim_false: PR claim 'no behaviour change' is false - FailedHookException removal is a breaking API change",
+   "[PROVEN] undeclared_behaviour_change: Hook failure handling changed: exception -> return code, cleanup (rmtree) no longer performed",
+   "[CANNOT_VERIFY] weak_tests: Tests don't cover hook failure scenarios - mutation testing caught 0 bugs",
+   "[PROVEN] undeclared_behaviour_change: behaviour change shown by an agent's contract"
+  ]
+ },
+ "control_run": {
+  "case": "real-cookiecutter-4-control-ai",
+  "exit": 0,
+  "seconds": 196.3,
+  "status": "complete",
+  "flagged": false,
+  "proven": [],
+  "findings": [
+   "[PROVEN] claim_verified: Small cleanup. No behaviour change."
+  ]
+ }
+}

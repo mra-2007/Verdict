@@ -1,0 +1,285 @@
+{
+ "case_id": "real-youtube-dl-4-regression-ai",
+ "format": "verdict-evidence/1",
+ "case": {
+  "case_id": "real-youtube-dl-4-regression-ai",
+  "type": "pr",
+  "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/youtube-dl-4",
+  "source": "local",
+  "base_ref": "c6e6233e557c01dde2cf22caa8f78073fab82158",
+  "head_ref": "b009ab39b5c16c021cf5e337e10c5bc5311d7da2",
+  "pr_number": 0,
+  "issue_number": null,
+  "run_id": null,
+  "alert": null,
+  "title": "refactor: simplify youtube_dl/jsinterp.py",
+  "body": "Small cleanup. No behaviour change.",
+  "ci_log": null,
+  "language": null,
+  "depth": "deep",
+  "budget": {
+   "max_calls": 35,
+   "max_tokens": 220000,
+   "max_seconds": 1200,
+   "skeptic_rounds": 2
+  },
+  "created_at": "2026-11-30T08:46:05Z",
+  "meta": {
+   "author": "local",
+   "source": "verdict review"
+  }
+ },
+ "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/youtube-dl-4",
+ "language": "python",
+ "probes": {
+  "P1": "import sys\nsys.path.insert(0, '.')\nfrom youtube_dl.jsinterp import JSInterpreter\nfrom youtube_dl.utils import ExtractorError\n\ndef test_zero_arg_function_call():\n    # Test zero-argument function call\n    interp = JSInterpreter('function foo() { return 42; } foo();')\n    try:\n        result = interp.interpret_expression('foo()')\n        print(f'foo() returned: {result}')\n        assert result == 42, f'Expected 42, got {result}'\n    except ExtractorError as e:\n        print(f'foo() raised ExtractorError: {e}')\n        raise\n\ndef test_one_arg_function_call():\n    # Test one-argument function call\n    interp = JSInterpreter('function foo(x) { return x + 1; } foo(5);')\n    try:\n        result = interp.interpret_expression('foo(5)')\n        print(f'foo(5) returned: {result}')\n        assert result == 6, f'Expected 6, got {result}'\n    except ExtractorError as e:\n        print(f'foo(5) raised ExtractorError: {e}')\n        raise\n\nif __name__ == '__main__':\n    test_zero_arg_function_call()\n    test_one_arg_function_call()\n    print('All tests passed')\n",
+  "P2": "import pytest\nfrom youtube_dl.jsinterp import JSInterpreter\nfrom youtube_dl.utils import ExtractorError\n\n\ndef test_zero_arg_function_call():\n    \"\"\"Test that zero-argument function calls work.\"\"\"\n    # Create a JSInterpreter with a simple function that takes no args\n    code = \"\"\"\n    var obj = {\n        myfunc: function() { return 42; }\n    };\n    \"\"\"\n    interpreter = JSInterpreter(code)\n    \n    # This should work in base but fail in head due to regex change from * to +\n    result = interpreter.interpret_expression('obj.myfunc()')\n    assert result == 42\n"
+ },
+ "evidence": [
+  {
+   "evidence_id": "E1",
+   "kind": "static_diff_check",
+   "inputs": {
+    "diff_sha256": "f3cac5f0fdda459ee3bc5f4a98223823d7eb6168992d058b90f85344ab9ffb5c"
+   },
+   "command": null,
+   "result": {
+    "flags": [],
+    "risky": false
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T08:46:34Z"
+  },
+  {
+   "evidence_id": "E2",
+   "kind": "api_diff",
+   "inputs": {
+    "base": "c6e6233e557c01dde2cf22caa8f78073fab82158",
+    "head": "b009ab39b5c16c021cf5e337e10c5bc5311d7da2"
+   },
+   "command": null,
+   "result": {
+    "removed": [],
+    "changed": {},
+    "added": [],
+    "breaking": false
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T08:46:35Z"
+  },
+  {
+   "evidence_id": "E3",
+   "kind": "run_old_tests_on_new",
+   "inputs": {
+    "base": "c6e6233e557c01dde2cf22caa8f78073fab82158",
+    "head": "b009ab39b5c16c021cf5e337e10c5bc5311d7da2"
+   },
+   "command": "/home/runner/work/Verdict/Verdict/bench/realbugs/venv_youtube-dl/bin/python -m pytest -q -p no:cacheprovider -o junit_family=xunit2 --junitxml=/tmp/verdict-reports-fid7hci9/r1618838758700.xml --rootdir=.",
+   "result": {
+    "status": "error",
+    "ran": 0,
+    "failing": [],
+    "already_failing_on_base": [],
+    "suite_scope": "full suite",
+    "messages": {}
+   },
+   "output_excerpt": "...........................FF...............................F..FFFFFF... [  3%]\n...FFFFFFFFF.....FFFFFFF.FFFFFFF.F.F.FF.F..FFFFFFFFFFF.FFFFFFFFF.FFFFFFF [  7%]\n...FFF.FFFF.F...FF....FFFFFFFFFF.F....FFF.\n[verdict] TIMEOUT",
+   "output_sha256": "f7a12ebc391153a1a1f9f4b08c554e65b0e2cfbf4676e2b6db850e3798037914",
+   "duration_s": 120.09,
+   "valid": false,
+   "invalid_reason": "old tests could not run",
+   "created_at": "2026-11-30T08:48:36Z"
+  },
+  {
+   "evidence_id": "E4",
+   "kind": "mutate",
+   "inputs": {
+    "ref": "b009ab39b5c16c021cf5e337e10c5bc5311d7da2",
+    "files_lines": {
+     "youtube_dl/jsinterp.py": [
+      201,
+      206
+     ]
+    }
+   },
+   "command": null,
+   "result": {
+    "mutants": [],
+    "baseline": "error"
+   },
+   "output_excerpt": "...........................FF...............................F..FFFFFF... [  3%]\n...FFFFFFFFF.....FFFFFFF.FFFFFFF.F.F.FF.F..FFFFFFFFFFF.FFFFFFFFF.FFFFFFF [  7%]\n...FFF.FFFF.F...FF....FFFFFFFFFF.F....FFF.\n[verdict] TIMEOUT",
+   "output_sha256": "f7a12ebc391153a1a1f9f4b08c554e65b0e2cfbf4676e2b6db850e3798037914",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "tests do not pass before mutation",
+   "created_at": "2026-11-30T08:50:36Z"
+  },
+  {
+   "evidence_id": "E5",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "c6e6233e557c01dde2cf22caa8f78073fab82158",
+    "head": "b009ab39b5c16c021cf5e337e10c5bc5311d7da2",
+    "source": "agent",
+    "rejected": [
+     "call a function by name, e.g. total([1.0]) or calc.total([1.0])",
+     "call a function by name, e.g. total([1.0]) or calc.total([1.0])"
+    ],
+    "contracts": []
+   },
+   "command": null,
+   "result": {
+    "contracts": []
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no valid contract: call a function by name, e.g. total([1.0]) or calc.total([1.0]); call a function by name, e.g. total([1.0]) or calc.total([1.0])",
+   "created_at": "2026-11-30T08:51:01Z"
+  },
+  {
+   "evidence_id": "E6",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "c6e6233e557c01dde2cf22caa8f78073fab82158",
+    "head": "b009ab39b5c16c021cf5e337e10c5bc5311d7da2",
+    "source": "agent",
+    "rejected": [
+     "call a function by name, e.g. total([1.0]) or calc.total([1.0])",
+     "call a function by name, e.g. total([1.0]) or calc.total([1.0])",
+     "call a function by name, e.g. total([1.0]) or calc.total([1.0])"
+    ],
+    "contracts": []
+   },
+   "command": null,
+   "result": {
+    "contracts": []
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no valid contract: call a function by name, e.g. total([1.0]) or calc.total([1.0]); call a function by name, e.g. total([1.0]) or calc.total([1.0]); call a function by name, e.g. total([1.0]) or calc.total([1.0])",
+   "created_at": "2026-11-30T08:52:27Z"
+  },
+  {
+   "evidence_id": "E7",
+   "kind": "compare_before_after",
+   "inputs": {
+    "test": "probe:P1",
+    "base": "c6e6233e557c01dde2cf22caa8f78073fab82158",
+    "head": "b009ab39b5c16c021cf5e337e10c5bc5311d7da2",
+    "env": {}
+   },
+   "command": "python test probe:P1",
+   "result": {
+    "base": "fail",
+    "head": "fail",
+    "transition": "fail->fail",
+    "stable": true,
+    "stable_runs": 1,
+    "base_runs": [
+     "fail"
+    ],
+    "head_runs": [
+     "fail"
+    ],
+    "messages": {
+     "base": "TypeError: JSInterpreter.interpret_expression() missing 2 required positional arguments: 'local_vars' and 'allow_recursion'",
+     "head": "TypeError: JSInterpreter.interpret_expression() missing 2 required positional arguments: 'local_vars' and 'allow_recursion'"
+    }
+   },
+   "output_excerpt": "--- base ---\n42: DeprecationWarning: invalid escape sequence '\\s'\n    format['format_id'] = re.sub('[\\s,/+\\[\\]()]', '_', format['format_id'])\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nFAILED tests/test_verdict_probe_p1.py::test_zero_arg_function_call - TypeError: JSInterpreter.interpret_expression() missing 2 required positional arguments: 'local_vars' and 'allow_recursion'\nFAILED tests/test_verdict_probe_p1.py::test_one_arg_function_call - TypeError: JSInterpreter.interpret_expression() missing 2 required positional arguments: 'local_vars' and 'allow_recursion'\n2 failed, 528 warnings in 0.47s\n\n--- head ---\n42: DeprecationWarning: invalid escape sequence '\\s'\n    format['format_id'] = re.sub('[\\s,/+\\[\\]()]', '_', format['format_id'])\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nFAILED tests/test_verdict_probe_p1.py::test_zero_arg_function_call - TypeError: JSInterpreter.interpret_expression() missing 2 required positional arguments: 'local_vars' and 'allow_recursion'\nFAILED tests/test_verdict_probe_p1.py::test_one_arg_function_call - TypeError: JSInterpreter.interpret_expression() missing 2 required positional arguments: 'local_vars' and 'allow_recursion'\n2 failed, 528 warnings in 0.47s\n",
+   "output_sha256": "5c5b331fc8d6fc8fd6c8a018c8266d124af38ecfc99060ec933daa97a34c5445",
+   "duration_s": 1.61,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T08:52:50Z"
+  },
+  {
+   "evidence_id": "E8",
+   "kind": "compare_before_after",
+   "inputs": {
+    "test": "probe:P2",
+    "base": "c6e6233e557c01dde2cf22caa8f78073fab82158",
+    "head": "b009ab39b5c16c021cf5e337e10c5bc5311d7da2",
+    "env": {}
+   },
+   "command": "python test probe:P2",
+   "result": {
+    "base": "fail",
+    "head": "fail",
+    "transition": "fail->fail",
+    "stable": true,
+    "stable_runs": 1,
+    "base_runs": [
+     "fail"
+    ],
+    "head_runs": [
+     "fail"
+    ],
+    "messages": {
+     "base": "TypeError: JSInterpreter.interpret_expression() missing 2 required positional arguments: 'local_vars' and 'allow_recursion'",
+     "head": "TypeError: JSInterpreter.interpret_expression() missing 2 required positional arguments: 'local_vars' and 'allow_recursion'"
+    }
+   },
+   "output_excerpt": "--- base ---\nzingmp3.py:98: DeprecationWarning: invalid escape sequence '\\.'\n    'thumbnail': 're:^https?://.*\\.jpg$',\n\nyoutube_dl/YoutubeDL.py:1342\n  /tmp/verdict-wt-kbro0lfl/wt/youtube_dl/YoutubeDL.py:1342: DeprecationWarning: invalid escape sequence '\\s'\n    format['format_id'] = re.sub('[\\s,/+\\[\\]()]', '_', format['format_id'])\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nFAILED tests/test_verdict_probe_p2.py::test_zero_arg_function_call - TypeError: JSInterpreter.interpret_expression() missing 2 required positional arguments: 'local_vars' and 'allow_recursion'\n1 failed, 528 warnings in 0.47s\n\n--- head ---\nzingmp3.py:98: DeprecationWarning: invalid escape sequence '\\.'\n    'thumbnail': 're:^https?://.*\\.jpg$',\n\nyoutube_dl/YoutubeDL.py:1342\n  /tmp/verdict-wt-c7kcm8_p/wt/youtube_dl/YoutubeDL.py:1342: DeprecationWarning: invalid escape sequence '\\s'\n    format['format_id'] = re.sub('[\\s,/+\\[\\]()]', '_', format['format_id'])\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nFAILED tests/test_verdict_probe_p2.py::test_zero_arg_function_call - TypeError: JSInterpreter.interpret_expression() missing 2 required positional arguments: 'local_vars' and 'allow_recursion'\n1 failed, 528 warnings in 0.47s\n",
+   "output_sha256": "2fc168bb51359ac80f940c282ee3720e737d7d5611aee7afe0e62347918066cf",
+   "duration_s": 1.6,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T08:54:19Z"
+  },
+  {
+   "evidence_id": "E9",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "c6e6233e557c01dde2cf22caa8f78073fab82158",
+    "head": "b009ab39b5c16c021cf5e337e10c5bc5311d7da2",
+    "source": "agent",
+    "rejected": [
+     "call a function by name, e.g. total([1.0]) or calc.total([1.0])"
+    ],
+    "contracts": []
+   },
+   "command": null,
+   "result": {
+    "contracts": []
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no valid contract: call a function by name, e.g. total([1.0]) or calc.total([1.0])",
+   "created_at": "2026-11-30T08:55:10Z"
+  },
+  {
+   "evidence_id": "E10",
+   "kind": "shadow_replay",
+   "inputs": {
+    "base": "c6e6233e557c01dde2cf22caa8f78073fab82158",
+    "head": "b009ab39b5c16c021cf5e337e10c5bc5311d7da2",
+    "targets": []
+   },
+   "command": null,
+   "result": {
+    "recorded": {}
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no changed module-level Python function",
+   "created_at": "2026-11-30T08:56:22Z"
+  }
+ ]
+}

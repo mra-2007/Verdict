@@ -1,0 +1,40 @@
+{
+ "bug": "3",
+ "base": "71852cc622d31e3071b4f6e0ab80e4847ccffb80",
+ "head": "8e0435cdb261792eab78761198e229b1f7546f9d",
+ "control": "584faef53d0772f27f31e3ea407b31e64255ff8b",
+ "src": [
+  "tqdm/_tqdm.py"
+ ],
+ "removed_tests": [
+  "tqdm/tests/tests_tqdm.py"
+ ],
+ "fixed": "73962a47026dd980ac0758820efc9c41cbf938e0",
+ "buggy": "c2599e3cd6087429f48bae34347ec5d2473c8392",
+ "ai": true,
+ "regression": {
+  "case": "real-tqdm-3-regression-ai",
+  "exit": 0,
+  "seconds": 310.3,
+  "status": "complete",
+  "flagged": true,
+  "proven": [
+   "undeclared_behaviour_change"
+  ],
+  "findings": [
+   "[INCONCLUSIVE] claim_false: PR claim 'No behaviour change' is false - removing __bool__/__nonzero__ changes boolean behavior",
+   "[PROVEN] undeclared_behaviour_change: behaviour change: a test written during the review passes on the old code and fails on the PR"
+  ]
+ },
+ "control_run": {
+  "case": "real-tqdm-3-control-ai",
+  "exit": 0,
+  "seconds": 199.4,
+  "status": "complete",
+  "flagged": false,
+  "proven": [],
+  "findings": [
+   "[PROVEN] claim_verified: Small cleanup. No behaviour change."
+  ]
+ }
+}

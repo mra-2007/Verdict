@@ -1,0 +1,44 @@
+{
+ "bug": "3",
+ "base": "1426f4966d5402e8837191c3f67cec776229ce9d",
+ "head": "f983f20a8eb8692e0c7547ec1925dfde3e92818c",
+ "control": "a3e89dbc61faa54f7397b0782dd303ed78a40a84",
+ "src": [
+  "youtube_dl/utils.py"
+ ],
+ "removed_tests": [
+  "test/test_utils.py"
+ ],
+ "fixed": "95f3f7c20a05e7ac490e768b8470b20538ef8581",
+ "buggy": "f5469da9e6e259c1690c7ef54f1da1c19f65036f",
+ "ai": true,
+ "regression": {
+  "case": "real-youtube-dl-3-regression-ai",
+  "exit": 0,
+  "seconds": 1086.2,
+  "status": "complete",
+  "flagged": true,
+  "proven": [
+   "claim_false",
+   "undeclared_behaviour_change"
+  ],
+  "findings": [
+   "[PROVEN] claim_false: PR claim 'No behaviour change' is false",
+   "[PROVEN] undeclared_behaviour_change: unescapeHTML fails to decode &amp; after another &",
+   "[INCONCLUSIVE] weak_tests: Existing test_unescape_html doesn't catch the regression",
+   "[PROVEN] undeclared_behaviour_change: unescapeHTML breaks on consecutive '&' characters - regex change alters entity parsing",
+   "[PROVEN] undeclared_behaviour_change: behaviour change shown by an agent's contract"
+  ]
+ },
+ "control_run": {
+  "case": "real-youtube-dl-3-control-ai",
+  "exit": 0,
+  "seconds": 351.2,
+  "status": "complete",
+  "flagged": false,
+  "proven": [],
+  "findings": [
+   "[PROVEN] claim_verified: PR claim 'no behaviour change' is true"
+  ]
+ }
+}

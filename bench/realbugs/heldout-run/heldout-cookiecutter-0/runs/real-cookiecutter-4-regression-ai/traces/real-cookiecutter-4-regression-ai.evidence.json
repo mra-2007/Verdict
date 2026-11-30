@@ -1,0 +1,908 @@
+{
+ "case_id": "real-cookiecutter-4-regression-ai",
+ "format": "verdict-evidence/1",
+ "case": {
+  "case_id": "real-cookiecutter-4-regression-ai",
+  "type": "pr",
+  "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/cookiecutter-4",
+  "source": "local",
+  "base_ref": "a96edc4146ca7fec7462200cdf777b1dac2ad3cb",
+  "head_ref": "7f7495f63c694fccd8d059eb4066b496cb524595",
+  "pr_number": 0,
+  "issue_number": null,
+  "run_id": null,
+  "alert": null,
+  "title": "refactor: simplify cookiecutter/exceptions.py, cookiecutter/generate.py, cookiecutter/hooks.py",
+  "body": "Small cleanup. No behaviour change.",
+  "ci_log": null,
+  "language": null,
+  "depth": "deep",
+  "budget": {
+   "max_calls": 35,
+   "max_tokens": 220000,
+   "max_seconds": 1200,
+   "skeptic_rounds": 2
+  },
+  "created_at": "2026-11-30T08:07:10Z",
+  "meta": {
+   "author": "local",
+   "source": "verdict review"
+  }
+ },
+ "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/cookiecutter-4",
+ "language": "python",
+ "probes": {
+  "P1": "import tempfile\nimport os\nimport subprocess\nfrom cookiecutter.hooks import run_hook, run_script, run_script_with_context\n\ndef test_hook_failure_behavior():\n    \"\"\"Test that hook failure behavior changed: exception -> return code\"\"\"\n    with tempfile.TemporaryDirectory() as tmpdir:\n        # Create a hook script that fails (returns non-zero)\n        hook_script = os.path.join(tmpdir, 'pre_gen_project')\n        with open(hook_script, 'w') as f:\n            f.write('#!/bin/sh\\nexit 1\\n')\n        os.chmod(hook_script, 0o755)\n        \n        # Test run_script directly\n        result = run_script(hook_script, tmpdir)\n        # Old behavior: would raise FailedHookException\n        # New behavior: returns exit code (1)\n        assert result == 1, f\"Expected exit code 1, got {result}\"\n        \n        # Test run_hook\n        result = run_hook('pre_gen_project', tmpdir, {})\n        assert result == 1, f\"Expected exit code 1, got {result}\"\n        \n        print(\"Hook failure returns exit code (new behavior)\")\n\ndef test_generate_files_hook_failure_cleanup():\n    \"\"\"Test that generate_files no longer cleans up on hook failure\"\"\"\n    import shutil\n    from cookiecutter.generate import generate_files\n    \n    with tempfile.TemporaryDirectory() as repo_dir:\n        # Create a minimal template structure\n        template_dir = os.path.join(repo_dir, 'template')\n        os.makedirs(template_dir)\n        \n        # Create a pre_gen_project hook that fails\n        hooks_dir = os.path.join(template_dir, 'hooks')\n        os.makedirs(hooks_dir)\n        hook_script = os.path.join(hooks_dir, 'pre_gen_project')\n        with open(hook_script, 'w') as f:\n            f.write('#!/bin/sh\\nexit 1\\n')\n        os.chmod(hook_script, 0o755)\n        \n        with tempfile.TemporaryDirectory() as output_dir:\n            project_dir = os.path.join(output_dir, 'test_project')\n            \n            # This should fail due to hook\n            try:\n                generate_files(template_dir, {}, output_dir)\n            except Exception as e:\n                pass\n            \n            # Old behavior: project_dir would be cleaned up (rmtree)\n            # New behavior: project_dir might still exist\n            # We can't easily test this without more setup, but the key\n            # behavioral change is documented\n            print(\"generate_files hook failure cleanup behavior changed\")\n\nif __name__ == '__main__':\n    test_hook_failure_behavior()\n    test_generate_files_hook_failure_cleanup()\n    print(\"All tests passed\")",
+  "P2": "import tempfile\nimport os\nimport shutil\nfrom cookiecutter.hooks import run_hook\nfrom cookiecutter.generate import generate_files\n\ndef test_hook_failure_run_hook():\n    \"\"\"Test run_hook behavior on hook failure: exception -> return code\"\"\"\n    with tempfile.TemporaryDirectory() as tmpdir:\n        # Create hooks directory with failing pre_gen_project script\n        hooks_dir = os.path.join(tmpdir, 'hooks')\n        os.makedirs(hooks_dir)\n        hook_script = os.path.join(hooks_dir, 'pre_gen_project')\n        with open(hook_script, 'w') as f:\n            f.write('#!/bin/sh\\nexit 1\\n')\n        os.chmod(hook_script, 0o755)\n        \n        # Change to tmpdir so find_hooks() finds the hooks dir\n        old_cwd = os.getcwd()\n        os.chdir(tmpdir)\n        try:\n            result = run_hook('pre_gen_project', tmpdir, {})\n            return result\n        finally:\n            os.chdir(old_cwd)\n\ndef test_generate_files_hook_failure_cleanup():\n    \"\"\"Test generate_files cleanup behavior on hook failure\"\"\"\n    with tempfile.TemporaryDirectory() as tmpdir:\n        # Create a minimal template structure\n        template_dir = os.path.join(tmpdir, 'template')\n        os.makedirs(template_dir)\n        hooks_dir = os.path.join(template_dir, 'hooks')\n        os.makedirs(hooks_dir)\n        \n        # Create failing pre_gen_project hook\n        hook_script = os.path.join(hooks_dir, 'pre_gen_project')\n        with open(hook_script, 'w') as f:\n            f.write('#!/bin/sh\\nexit 1\\n')\n        os.chmod(hook_script, 0o755)\n        \n        # Create a dummy project file so template isn't empty\n        project_file = os.path.join(template_dir, 'README.md')\n        with open(project_file, 'w') as f:\n            f.write('test')\n        \n        output_dir = os.path.join(tmpdir, 'output')\n        os.makedirs(output_dir)\n        \n        # The project_dir that would be created\n        project_dir = os.path.join(output_dir, 'test_project')\n        \n        # Call generate_files - it should handle hook failure\n        try:\n            generate_files(template_dir, {}, output_dir)\n        except Exception as e:\n            pass\n        \n        # Check if project_dir was cleaned up (old behavior) or left (new behavior)\n        return os.path.exists(project_dir)\n",
+  "P3": "\"\"\"Generated by Verdict from a proven contract (case real-cookiecutter-4-regression-ai, evidence E9).\nContract: run_hook('missing_hook', '/tmp', {})  expect: same_as_base\n\"\"\"\nfrom cookiecutter.hooks import run_hook\n\n\ndef test_verdict_run_hook_1():\n    # behaviour before this change; update this test if the change is intended\n    assert run_hook('missing_hook', '/tmp', {}) == None\n"
+ },
+ "evidence": [
+  {
+   "evidence_id": "E1",
+   "kind": "static_diff_check",
+   "inputs": {
+    "diff_sha256": "2aece1e38b1e6466f62eaa1cba0e9026b2d797fac20ca10e4bec2b4af232a8b4"
+   },
+   "command": null,
+   "result": {
+    "flags": [],
+    "risky": false
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T08:07:34Z"
+  },
+  {
+   "evidence_id": "E2",
+   "kind": "api_diff",
+   "inputs": {
+    "base": "a96edc4146ca7fec7462200cdf777b1dac2ad3cb",
+    "head": "7f7495f63c694fccd8d059eb4066b496cb524595"
+   },
+   "command": null,
+   "result": {
+    "removed": [
+     "cookiecutter.exceptions.FailedHookException"
+    ],
+    "changed": {},
+    "added": [],
+    "breaking": true
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T08:07:34Z"
+  },
+  {
+   "evidence_id": "E3",
+   "kind": "run_old_tests_on_new",
+   "inputs": {
+    "base": "a96edc4146ca7fec7462200cdf777b1dac2ad3cb",
+    "head": "7f7495f63c694fccd8d059eb4066b496cb524595"
+   },
+   "command": "/home/runner/work/Verdict/Verdict/bench/realbugs/venv_cookiecutter/bin/python -m pytest -q -p no:cacheprovider -o junit_family=xunit2 --junitxml=/tmp/verdict-reports-k5ilgchk/r117091307813.xml --rootdir=.",
+   "result": {
+    "status": "error",
+    "ran": 12,
+    "failing": [],
+    "already_failing_on_base": [
+     "::tests.replay.test_replay",
+     "::tests.test_abbreviation_expansion",
+     "::tests.test_cli",
+     "::tests.test_cookiecutter_local_no_input",
+     "::tests.test_cookiecutter_local_with_input",
+     "::tests.test_cookiecutter_repo_arg",
+     "::tests.test_identify_repo",
+     "::tests.test_is_vcs_installed",
+     "::tests.test_main",
+     "::tests.test_specify_output_dir",
+     "::tests.test_vcs",
+     "::tests.test_vcs_prompt"
+    ],
+    "suite_scope": "full suite",
+    "messages": {}
+   },
+   "output_excerpt": "nvert to a list or tuple.\n  See https://docs.pytest.org/en/stable/deprecations.html#parametrize-iterators\n    metafunc.parametrize(*marker.args, **marker.kwargs, _param_mark=marker)\n\n../../../home/runner/work/Verdict/Verdict/bench/realbugs/venv_cookiecutter/lib/python3.11/site-packages/_pytest/python.py:144\n  /home/runner/work/Verdict/Verdict/bench/realbugs/venv_cookiecutter/lib/python3.11/site-packages/_pytest/python.py:144: PytestRemovedIn10Warning: Passing a non-Collection iterable to parametrize is deprecated.\n  Test: tests/test_read_user_choice.py::test_click_invocation, argvalues type: enumerate\n  Please convert to a list or tuple.\n  See https://docs.pytest.org/en/stable/deprecations.html#parametrize-iterators\n    metafunc.parametrize(*marker.args, **marker.kwargs, _param_mark=marker)\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nERROR tests/replay/test_replay.py\nERROR tests/test_abbreviation_expansion.py\nERROR tests/test_cli.py\nERROR tests/test_cookiecutter_local_no_input.py\nERROR tests/test_cookiecutter_local_with_input.py\nERROR tests/test_cookiecutter_repo_arg.py\nERROR tests/test_identify_repo.py\nERROR tests/test_is_vcs_installed.py\nERROR tests/test_main.py\nERROR tests/test_specify_output_dir.py\nERROR tests/test_vcs.py\nERROR tests/test_vcs_prompt.py\n!!!!!!!!!!!!!!!!!!! Interrupted: 12 errors during collection !!!!!!!!!!!!!!!!!!!\n12 warnings, 12 errors in 0.30s\n",
+   "output_sha256": "807ca09c84ad353eca36ed35ac1c0bdcb233ae94c8a0b425622bf9904f78560c",
+   "duration_s": 1.04,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T08:07:36Z"
+  },
+  {
+   "evidence_id": "E4",
+   "kind": "mutate",
+   "inputs": {
+    "ref": "7f7495f63c694fccd8d059eb4066b496cb524595",
+    "files_lines": {
+     "cookiecutter/generate.py": [
+      31,
+      260
+     ],
+     "cookiecutter/hooks.py": [
+      72,
+      94,
+      108,
+      109
+     ]
+    }
+   },
+   "command": null,
+   "result": {
+    "mutants": [],
+    "baseline": "error"
+   },
+   "output_excerpt": "nvert to a list or tuple.\n  See https://docs.pytest.org/en/stable/deprecations.html#parametrize-iterators\n    metafunc.parametrize(*marker.args, **marker.kwargs, _param_mark=marker)\n\n../../../home/runner/work/Verdict/Verdict/bench/realbugs/venv_cookiecutter/lib/python3.11/site-packages/_pytest/python.py:144\n  /home/runner/work/Verdict/Verdict/bench/realbugs/venv_cookiecutter/lib/python3.11/site-packages/_pytest/python.py:144: PytestRemovedIn10Warning: Passing a non-Collection iterable to parametrize is deprecated.\n  Test: tests/test_read_user_choice.py::test_click_invocation, argvalues type: enumerate\n  Please convert to a list or tuple.\n  See https://docs.pytest.org/en/stable/deprecations.html#parametrize-iterators\n    metafunc.parametrize(*marker.args, **marker.kwargs, _param_mark=marker)\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nERROR tests/replay/test_replay.py\nERROR tests/test_abbreviation_expansion.py\nERROR tests/test_cli.py\nERROR tests/test_cookiecutter_local_no_input.py\nERROR tests/test_cookiecutter_local_with_input.py\nERROR tests/test_cookiecutter_repo_arg.py\nERROR tests/test_identify_repo.py\nERROR tests/test_is_vcs_installed.py\nERROR tests/test_main.py\nERROR tests/test_specify_output_dir.py\nERROR tests/test_vcs.py\nERROR tests/test_vcs_prompt.py\n!!!!!!!!!!!!!!!!!!! Interrupted: 12 errors during collection !!!!!!!!!!!!!!!!!!!\n12 warnings, 12 errors in 0.25s\n",
+   "output_sha256": "fbac3c726fcabdeb4e6b03c42524ca4cfeb0a14a15e6fa1aa93198b9193a6e3b",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "tests do not pass before mutation",
+   "created_at": "2026-11-30T08:07:36Z"
+  },
+  {
+   "evidence_id": "E5",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "a96edc4146ca7fec7462200cdf777b1dac2ad3cb",
+    "head": "7f7495f63c694fccd8d059eb4066b496cb524595",
+    "source": "agent",
+    "rejected": [],
+    "contracts": [
+     {
+      "call": "run_hook('pre_gen_project', '/tmp/test', {})",
+      "expect": "no_error",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "generate_files('/tmp/repo', {}, '/tmp/out')",
+      "expect": "no_error",
+      "module": "cookiecutter.generate"
+     }
+    ]
+   },
+   "command": null,
+   "result": {
+    "contracts": [
+     {
+      "call": "run_hook('pre_gen_project', '/tmp/test', {})",
+      "expect": "no_error",
+      "base": "returned None",
+      "head": "returned 0",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": true
+     },
+     {
+      "call": "generate_files('/tmp/repo', {}, '/tmp/out')",
+      "expect": "no_error",
+      "base": "raised FileNotFoundError",
+      "head": "raised FileNotFoundError",
+      "ran": true,
+      "module": "cookiecutter.generate",
+      "func": "generate_files",
+      "head_error": "FileNotFoundError",
+      "base_error": "FileNotFoundError",
+      "holds_base": false,
+      "holds_head": false,
+      "changed": false
+     }
+    ],
+    "broken_on_head": [
+     "generate_files('/tmp/repo', {}, '/tmp/out')"
+    ],
+    "fixed_by_pr": [],
+    "changed": [],
+    "ran": 2,
+    "head_only": 0
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T08:08:18Z"
+  },
+  {
+   "evidence_id": "E6",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "a96edc4146ca7fec7462200cdf777b1dac2ad3cb",
+    "head": "7f7495f63c694fccd8d059eb4066b496cb524595",
+    "source": "agent",
+    "rejected": [],
+    "contracts": [
+     {
+      "call": "run_script('/nonexistent/script.sh', '/tmp')",
+      "expect": "no_error",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "run_script_with_context('/nonexistent/script.sh', '/tmp', {})",
+      "expect": "no_error",
+      "module": "cookiecutter.hooks"
+     }
+    ]
+   },
+   "command": null,
+   "result": {
+    "contracts": [
+     {
+      "call": "run_script('/nonexistent/script.sh', '/tmp')",
+      "expect": "no_error",
+      "base": "raised FileNotFoundError",
+      "head": "raised FileNotFoundError",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_script",
+      "head_error": "FileNotFoundError",
+      "base_error": "FileNotFoundError",
+      "holds_base": false,
+      "holds_head": false,
+      "changed": false
+     },
+     {
+      "call": "run_script_with_context('/nonexistent/script.sh', '/tmp', {})",
+      "expect": "no_error",
+      "base": "raised FileNotFoundError",
+      "head": "raised FileNotFoundError",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_script_with_context",
+      "head_error": "FileNotFoundError",
+      "base_error": "FileNotFoundError",
+      "holds_base": false,
+      "holds_head": false,
+      "changed": false
+     }
+    ],
+    "broken_on_head": [
+     "run_script('/nonexistent/script.sh', '/tmp')",
+     "run_script_with_context('/nonexistent/script.sh', '/tmp', {})"
+    ],
+    "fixed_by_pr": [],
+    "changed": [],
+    "ran": 2,
+    "head_only": 0
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T08:08:25Z"
+  },
+  {
+   "evidence_id": "E7",
+   "kind": "compare_before_after",
+   "inputs": {
+    "test": "probe:P1",
+    "base": "a96edc4146ca7fec7462200cdf777b1dac2ad3cb",
+    "head": "7f7495f63c694fccd8d059eb4066b496cb524595",
+    "env": {}
+   },
+   "command": "python test probe:P1",
+   "result": {
+    "base": "fail",
+    "head": "fail",
+    "transition": "fail->fail",
+    "stable": true,
+    "stable_runs": 1,
+    "base_runs": [
+     "fail"
+    ],
+    "head_runs": [
+     "fail"
+    ],
+    "messages": {
+     "base": "cookiecutter.exceptions.FailedHookException: Hook script failed (exit status: 1)",
+     "head": "AssertionError: Expected exit code 1, got 0\nassert 0 == 1"
+    }
+   },
+   "output_excerpt": "--- base ---\n  proc = subprocess.Popen(\n            script_command,\n            shell=run_thru_shell,\n            cwd=cwd\n        )\n        exit_status = proc.wait()\n        if exit_status != EXIT_SUCCESS:\n>           raise FailedHookException(\n                \"Hook script failed (exit status: %d)\" % exit_status)\nE           cookiecutter.exceptions.FailedHookException: Hook script failed (exit status: 1)\n\ncookiecutter/hooks.py:75: FailedHookException\n=========================== short test summary info ============================\nFAILED tests/test_verdict_probe_p1.py::test_hook_failure_behavior - cookiecutter.exceptions.FailedHookException: Hook script failed (exit status: 1)\n1 failed, 1 passed in 0.04s\n\n--- head ---\n# Old behavior: would raise FailedHookException\n            # New behavior: returns exit code (1)\n            assert result == 1, f\"Expected exit code 1, got {result}\"\n    \n            # Test run_hook\n            result = run_hook('pre_gen_project', tmpdir, {})\n>           assert result == 1, f\"Expected exit code 1, got {result}\"\nE           AssertionError: Expected exit code 1, got 0\nE           assert 0 == 1\n\ntests/test_verdict_probe_p1.py:23: AssertionError\n=========================== short test summary info ============================\nFAILED tests/test_verdict_probe_p1.py::test_hook_failure_behavior - AssertionError: Expected exit code 1, got 0\nassert 0 == 1\n1 failed, 1 passed in 0.03s\n",
+   "output_sha256": "4550f0944f7535057006b38a08317b8fe139e912f88271e5e33c792b941a9f84",
+   "duration_s": 0.69,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T08:08:41Z"
+  },
+  {
+   "evidence_id": "E8",
+   "kind": "compare_before_after",
+   "inputs": {
+    "test": "probe:P2",
+    "base": "a96edc4146ca7fec7462200cdf777b1dac2ad3cb",
+    "head": "7f7495f63c694fccd8d059eb4066b496cb524595",
+    "env": {}
+   },
+   "command": "python test probe:P2",
+   "result": {
+    "base": "fail",
+    "head": "pass",
+    "transition": "fail->pass",
+    "stable": true,
+    "stable_runs": 3,
+    "base_runs": [
+     "fail",
+     "fail",
+     "fail"
+    ],
+    "head_runs": [
+     "pass",
+     "pass",
+     "pass"
+    ],
+    "messages": {
+     "base": "cookiecutter.exceptions.FailedHookException: Hook script failed (exit status: 1)",
+     "head": ""
+    }
+   },
+   "output_excerpt": "--- base ---\ns/_pytest/python.py:191: PytestReturnNotNoneWarning: Test functions should return None, but tests/test_verdict_probe_p2.py::test_generate_files_hook_failure_cleanup returned <class 'bool'>.\n  Did you mean to use `assert` instead of `return`?\n  See https://docs.pytest.org/en/stable/how-to/assert.html#return-not-none for more information.\n    warnings.warn(\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nFAILED tests/test_verdict_probe_p2.py::test_hook_failure_run_hook - cookiecutter.exceptions.FailedHookException: Hook script failed (exit status: 1)\n1 failed, 1 passed, 1 warning in 0.04s\n\n--- head ---\nassert.html#return-not-none for more information.\n    warnings.warn(\n\ntests/test_verdict_probe_p2.py::test_generate_files_hook_failure_cleanup\n  /home/runner/work/Verdict/Verdict/bench/realbugs/venv_cookiecutter/lib/python3.11/site-packages/_pytest/python.py:191: PytestReturnNotNoneWarning: Test functions should return None, but tests/test_verdict_probe_p2.py::test_generate_files_hook_failure_cleanup returned <class 'bool'>.\n  Did you mean to use `assert` instead of `return`?\n  See https://docs.pytest.org/en/stable/how-to/assert.html#return-not-none for more information.\n    warnings.warn(\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n2 passed, 2 warnings in 0.02s\n",
+   "output_sha256": "d026e98dfdc675b9b431bbdf915168d4d98ec51e5f1f01e5514c22ae5edcbf7a",
+   "duration_s": 0.68,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T08:09:15Z"
+  },
+  {
+   "evidence_id": "E9",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "a96edc4146ca7fec7462200cdf777b1dac2ad3cb",
+    "head": "7f7495f63c694fccd8d059eb4066b496cb524595",
+    "source": "attack council",
+    "rejected": [],
+    "contracts": [
+     {
+      "call": "run_script('/nonexistent/hook.sh')",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "run_script('/nonexistent/hook.sh', cwd='/tmp')",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "run_script_with_context('/nonexistent/hook.sh', '/tmp', {})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "run_hook('pre_gen_project', '/tmp', {})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "run_hook('post_gen_project', '/tmp', {})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "run_hook('missing_hook', '/tmp', {})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "generate_files('/nonexistent/repo', context={}, output_dir='/tmp')",
+      "expect": "same_as_base",
+      "module": "cookiecutter.generate"
+     },
+     {
+      "call": "generate_files('/nonexistent/repo', context=None, output_dir='/tmp', overwrite_if_exists=True)",
+      "expect": "same_as_base",
+      "module": "cookiecutter.generate"
+     },
+     {
+      "call": "generate_files('/tmp/nonexistent_repo', context={}, output_dir='/tmp/out')",
+      "expect": "same_as_base",
+      "module": "cookiecutter.generate"
+     },
+     {
+      "call": "run_hook('pre_gen_project', '/tmp/empty_project', {})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "run_hook('nonexistent_hook', '/tmp/project', {})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "run_script('/bin/false', cwd='/tmp')",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "run_script('/bin/true', cwd='/tmp')",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "run_script_with_context('/bin/false', '/tmp', {})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "run_script_with_context('/bin/true', '/tmp', {'var': 'value'})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "run_hook(\"nonexistent_hook\", \".\", {})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     }
+    ],
+    "proposed_by": {
+     "run_script('/nonexistent/hook.sh')": [
+      "nvidia_nim/minimaxai/minimax-m3.1-flash"
+     ],
+     "run_script('/nonexistent/hook.sh', cwd='/tmp')": [
+      "nvidia_nim/minimaxai/minimax-m3.1-flash"
+     ],
+     "run_script_with_context('/nonexistent/hook.sh', '/tmp', {})": [
+      "nvidia_nim/minimaxai/minimax-m3.1-flash"
+     ],
+     "run_hook('pre_gen_project', '/tmp', {})": [
+      "nvidia_nim/minimaxai/minimax-m3.1-flash"
+     ],
+     "run_hook('post_gen_project', '/tmp', {})": [
+      "nvidia_nim/minimaxai/minimax-m3.1-flash"
+     ],
+     "run_hook('missing_hook', '/tmp', {})": [
+      "nvidia_nim/minimaxai/minimax-m3.1-flash"
+     ],
+     "generate_files('/nonexistent/repo', context={}, output_dir='/tmp')": [
+      "nvidia_nim/minimaxai/minimax-m3.1-flash"
+     ],
+     "generate_files('/nonexistent/repo', context=None, output_dir='/tmp', overwrite_if_exists=True)": [
+      "nvidia_nim/minimaxai/minimax-m3.1-flash"
+     ],
+     "generate_files('/tmp/nonexistent_repo', context={}, output_dir='/tmp/out')": [
+      "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "run_hook('pre_gen_project', '/tmp/empty_project', {})": [
+      "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "run_hook('nonexistent_hook', '/tmp/project', {})": [
+      "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "run_script('/bin/false', cwd='/tmp')": [
+      "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "run_script('/bin/true', cwd='/tmp')": [
+      "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "run_script_with_context('/bin/false', '/tmp', {})": [
+      "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "run_script_with_context('/bin/true', '/tmp', {'var': 'value'})": [
+      "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "run_hook(\"nonexistent_hook\", \".\", {})": [
+      "openai/gpt-oss-120b"
+     ]
+    }
+   },
+   "command": null,
+   "result": {
+    "contracts": [
+     {
+      "call": "run_script('/nonexistent/hook.sh')",
+      "expect": "same_as_base",
+      "base": "raised FileNotFoundError",
+      "head": "raised FileNotFoundError",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_script",
+      "head_error": "FileNotFoundError",
+      "base_error": "FileNotFoundError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "run_script('/nonexistent/hook.sh', cwd='/tmp')",
+      "expect": "same_as_base",
+      "base": "raised FileNotFoundError",
+      "head": "raised FileNotFoundError",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_script",
+      "head_error": "FileNotFoundError",
+      "base_error": "FileNotFoundError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "run_script_with_context('/nonexistent/hook.sh', '/tmp', {})",
+      "expect": "same_as_base",
+      "base": "raised FileNotFoundError",
+      "head": "raised FileNotFoundError",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_script_with_context",
+      "head_error": "FileNotFoundError",
+      "base_error": "FileNotFoundError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "run_hook('pre_gen_project', '/tmp', {})",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned 0",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": false,
+      "changed": true
+     },
+     {
+      "call": "run_hook('post_gen_project', '/tmp', {})",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned 0",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": false,
+      "changed": true
+     },
+     {
+      "call": "run_hook('missing_hook', '/tmp', {})",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned 0",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": false,
+      "changed": true
+     },
+     {
+      "call": "generate_files('/nonexistent/repo', context={}, output_dir='/tmp')",
+      "expect": "same_as_base",
+      "base": "raised FileNotFoundError",
+      "head": "raised FileNotFoundError",
+      "ran": true,
+      "module": "cookiecutter.generate",
+      "func": "generate_files",
+      "head_error": "FileNotFoundError",
+      "base_error": "FileNotFoundError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "generate_files('/nonexistent/repo', context=None, output_dir='/tmp', overwrite_if_exists=True)",
+      "expect": "same_as_base",
+      "base": "raised FileNotFoundError",
+      "head": "raised FileNotFoundError",
+      "ran": true,
+      "module": "cookiecutter.generate",
+      "func": "generate_files",
+      "head_error": "FileNotFoundError",
+      "base_error": "FileNotFoundError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "generate_files('/tmp/nonexistent_repo', context={}, output_dir='/tmp/out')",
+      "expect": "same_as_base",
+      "base": "raised FileNotFoundError",
+      "head": "raised FileNotFoundError",
+      "ran": true,
+      "module": "cookiecutter.generate",
+      "func": "generate_files",
+      "head_error": "FileNotFoundError",
+      "base_error": "FileNotFoundError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "run_hook('pre_gen_project', '/tmp/empty_project', {})",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned 0",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": false,
+      "changed": true
+     },
+     {
+      "call": "run_hook('nonexistent_hook', '/tmp/project', {})",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned 0",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": false,
+      "changed": true
+     },
+     {
+      "call": "run_script('/bin/false', cwd='/tmp')",
+      "expect": "same_as_base",
+      "base": "raised PermissionError",
+      "head": "raised PermissionError",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_script",
+      "head_error": "PermissionError",
+      "base_error": "PermissionError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "run_script('/bin/true', cwd='/tmp')",
+      "expect": "same_as_base",
+      "base": "raised PermissionError",
+      "head": "raised PermissionError",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_script",
+      "head_error": "PermissionError",
+      "base_error": "PermissionError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "run_script_with_context('/bin/false', '/tmp', {})",
+      "expect": "same_as_base",
+      "base": "raised UnicodeDecodeError",
+      "head": "raised UnicodeDecodeError",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_script_with_context",
+      "head_error": "UnicodeDecodeError",
+      "base_error": "UnicodeDecodeError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "run_script_with_context('/bin/true', '/tmp', {'var': 'value'})",
+      "expect": "same_as_base",
+      "base": "raised UnicodeDecodeError",
+      "head": "raised UnicodeDecodeError",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_script_with_context",
+      "head_error": "UnicodeDecodeError",
+      "base_error": "UnicodeDecodeError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "run_hook(\"nonexistent_hook\", \".\", {})",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned 0",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": false,
+      "changed": true
+     }
+    ],
+    "broken_on_head": [],
+    "fixed_by_pr": [],
+    "changed": [
+     "run_hook('pre_gen_project', '/tmp', {})",
+     "run_hook('post_gen_project', '/tmp', {})",
+     "run_hook('missing_hook', '/tmp', {})",
+     "run_hook('pre_gen_project', '/tmp/empty_project', {})",
+     "run_hook('nonexistent_hook', '/tmp/project', {})",
+     "run_hook(\"nonexistent_hook\", \".\", {})"
+    ],
+    "ran": 16,
+    "head_only": 0
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T08:17:16Z"
+  },
+  {
+   "evidence_id": "E10",
+   "kind": "shadow_replay",
+   "inputs": {
+    "base": "a96edc4146ca7fec7462200cdf777b1dac2ad3cb",
+    "head": "7f7495f63c694fccd8d059eb4066b496cb524595",
+    "targets": [
+     "cookiecutter.generate.generate_files",
+     "cookiecutter.hooks.run_hook",
+     "cookiecutter.hooks.run_script",
+     "cookiecutter.hooks.run_script_with_context"
+    ]
+   },
+   "command": null,
+   "result": {
+    "recorded": {
+     "cookiecutter.generate.generate_files": 0,
+     "cookiecutter.hooks.run_hook": 0,
+     "cookiecutter.hooks.run_script": 0,
+     "cookiecutter.hooks.run_script_with_context": 0
+    },
+    "suite": "error",
+    "untested": [
+     "cookiecutter.generate.generate_files",
+     "cookiecutter.hooks.run_hook",
+     "cookiecutter.hooks.run_script",
+     "cookiecutter.hooks.run_script_with_context"
+    ]
+   },
+   "output_excerpt": "nvert to a list or tuple.\n  See https://docs.pytest.org/en/stable/deprecations.html#parametrize-iterators\n    metafunc.parametrize(*marker.args, **marker.kwargs, _param_mark=marker)\n\n../../../home/runner/work/Verdict/Verdict/bench/realbugs/venv_cookiecutter/lib/python3.11/site-packages/_pytest/python.py:144\n  /home/runner/work/Verdict/Verdict/bench/realbugs/venv_cookiecutter/lib/python3.11/site-packages/_pytest/python.py:144: PytestRemovedIn10Warning: Passing a non-Collection iterable to parametrize is deprecated.\n  Test: tests/test_read_user_choice.py::test_click_invocation, argvalues type: enumerate\n  Please convert to a list or tuple.\n  See https://docs.pytest.org/en/stable/deprecations.html#parametrize-iterators\n    metafunc.parametrize(*marker.args, **marker.kwargs, _param_mark=marker)\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nERROR tests/replay/test_replay.py\nERROR tests/test_abbreviation_expansion.py\nERROR tests/test_cli.py\nERROR tests/test_cookiecutter_local_no_input.py\nERROR tests/test_cookiecutter_local_with_input.py\nERROR tests/test_cookiecutter_repo_arg.py\nERROR tests/test_identify_repo.py\nERROR tests/test_is_vcs_installed.py\nERROR tests/test_main.py\nERROR tests/test_specify_output_dir.py\nERROR tests/test_vcs.py\nERROR tests/test_vcs_prompt.py\n!!!!!!!!!!!!!!!!!!! Interrupted: 12 errors during collection !!!!!!!!!!!!!!!!!!!\n12 warnings, 12 errors in 0.53s\n",
+   "output_sha256": "b7931cdc44a7ecf9f4afd2d4856eb7054b57cf45a57a7e295e762069e45c7b1a",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T08:18:06Z"
+  },
+  {
+   "evidence_id": "E11",
+   "kind": "divergence",
+   "inputs": {
+    "base": "a96edc4146ca7fec7462200cdf777b1dac2ad3cb",
+    "head": "7f7495f63c694fccd8d059eb4066b496cb524595",
+    "call": "run_hook('pre_gen_project', '/tmp', {})",
+    "module": "cookiecutter.hooks"
+   },
+   "command": null,
+   "result": {
+    "call": "run_hook('pre_gen_project', '/tmp', {})",
+    "old": {
+     "status": "ok",
+     "value": "None"
+    },
+    "new": {
+     "status": "ok",
+     "value": "0"
+    },
+    "diverged": true,
+    "divergence": {
+     "same_steps": 17,
+     "old_before": {
+      "step": 17,
+      "where": "cookiecutter/hooks.py:112",
+      "fn": "run_hook",
+      "src": "return",
+      "event": "line",
+      "values": {
+       "hook_name": "'pre_gen_project'",
+       "project_dir": "'/tmp'",
+       "context": "{}",
+       "script": "None"
+      }
+     },
+     "new_before": {
+      "step": 17,
+      "where": "cookiecutter/hooks.py:108",
+      "fn": "run_hook",
+      "src": "return EXIT_SUCCESS",
+      "event": "line",
+      "values": {
+       "hook_name": "'pre_gen_project'",
+       "project_dir": "'/tmp'",
+       "context": "{}",
+       "script": "None"
+      }
+     },
+     "old_step": {
+      "step": 18,
+      "where": "cookiecutter/hooks.py:112",
+      "fn": "run_hook",
+      "src": "return",
+      "event": "return",
+      "values": {
+       "hook_name": "'pre_gen_project'",
+       "project_dir": "'/tmp'",
+       "context": "{}",
+       "script": "None"
+      },
+      "returned": "None"
+     },
+     "new_step": {
+      "step": 18,
+      "where": "cookiecutter/hooks.py:108",
+      "fn": "run_hook",
+      "src": "return EXIT_SUCCESS",
+      "event": "return",
+      "values": {
+       "hook_name": "'pre_gen_project'",
+       "project_dir": "'/tmp'",
+       "context": "{}",
+       "script": "None"
+      },
+      "returned": "0"
+     }
+    },
+    "steps_old": 18,
+    "steps_new": 18,
+    "truncated": false,
+    "where": "cookiecutter/hooks.py:112|return|cookiecutter/hooks.py:108|return"
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T08:18:06Z"
+  },
+  {
+   "evidence_id": "E12",
+   "kind": "compare_before_after",
+   "inputs": {
+    "test": "probe:P3",
+    "base": "a96edc4146ca7fec7462200cdf777b1dac2ad3cb",
+    "head": "7f7495f63c694fccd8d059eb4066b496cb524595",
+    "env": {}
+   },
+   "command": "python test probe:P3",
+   "result": {
+    "base": "pass",
+    "head": "fail",
+    "transition": "pass->fail",
+    "stable": true,
+    "stable_runs": 2,
+    "base_runs": [
+     "pass",
+     "pass"
+    ],
+    "head_runs": [
+     "fail",
+     "fail"
+    ],
+    "messages": {
+     "base": "",
+     "head": "AssertionError: assert 0 == None\n +  where 0 = run_hook('missing_hook', '/tmp', {})"
+    }
+   },
+   "output_excerpt": "--- base ---\n.                                                                        [100%]\n1 passed in 0.02s\n\n--- head ---\nLURES ===================================\n___________________________ test_verdict_run_hook_1 ____________________________\n\n    def test_verdict_run_hook_1():\n        # behaviour before this change; update this test if the change is intended\n>       assert run_hook('missing_hook', '/tmp', {}) == None\nE       AssertionError: assert 0 == None\nE        +  where 0 = run_hook('missing_hook', '/tmp', {})\n\ntests/test_verdict_probe_p3.py:9: AssertionError\n=========================== short test summary info ============================\nFAILED tests/test_verdict_probe_p3.py::test_verdict_run_hook_1 - AssertionError: assert 0 == None\n +  where 0 = run_hook('missing_hook', '/tmp', {})\n1 failed in 0.03s\n",
+   "output_sha256": "37dd06f7121fcc4ca531baf3fa21ceb41cae9fb7caf1283ddc0c6a0b83fd9fa2",
+   "duration_s": 0.66,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T08:18:07Z"
+  }
+ ]
+}

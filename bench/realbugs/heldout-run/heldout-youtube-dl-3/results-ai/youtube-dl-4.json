@@ -1,0 +1,38 @@
+{
+ "bug": "4",
+ "base": "c6e6233e557c01dde2cf22caa8f78073fab82158",
+ "head": "b009ab39b5c16c021cf5e337e10c5bc5311d7da2",
+ "control": "7fefc422fd6c55743770405f82c29cbaf9ba4af6",
+ "src": [
+  "youtube_dl/jsinterp.py"
+ ],
+ "removed_tests": [
+  "test/test_jsinterp.py"
+ ],
+ "fixed": "189935f15960300d316e8b07108b076ac6c2186a",
+ "buggy": "bc40b3a5ba44006c23daf7fe0ed872af5e33bdc5",
+ "ai": true,
+ "regression": {
+  "case": "real-youtube-dl-4-regression-ai",
+  "exit": 0,
+  "seconds": 662.7,
+  "status": "complete",
+  "flagged": false,
+  "proven": [],
+  "findings": [
+   "[CANNOT_VERIFY] claim_false: PR claim 'No behaviour change' is false",
+   "[CANNOT_VERIFY] weak_tests: No tests cover the changed jsinterp.py code"
+  ]
+ },
+ "control_run": {
+  "case": "real-youtube-dl-4-control-ai",
+  "exit": 0,
+  "seconds": 420.0,
+  "status": "complete",
+  "flagged": false,
+  "proven": [],
+  "findings": [
+   "[PROVEN] claim_verified: PR claim 'No behaviour change' is true"
+  ]
+ }
+}

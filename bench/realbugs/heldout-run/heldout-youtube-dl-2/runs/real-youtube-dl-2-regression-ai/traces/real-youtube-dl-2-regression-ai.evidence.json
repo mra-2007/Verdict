@@ -1,0 +1,210 @@
+{
+ "case_id": "real-youtube-dl-2-regression-ai",
+ "format": "verdict-evidence/1",
+ "case": {
+  "case_id": "real-youtube-dl-2-regression-ai",
+  "type": "pr",
+  "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/youtube-dl-2",
+  "source": "local",
+  "base_ref": "129b1519c96e4c44c66a918afe45b2e02c57d1ae",
+  "head_ref": "e89f86fb1b89b4af360ab0c7a65ff41f6812ebb1",
+  "pr_number": 0,
+  "issue_number": null,
+  "run_id": null,
+  "alert": null,
+  "title": "refactor: simplify youtube_dl/extractor/common.py",
+  "body": "Small cleanup. No behaviour change.",
+  "ci_log": null,
+  "language": null,
+  "depth": "deep",
+  "budget": {
+   "max_calls": 35,
+   "max_tokens": 220000,
+   "max_seconds": 1200,
+   "skeptic_rounds": 2
+  },
+  "created_at": "2026-11-30T08:22:19Z",
+  "meta": {
+   "author": "local",
+   "source": "verdict review"
+  }
+ },
+ "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/youtube-dl-2",
+ "language": "python",
+ "probes": {
+  "P1": "import unittest\nfrom youtube_dl.compat import compat_etree_fromstring\nfrom youtube_dl.extractor.common import InfoExtractor\n\nclass TestDuplicateFormatIds(unittest.TestCase):\n    def setUp(self):\n        self.ie = InfoExtractor()\n    \n    def test_duplicate_format_ids(self):\n        \"\"\"Test that duplicate format_ids in MPD manifest are handled correctly.\"\"\"\n        # MPD manifest with two representations having the same format_id\n        mpd_xml = '''\n        <MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" mediaPresentationDuration=\"PT10S\">\n          <Period>\n            <AdaptationSet mimeType=\"video/mp4\">\n              <Representation id=\"test_format\" width=\"1920\" height=\"1080\" bandwidth=\"5000000\" codecs=\"avc1.640028\">\n                <BaseURL>http://example.com/video1/</BaseURL>\n                <SegmentBase indexRange=\"100-200\"/>\n              </Representation>\n              <Representation id=\"test_format\" width=\"1280\" height=\"720\" bandwidth=\"3000000\" codecs=\"avc1.64001f\">\n                <BaseURL>http://example.com/video2/</BaseURL>\n                <SegmentBase indexRange=\"300-400\"/>\n              </Representation>\n            </AdaptationSet>\n          </Period>\n        </MPD>\n        '''\n        formats = self.ie._parse_mpd_formats(\n            compat_etree_fromstring(mpd_xml.encode('utf-8')),\n            mpd_url='http://example.com/manifest.mpd')\n        \n        # Count formats with the duplicate format_id\n        duplicate_formats = [f for f in formats if f.get('format_id') == 'test_format']\n        print(f\"Number of formats with format_id='test_format': {len(duplicate_formats)}')\n        for i, f in enumerate(duplicate_formats):\n            print(f\"  Format {i}: width={f.get('width')}, height={f.get('height')}, url={f.get('url')}, fragments={f.get('fragments')}\")\n        \n        # The old behavior (base) should create 2 separate entries\n        # The new behavior (head) should merge them into 1 entry\n        return len(duplicate_formats)\n\nif __name__ == '__main__':\n    unittest.main()",
+  "P2": "import unittest\nfrom youtube_dl.compat import compat_etree_fromstring\nfrom youtube_dl.extractor.common import InfoExtractor\n\nclass TestDuplicateFormatIds(unittest.TestCase):\n    def setUp(self):\n        self.ie = InfoExtractor()\n    \n    def test_duplicate_format_ids(self):\n        \"\"\"Test that duplicate format_ids in MPD manifest are handled correctly.\"\"\"\n        # MPD manifest with two representations having the same format_id\n        mpd_xml = '''\n        <MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" mediaPresentationDuration=\"PT10S\">\n          <Period>\n            <AdaptationSet mimeType=\"video/mp4\">\n              <Representation id=\"test_format\" bandwidth=\"1000000\" width=\"1920\" height=\"1080\" codecs=\"avc1.640028\">\n                <BaseURL>http://example.com/video1.mp4</BaseURL>\n              </Representation>\n              <Representation id=\"test_format\" bandwidth=\"2000000\" width=\"1280\" height=\"720\" codecs=\"avc1.640028\">\n                <BaseURL>http://example.com/video2.mp4</BaseURL>\n              </Representation>\n            </AdaptationSet>\n          </Period>\n        </MPD>\n        '''\n        doc = compat_etree_fromstring(mpd_xml.encode('utf-8'))\n        formats = self.ie._parse_mpd_formats(doc, 'http://example.com/manifest.mpd')\n        \n        # Count how many formats have the same format_id\n        duplicate_formats = [f for f in formats if f.get('format_id') == 'test_format']\n        print(f\"Total formats: {len(formats)}\")\n        print(f\"Number of formats with format_id='test_format': {len(duplicate_formats)}\")\n        for i, f in enumerate(duplicate_formats):\n            print(f\"  Format {i}: bandwidth={f.get('tbr')}, url={f.get('url')}\")\n        \n        # The old code creates separate entries for each representation\n        # The new code merges them into one entry\n        # We just want to see the difference\n        self.assertGreaterEqual(len(duplicate_formats), 1)\n\nif __name__ == '__main__':\n    unittest.main()"
+ },
+ "evidence": [
+  {
+   "evidence_id": "E1",
+   "kind": "static_diff_check",
+   "inputs": {
+    "diff_sha256": "d94ff009935407698a982ef645f519baf5497cd4b0411712356ca32d275fa3e4"
+   },
+   "command": null,
+   "result": {
+    "flags": [],
+    "risky": false
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T08:22:45Z"
+  },
+  {
+   "evidence_id": "E2",
+   "kind": "api_diff",
+   "inputs": {
+    "base": "129b1519c96e4c44c66a918afe45b2e02c57d1ae",
+    "head": "e89f86fb1b89b4af360ab0c7a65ff41f6812ebb1"
+   },
+   "command": null,
+   "result": {
+    "removed": [],
+    "changed": {},
+    "added": [],
+    "breaking": false
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T08:22:47Z"
+  },
+  {
+   "evidence_id": "E3",
+   "kind": "run_old_tests_on_new",
+   "inputs": {
+    "base": "129b1519c96e4c44c66a918afe45b2e02c57d1ae",
+    "head": "e89f86fb1b89b4af360ab0c7a65ff41f6812ebb1"
+   },
+   "command": "/home/runner/work/Verdict/Verdict/bench/realbugs/venv_youtube-dl/bin/python -m pytest -q -p no:cacheprovider -o junit_family=xunit2 --junitxml=/tmp/verdict-reports-u_e6ab_h/r993521292209.xml --rootdir=.",
+   "result": {
+    "status": "error",
+    "ran": 0,
+    "failing": [],
+    "already_failing_on_base": [],
+    "suite_scope": "full suite",
+    "messages": {}
+   },
+   "output_excerpt": "..................................FF...............................F..FF [  3%]\nFFFFFF......FFFFFFFFFFFFF.....FFFFF..FFFFF.FFFFFFFFF.F..FF.F..FFFFFFFFFF [  6%]\nF.FFFFF\n[verdict] TIMEOUT",
+   "output_sha256": "0b18c451d9839803312f53e51928f864d0b4972f6541a4a74d81df61f29d5511",
+   "duration_s": 120.06,
+   "valid": false,
+   "invalid_reason": "old tests could not run",
+   "created_at": "2026-11-30T08:24:47Z"
+  },
+  {
+   "evidence_id": "E4",
+   "kind": "mutate",
+   "inputs": {
+    "ref": "e89f86fb1b89b4af360ab0c7a65ff41f6812ebb1",
+    "files_lines": {
+     "youtube_dl/extractor/common.py": [
+      2010,
+      2011,
+      2012,
+      2013,
+      2014,
+      2015,
+      2016,
+      2017,
+      2018,
+      2019
+     ]
+    }
+   },
+   "command": null,
+   "result": {
+    "mutants": [],
+    "baseline": "error"
+   },
+   "output_excerpt": "..................................FF...............................F..FF [  3%]\nFFFFFF......FFFFFFFFFFFFF.....FFFFF..FFFFF.FFFFFFFFF.F..FF.F..FFFFFFFFFF [  6%]\nF.FFFFFFFF\n[verdict] TIMEOUT",
+   "output_sha256": "62fc7c17c43a6a75c3fec5a3f48772521c2df7396f327363a4773631c0902310",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "tests do not pass before mutation",
+   "created_at": "2026-11-30T08:26:47Z"
+  },
+  {
+   "evidence_id": "E5",
+   "kind": "compare_before_after",
+   "inputs": {
+    "test": "probe:P1",
+    "base": "129b1519c96e4c44c66a918afe45b2e02c57d1ae",
+    "head": "e89f86fb1b89b4af360ab0c7a65ff41f6812ebb1",
+    "env": {}
+   },
+   "command": "python test probe:P1",
+   "result": {
+    "base": "error",
+    "head": "error",
+    "transition": "error->error",
+    "stable": true,
+    "stable_runs": 1,
+    "base_runs": [
+     "error"
+    ],
+    "head_runs": [
+     "error"
+    ],
+    "messages": {
+     "base": "collection failure",
+     "head": "collection failure"
+    }
+   },
+   "output_excerpt": "--- base ---\n_rewrite_test\n    tree = ast.parse(source, filename=strfn)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n/opt/hostedtoolcache/Python/3.11.18/x64/lib/python3.11/ast.py:50: in parse\n    return compile(source, filename, mode, flags,\nE     File \"/tmp/verdict-wt-c3t4zhg3/wt/tests/test_verdict_probe_p1.py\", line 34\nE       print(f\"Number of formats with format_id='test_format': {len(duplicate_formats)}')\nE             ^\nE   SyntaxError: unterminated string literal (detected at line 34)\n=========================== short test summary info ============================\nERROR tests/test_verdict_probe_p1.py\n!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!\n1 error in 0.16s\n\n--- head ---\n_rewrite_test\n    tree = ast.parse(source, filename=strfn)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n/opt/hostedtoolcache/Python/3.11.18/x64/lib/python3.11/ast.py:50: in parse\n    return compile(source, filename, mode, flags,\nE     File \"/tmp/verdict-wt-hkkzbjwk/wt/tests/test_verdict_probe_p1.py\", line 34\nE       print(f\"Number of formats with format_id='test_format': {len(duplicate_formats)}')\nE             ^\nE   SyntaxError: unterminated string literal (detected at line 34)\n=========================== short test summary info ============================\nERROR tests/test_verdict_probe_p1.py\n!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!\n1 error in 0.14s\n",
+   "output_sha256": "4e88f00c905596ad930e1e20075088e1877088fa30216a1277d50a627222ee31",
+   "duration_s": 0.99,
+   "valid": false,
+   "invalid_reason": "test errors on both versions (bad test)",
+   "created_at": "2026-11-30T08:28:41Z"
+  },
+  {
+   "evidence_id": "E6",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "129b1519c96e4c44c66a918afe45b2e02c57d1ae",
+    "head": "e89f86fb1b89b4af360ab0c7a65ff41f6812ebb1",
+    "source": "agent",
+    "rejected": [
+     "argument is not a plain literal: etree_fromstring('<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\""
+    ],
+    "contracts": []
+   },
+   "command": null,
+   "result": {
+    "contracts": []
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no valid contract: argument is not a plain literal: etree_fromstring('<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\"",
+   "created_at": "2026-11-30T08:29:48Z"
+  },
+  {
+   "evidence_id": "E7",
+   "kind": "shadow_replay",
+   "inputs": {
+    "base": "129b1519c96e4c44c66a918afe45b2e02c57d1ae",
+    "head": "e89f86fb1b89b4af360ab0c7a65ff41f6812ebb1",
+    "targets": []
+   },
+   "command": null,
+   "result": {
+    "recorded": {}
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no changed module-level Python function",
+   "created_at": "2026-11-30T08:30:22Z"
+  }
+ ]
+}

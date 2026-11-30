@@ -1,0 +1,37 @@
+{
+ "bug": "2",
+ "base": "129b1519c96e4c44c66a918afe45b2e02c57d1ae",
+ "head": "e89f86fb1b89b4af360ab0c7a65ff41f6812ebb1",
+ "control": "354fed5fd4b0d299abd09e58a2660916817549a6",
+ "src": [
+  "youtube_dl/extractor/common.py"
+ ],
+ "removed_tests": [
+  "test/test_InfoExtractor.py"
+ ],
+ "fixed": "9d6ac71c27b1dfb662c795ef598dbfd0286682da",
+ "buggy": "84f085d4bdb66ee025fb337bcd571eab7469da97",
+ "ai": true,
+ "regression": {
+  "case": "real-youtube-dl-2-regression-ai",
+  "exit": 0,
+  "seconds": 485.9,
+  "status": "inconclusive",
+  "flagged": false,
+  "proven": [],
+  "findings": [
+   "[INCONCLUSIVE] undeclared_behaviour_change: Duplicate format_id handling changed from append to merge"
+  ]
+ },
+ "control_run": {
+  "case": "real-youtube-dl-2-control-ai",
+  "exit": 0,
+  "seconds": 360.1,
+  "status": "complete",
+  "flagged": false,
+  "proven": [],
+  "findings": [
+   "[PROVEN] claim_verified: PR claim 'No behaviour change' is true"
+  ]
+ }
+}

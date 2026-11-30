@@ -1,0 +1,46 @@
+{
+ "bug": "1",
+ "base": "3c358d35f571942f2a84d0a1303d74967a19c76d",
+ "head": "85facae1bd00815fe50e2ac7f8861c59ea852d37",
+ "control": "91c7eb8980d373d730e798f072d6c761c5166a02",
+ "src": [
+  "youtube_dl/utils.py"
+ ],
+ "removed_tests": [
+  "test/test_utils.py"
+ ],
+ "fixed": "1cc47c667419e0eadc0a6989256ab7b276852adf",
+ "buggy": "99036a1298089068dcf80c0985bfcc3f8c24f281",
+ "ai": true,
+ "regression": {
+  "case": "real-youtube-dl-1-regression-ai",
+  "exit": 0,
+  "seconds": 503.8,
+  "status": "complete",
+  "flagged": true,
+  "proven": [
+   "claim_false",
+   "undeclared_behaviour_change"
+  ],
+  "findings": [
+   "[PROVEN] claim_false: PR claim 'No behaviour change' is false",
+   "[PROVEN] undeclared_behaviour_change: Boolean value handling changed in match_str/_match_one",
+   "[INCONCLUSIVE] weak_tests: Tests don't cover boolean values with unary operators"
+  ]
+ },
+ "control_run": {
+  "case": "real-youtube-dl-1-control-ai",
+  "exit": 0,
+  "seconds": 405.9,
+  "status": "complete",
+  "flagged": true,
+  "proven": [
+   "undeclared_behaviour_change"
+  ],
+  "findings": [
+   "[PROVEN] claim_verified: PR claim 'No behaviour change' is true",
+   "[INCONCLUSIVE] claim_verified: PR claim: No behaviour change - only a comment added",
+   "[PROVEN] undeclared_behaviour_change: behaviour change shown by an agent's contract"
+  ]
+ }
+}

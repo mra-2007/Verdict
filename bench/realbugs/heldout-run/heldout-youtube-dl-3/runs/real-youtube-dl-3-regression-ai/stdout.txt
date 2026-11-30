@@ -1,0 +1,9 @@
+Reviewing /home/runner/work/Verdict/Verdict/bench/realbugs/work/youtube-dl-3: 1426f4966d..f983f20a8e "refactor: simplify youtube_dl/utils.py" (local run: your own repository)
+[verdict] no VERDICT_MODEL_* set; using free defaults for your keys: ['nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b', 'groq/openai/gpt-oss-120b']
+- [PROVEN] claim_false: PR claim 'No behaviour change' is false
+- [PROVEN] undeclared_behaviour_change: unescapeHTML fails to decode &amp; after another &
+- [INCONCLUSIVE] weak_tests: Existing test_unescape_html doesn't catch the regression
+- [PROVEN] undeclared_behaviour_change: unescapeHTML breaks on consecutive '&' characters - regex change alters entity parsing
+- [PROVEN] undeclared_behaviour_change: behaviour change shown by an agent's contract
+
+Status: complete  findings: 5  report: /home/runner/work/Verdict/Verdict/bench/realbugs/runs/real-youtube-dl-3-regression-ai/outbox/real-youtube-dl-3-regression-ai/01-comment.md

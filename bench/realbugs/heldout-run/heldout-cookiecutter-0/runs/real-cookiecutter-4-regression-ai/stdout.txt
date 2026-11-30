@@ -1,0 +1,8 @@
+Reviewing /home/runner/work/Verdict/Verdict/bench/realbugs/work/cookiecutter-4: a96edc4146..7f7495f63c "refactor: simplify cookiecutter/exceptions.py, cookiecutter/generate.py, cookiecutter/hooks.py" (local run: your own repository)
+[verdict] no VERDICT_MODEL_* set; using free defaults for your keys: ['nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b', 'groq/openai/gpt-oss-120b']
+- [PROVEN] claim_false: PR claim 'no behaviour change' is false - FailedHookException removal is a breaking API change
+- [PROVEN] undeclared_behaviour_change: Hook failure handling changed: exception -> return code, cleanup (rmtree) no longer performed
+- [CANNOT_VERIFY] weak_tests: Tests don't cover hook failure scenarios - mutation testing caught 0 bugs
+- [PROVEN] undeclared_behaviour_change: behaviour change shown by an agent's contract
+
+Status: complete  findings: 4  report: /home/runner/work/Verdict/Verdict/bench/realbugs/runs/real-cookiecutter-4-regression-ai/outbox/real-cookiecutter-4-regression-ai/01-comment.md

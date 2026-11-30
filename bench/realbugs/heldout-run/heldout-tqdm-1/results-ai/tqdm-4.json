@@ -1,0 +1,38 @@
+{
+ "bug": "4",
+ "base": "993902111ed7df016a47818ee38a93e6ab039afc",
+ "head": "b82f36dda1aabdb09deb00119de10091077f7d7c",
+ "control": "236a669825893a1276d6be54db364b12b6c3a455",
+ "src": [
+  "tqdm/_tqdm.py"
+ ],
+ "removed_tests": [
+  "tqdm/tests/tests_tqdm.py"
+ ],
+ "fixed": "964dee631d0ed30e2f799b42fc58ba5e73795a08",
+ "buggy": "03b347646492131d889871939b40457d29147216",
+ "ai": true,
+ "regression": {
+  "case": "real-tqdm-4-regression-ai",
+  "exit": 0,
+  "seconds": 177.1,
+  "status": "complete",
+  "flagged": false,
+  "proven": [],
+  "findings": [
+   "[INCONCLUSIVE] claim_false: PR claim 'No behaviour change' is false",
+   "[INCONCLUSIVE] weak_tests: Insufficient tests for format_meter behaviour"
+  ]
+ },
+ "control_run": {
+  "case": "real-tqdm-4-control-ai",
+  "exit": 0,
+  "seconds": 234.0,
+  "status": "complete",
+  "flagged": false,
+  "proven": [],
+  "findings": [
+   "[PROVEN] claim_verified: PR claim: 'No behaviour change'"
+  ]
+ }
+}

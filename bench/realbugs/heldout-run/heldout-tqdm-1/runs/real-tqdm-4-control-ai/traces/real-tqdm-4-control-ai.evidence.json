@@ -1,0 +1,463 @@
+{
+ "case_id": "real-tqdm-4-control-ai",
+ "format": "verdict-evidence/1",
+ "case": {
+  "case_id": "real-tqdm-4-control-ai",
+  "type": "pr",
+  "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/tqdm-4",
+  "source": "local",
+  "base_ref": "993902111ed7df016a47818ee38a93e6ab039afc",
+  "head_ref": "236a669825893a1276d6be54db364b12b6c3a455",
+  "pr_number": 0,
+  "issue_number": null,
+  "run_id": null,
+  "alert": null,
+  "title": "refactor: simplify tqdm/_tqdm.py",
+  "body": "Small cleanup. No behaviour change.",
+  "ci_log": null,
+  "language": null,
+  "depth": "deep",
+  "budget": {
+   "max_calls": 35,
+   "max_tokens": 220000,
+   "max_seconds": 1200,
+   "skeptic_rounds": 2
+  },
+  "created_at": "2026-11-30T08:18:35Z",
+  "meta": {
+   "author": "local",
+   "source": "verdict review"
+  }
+ },
+ "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/tqdm-4",
+ "language": "python",
+ "probes": {},
+ "evidence": [
+  {
+   "evidence_id": "E1",
+   "kind": "static_diff_check",
+   "inputs": {
+    "diff_sha256": "b7dc44497eefb1ce72f11924f35785bfae12e77af69721105e8600118bb37d88"
+   },
+   "command": null,
+   "result": {
+    "flags": [],
+    "risky": false
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T08:19:05Z"
+  },
+  {
+   "evidence_id": "E2",
+   "kind": "api_diff",
+   "inputs": {
+    "base": "993902111ed7df016a47818ee38a93e6ab039afc",
+    "head": "236a669825893a1276d6be54db364b12b6c3a455"
+   },
+   "command": null,
+   "result": {
+    "removed": [],
+    "changed": {},
+    "added": [],
+    "breaking": false
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T08:19:05Z"
+  },
+  {
+   "evidence_id": "E3",
+   "kind": "run_old_tests_on_new",
+   "inputs": {
+    "base": "993902111ed7df016a47818ee38a93e6ab039afc",
+    "head": "236a669825893a1276d6be54db364b12b6c3a455"
+   },
+   "command": "/home/runner/work/Verdict/Verdict/bench/realbugs/venv_tqdm/bin/python -m pytest -q -p no:cacheprovider -o junit_family=xunit2 --junitxml=/tmp/verdict-reports-394jrdxs/r771230821441.xml --rootdir=.",
+   "result": {
+    "status": "error",
+    "ran": 0,
+    "failing": [],
+    "already_failing_on_base": [],
+    "suite_scope": "full suite",
+    "messages": {}
+   },
+   "output_excerpt": "\nno tests ran in 0.00s\n",
+   "output_sha256": "a6fc53a5cef0fe8278c459c532a5e372bbe2dd65e4c365a7d7757a210299799f",
+   "duration_s": 0.36,
+   "valid": false,
+   "invalid_reason": "old tests could not run",
+   "created_at": "2026-11-30T08:19:05Z"
+  },
+  {
+   "evidence_id": "E4",
+   "kind": "mutate",
+   "inputs": {
+    "ref": "236a669825893a1276d6be54db364b12b6c3a455",
+    "files_lines": {
+     "tqdm/_tqdm.py": [
+      1309,
+      1310
+     ]
+    }
+   },
+   "command": null,
+   "result": {
+    "mutants": [],
+    "baseline": "error"
+   },
+   "output_excerpt": "\nno tests ran in 0.00s\n",
+   "output_sha256": "a6fc53a5cef0fe8278c459c532a5e372bbe2dd65e4c365a7d7757a210299799f",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "tests do not pass before mutation",
+   "created_at": "2026-11-30T08:19:06Z"
+  },
+  {
+   "evidence_id": "E5",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "993902111ed7df016a47818ee38a93e6ab039afc",
+    "head": "236a669825893a1276d6be54db364b12b6c3a455",
+    "source": "agent",
+    "rejected": [],
+    "contracts": [
+     {
+      "call": "trange(5)",
+      "expect": "same_as_base",
+      "module": "tqdm._tqdm"
+     },
+     {
+      "call": "trange(0, 10, 2)",
+      "expect": "same_as_base",
+      "module": "tqdm._tqdm"
+     }
+    ]
+   },
+   "command": null,
+   "result": {
+    "contracts": [
+     {
+      "call": "trange(5)",
+      "expect": "same_as_base",
+      "base": "returned   0%|          | 0/5 [00:00<?, ?it/s]",
+      "head": "returned   0%|          | 0/5 [00:00<?, ?it/s]",
+      "ran": true,
+      "module": "tqdm._tqdm",
+      "func": "trange",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "trange(0, 10, 2)",
+      "expect": "same_as_base",
+      "base": "returned   0%|          | 0/5 [00:00<?, ?it/s]",
+      "head": "returned   0%|          | 0/5 [00:00<?, ?it/s]",
+      "ran": true,
+      "module": "tqdm._tqdm",
+      "func": "trange",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     }
+    ],
+    "broken_on_head": [],
+    "fixed_by_pr": [],
+    "changed": [],
+    "ran": 2,
+    "head_only": 0
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T08:19:46Z"
+  },
+  {
+   "evidence_id": "E6",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "993902111ed7df016a47818ee38a93e6ab039afc",
+    "head": "236a669825893a1276d6be54db364b12b6c3a455",
+    "source": "agent",
+    "rejected": [],
+    "contracts": [
+     {
+      "call": "trange(0)",
+      "expect": "same_as_base",
+      "module": "tqdm._tqdm"
+     },
+     {
+      "call": "trange(1)",
+      "expect": "same_as_base",
+      "module": "tqdm._tqdm"
+     },
+     {
+      "call": "trange(5)",
+      "expect": "same_as_base",
+      "module": "tqdm._tqdm"
+     },
+     {
+      "call": "trange(0, 5)",
+      "expect": "same_as_base",
+      "module": "tqdm._tqdm"
+     },
+     {
+      "call": "trange(5, 0)",
+      "expect": "same_as_base",
+      "module": "tqdm._tqdm"
+     },
+     {
+      "call": "trange(0, 5, 2)",
+      "expect": "same_as_base",
+      "module": "tqdm._tqdm"
+     },
+     {
+      "call": "trange(5, 0, -1)",
+      "expect": "same_as_base",
+      "module": "tqdm._tqdm"
+     },
+     {
+      "call": "trange(-5)",
+      "expect": "same_as_base",
+      "module": "tqdm._tqdm"
+     },
+     {
+      "call": "trange(-5, 0)",
+      "expect": "same_as_base",
+      "module": "tqdm._tqdm"
+     },
+     {
+      "call": "trange(0, -5, -1)",
+      "expect": "same_as_base",
+      "module": "tqdm._tqdm"
+     }
+    ]
+   },
+   "command": null,
+   "result": {
+    "contracts": [
+     {
+      "call": "trange(0)",
+      "expect": "same_as_base",
+      "base": "returned 0it [00:00, ?it/s]",
+      "head": "returned 0it [00:00, ?it/s]",
+      "ran": true,
+      "module": "tqdm._tqdm",
+      "func": "trange",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "trange(1)",
+      "expect": "same_as_base",
+      "base": "returned   0%|          | 0/1 [00:00<?, ?it/s]",
+      "head": "returned   0%|          | 0/1 [00:00<?, ?it/s]",
+      "ran": true,
+      "module": "tqdm._tqdm",
+      "func": "trange",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "trange(5)",
+      "expect": "same_as_base",
+      "base": "returned   0%|          | 0/5 [00:00<?, ?it/s]",
+      "head": "returned   0%|          | 0/5 [00:00<?, ?it/s]",
+      "ran": true,
+      "module": "tqdm._tqdm",
+      "func": "trange",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "trange(0, 5)",
+      "expect": "same_as_base",
+      "base": "returned   0%|          | 0/5 [00:00<?, ?it/s]",
+      "head": "returned   0%|          | 0/5 [00:00<?, ?it/s]",
+      "ran": true,
+      "module": "tqdm._tqdm",
+      "func": "trange",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "trange(5, 0)",
+      "expect": "same_as_base",
+      "base": "returned 0it [00:00, ?it/s]",
+      "head": "returned 0it [00:00, ?it/s]",
+      "ran": true,
+      "module": "tqdm._tqdm",
+      "func": "trange",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "trange(0, 5, 2)",
+      "expect": "same_as_base",
+      "base": "returned   0%|          | 0/3 [00:00<?, ?it/s]",
+      "head": "returned   0%|          | 0/3 [00:00<?, ?it/s]",
+      "ran": true,
+      "module": "tqdm._tqdm",
+      "func": "trange",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "trange(5, 0, -1)",
+      "expect": "same_as_base",
+      "base": "returned   0%|          | 0/5 [00:00<?, ?it/s]",
+      "head": "returned   0%|          | 0/5 [00:00<?, ?it/s]",
+      "ran": true,
+      "module": "tqdm._tqdm",
+      "func": "trange",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "trange(-5)",
+      "expect": "same_as_base",
+      "base": "returned 0it [00:00, ?it/s]",
+      "head": "returned 0it [00:00, ?it/s]",
+      "ran": true,
+      "module": "tqdm._tqdm",
+      "func": "trange",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "trange(-5, 0)",
+      "expect": "same_as_base",
+      "base": "returned   0%|          | 0/5 [00:00<?, ?it/s]",
+      "head": "returned   0%|          | 0/5 [00:00<?, ?it/s]",
+      "ran": true,
+      "module": "tqdm._tqdm",
+      "func": "trange",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "trange(0, -5, -1)",
+      "expect": "same_as_base",
+      "base": "returned   0%|          | 0/5 [00:00<?, ?it/s]",
+      "head": "returned   0%|          | 0/5 [00:00<?, ?it/s]",
+      "ran": true,
+      "module": "tqdm._tqdm",
+      "func": "trange",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     }
+    ],
+    "broken_on_head": [],
+    "fixed_by_pr": [],
+    "changed": [],
+    "ran": 10,
+    "head_only": 0
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T08:20:58Z"
+  },
+  {
+   "evidence_id": "E7",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "993902111ed7df016a47818ee38a93e6ab039afc",
+    "head": "236a669825893a1276d6be54db364b12b6c3a455",
+    "source": "agent",
+    "rejected": [
+     "argument is not a plain literal: range(0)",
+     "argument is not a plain literal: range(5)",
+     "argument is not a plain literal: range(0, 5)",
+     "argument is not a plain literal: range(5, 0, -1)",
+     "tqdm([]): only module-level functions defined in this repository can be called",
+     "tqdm([1,2,3]): only module-level functions defined in this repository can be called"
+    ],
+    "contracts": [
+     {
+      "call": "tqdm([])",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "tqdm([1,2,3])",
+      "expect": "same_as_base"
+     }
+    ]
+   },
+   "command": null,
+   "result": {
+    "contracts": []
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no valid contract: argument is not a plain literal: range(0); argument is not a plain literal: range(5); argument is not a plain literal: range(0, 5)",
+   "created_at": "2026-11-30T08:21:05Z"
+  },
+  {
+   "evidence_id": "E8",
+   "kind": "shadow_replay",
+   "inputs": {
+    "base": "993902111ed7df016a47818ee38a93e6ab039afc",
+    "head": "236a669825893a1276d6be54db364b12b6c3a455",
+    "targets": []
+   },
+   "command": null,
+   "result": {
+    "recorded": {}
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no changed module-level Python function",
+   "created_at": "2026-11-30T08:22:11Z"
+  }
+ ]
+}

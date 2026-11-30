@@ -1,0 +1,142 @@
+{
+ "case_id": "real-youtube-dl-5-control-ai",
+ "format": "verdict-evidence/1",
+ "case": {
+  "case_id": "real-youtube-dl-5-control-ai",
+  "type": "pr",
+  "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/youtube-dl-5",
+  "source": "local",
+  "base_ref": "232178dedf98e3fa0be80f2ef2e66bb53c4dd8df",
+  "head_ref": "a2f9dc6c0f14f4409706f718798c42389f8082ce",
+  "pr_number": 0,
+  "issue_number": null,
+  "run_id": null,
+  "alert": null,
+  "title": "refactor: simplify youtube_dl/utils.py",
+  "body": "Small cleanup. No behaviour change.",
+  "ci_log": null,
+  "language": null,
+  "depth": "deep",
+  "budget": {
+   "max_calls": 35,
+   "max_tokens": 220000,
+   "max_seconds": 1200,
+   "skeptic_rounds": 2
+  },
+  "created_at": "2026-11-30T08:39:57Z",
+  "meta": {
+   "author": "local",
+   "source": "verdict review"
+  }
+ },
+ "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/youtube-dl-5",
+ "language": "python",
+ "probes": {},
+ "evidence": [
+  {
+   "evidence_id": "E1",
+   "kind": "static_diff_check",
+   "inputs": {
+    "diff_sha256": "75f3a318f501bccf3b39a83bf2f9a138f13e5f61ce50d91e8d21468d93c833d8"
+   },
+   "command": null,
+   "result": {
+    "flags": [],
+    "risky": false
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T08:40:24Z"
+  },
+  {
+   "evidence_id": "E2",
+   "kind": "api_diff",
+   "inputs": {
+    "base": "232178dedf98e3fa0be80f2ef2e66bb53c4dd8df",
+    "head": "a2f9dc6c0f14f4409706f718798c42389f8082ce"
+   },
+   "command": null,
+   "result": {
+    "removed": [],
+    "changed": {},
+    "added": [],
+    "breaking": false
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T08:40:25Z"
+  },
+  {
+   "evidence_id": "E3",
+   "kind": "run_old_tests_on_new",
+   "inputs": {
+    "base": "232178dedf98e3fa0be80f2ef2e66bb53c4dd8df",
+    "head": "a2f9dc6c0f14f4409706f718798c42389f8082ce"
+   },
+   "command": "/home/runner/work/Verdict/Verdict/bench/realbugs/venv_youtube-dl/bin/python -m pytest -q -p no:cacheprovider -o junit_family=xunit2 --junitxml=/tmp/verdict-reports-klt46zsu/r1100513464726.xml --rootdir=.",
+   "result": {
+    "status": "error",
+    "ran": 0,
+    "failing": [],
+    "already_failing_on_base": [],
+    "suite_scope": "full suite",
+    "messages": {}
+   },
+   "output_excerpt": "...........................FF...F...........................FFFFFF.....F [  3%]\nFFFFFF.....FFFFFF.FFFFF.F.F.FF.F..FFFFFFFFFF..FFFFFFFFF.FFFFFFF...FFF.FF [  7%]\n.F...FF....FFFFFFFFFFFF...FFF.\n[verdict] TIMEOUT",
+   "output_sha256": "4a55ee49af190e27646da143307546ad76ae40a293768b56f9bbe35df393d9ec",
+   "duration_s": 120.06,
+   "valid": false,
+   "invalid_reason": "old tests could not run",
+   "created_at": "2026-11-30T08:42:25Z"
+  },
+  {
+   "evidence_id": "E4",
+   "kind": "mutate",
+   "inputs": {
+    "ref": "a2f9dc6c0f14f4409706f718798c42389f8082ce",
+    "files_lines": {
+     "youtube_dl/utils.py": [
+      2972,
+      2973
+     ]
+    }
+   },
+   "command": null,
+   "result": {
+    "mutants": [],
+    "baseline": "error"
+   },
+   "output_excerpt": "...........................FF...F...........................FFFFFF.....F [  3%]\nFFFFFF.....FFFFFF.FFFFF.F.F.FF.F..FFFFFFFFFF..FFFFFFFFF.FFFFFFF...FFF.FF [  7%]\n.F...FF....FFFFFFFFFFFF...FFF.\n[verdict] TIMEOUT",
+   "output_sha256": "4a55ee49af190e27646da143307546ad76ae40a293768b56f9bbe35df393d9ec",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "tests do not pass before mutation",
+   "created_at": "2026-11-30T08:44:25Z"
+  },
+  {
+   "evidence_id": "E5",
+   "kind": "shadow_replay",
+   "inputs": {
+    "base": "232178dedf98e3fa0be80f2ef2e66bb53c4dd8df",
+    "head": "a2f9dc6c0f14f4409706f718798c42389f8082ce",
+    "targets": []
+   },
+   "command": null,
+   "result": {
+    "recorded": {}
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no changed module-level Python function",
+   "created_at": "2026-11-30T08:46:12Z"
+  }
+ ]
+}
