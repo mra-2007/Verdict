@@ -1,0 +1,45 @@
+{
+ "bug": "3",
+ "base": "2483872dc42987f0ad7afe915409b559e74fb61c",
+ "head": "786a004d5b2e14e9a0af0012447251171c987a8c",
+ "control": "8608a1c9483be629e0d30d51d223e8f8a89f8007",
+ "src": [
+  "youtube_dl/utils.py"
+ ],
+ "removed_tests": [
+  "test/test_utils.py"
+ ],
+ "fixed": "95f3f7c20a05e7ac490e768b8470b20538ef8581",
+ "buggy": "f5469da9e6e259c1690c7ef54f1da1c19f65036f",
+ "ai": true,
+ "regression": {
+  "case": "real-youtube-dl-3-regression-ai",
+  "exit": 0,
+  "seconds": 1050.8,
+  "status": "complete",
+  "flagged": true,
+  "proven": [
+   "claim_false",
+   "undeclared_behaviour_change"
+  ],
+  "findings": [
+   "[PROVEN] claim_false: PR claim 'No behaviour change' is false",
+   "[PROVEN] undeclared_behaviour_change: unescapeHTML handles '&&lt;' differently after refactor"
+  ]
+ },
+ "control_run": {
+  "case": "real-youtube-dl-3-control-ai",
+  "exit": 0,
+  "seconds": 415.8,
+  "status": "complete",
+  "flagged": true,
+  "proven": [
+   "undeclared_behaviour_change"
+  ],
+  "findings": [
+   "[PROVEN] claim_verified: PR claim 'No behaviour change' is true",
+   "[INCONCLUSIVE] claim_verified: PR claim: 'Small cleanup. No behaviour change.'",
+   "[PROVEN] undeclared_behaviour_change: behaviour change shown by an agent's contract"
+  ]
+ }
+}

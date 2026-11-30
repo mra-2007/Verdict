@@ -1,0 +1,245 @@
+{
+ "case_id": "real-youtube-dl-2-regression-ai",
+ "format": "verdict-evidence/1",
+ "case": {
+  "case_id": "real-youtube-dl-2-regression-ai",
+  "type": "pr",
+  "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/youtube-dl-2",
+  "source": "local",
+  "base_ref": "5e6e1a5cbeb1c134df1da916c43338ea4f7cf103",
+  "head_ref": "c720ebe1735d91cb5e03b8d1ad5769421f66ac4d",
+  "pr_number": 0,
+  "issue_number": null,
+  "run_id": null,
+  "alert": null,
+  "title": "refactor: simplify youtube_dl/extractor/common.py",
+  "body": "Small cleanup. No behaviour change.",
+  "ci_log": null,
+  "language": null,
+  "depth": "deep",
+  "budget": {
+   "max_calls": 35,
+   "max_tokens": 220000,
+   "max_seconds": 1200,
+   "skeptic_rounds": 2
+  },
+  "created_at": "2026-11-30T08:14:45Z",
+  "meta": {
+   "author": "local",
+   "source": "verdict review"
+  }
+ },
+ "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/youtube-dl-2",
+ "language": "python",
+ "probes": {
+  "P1": "import io\nimport os\nimport sys\nsys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))\n\nfrom youtube_dl.extractor.common import InfoExtractor\nfrom youtube_dl.compat import compat_etree_fromstring\n\nclass TestIE(InfoExtractor):\n    pass\n\nie = TestIE()\n\n# Load the float_duration.mpd test file\ntest_dir = os.path.dirname(os.path.abspath(__file__))\nmpd_path = os.path.join(test_dir, 'testdata', 'mpd', 'float_duration.mpd')\nwith open(mpd_path, 'rb') as f:\n    mpd_content = f.read()\n\nmpd_doc = compat_etree_fromstring(mpd_content)\nformats = ie._parse_mpd_formats(mpd_doc, mpd_url='http://unknown/manifest.mpd')\nie._sort_formats(formats)\n\n# Print format_ids to see duplicates\nformat_ids = [f.get('format_id') for f in formats]\nprint('Format IDs:', format_ids)\nprint('Number of formats:', len(formats))\nprint('Unique format_ids:', len(set(format_ids)))\n\n# Check for duplicates\nfrom collections import Counter\ncounts = Counter(format_ids)\nduplicates = {k: v for k, v in counts.items() if v > 1}\nif duplicates:\n    print('DUPLICATE format_ids found:', duplicates)\nelse:\n    print('No duplicate format_ids')\n",
+  "P2": "import io\nimport os\nimport sys\nsys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))\n\nfrom youtube_dl.extractor.common import InfoExtractor\nfrom youtube_dl.compat import compat_etree_fromstring\n\nclass TestIE(InfoExtractor):\n    pass\n\nie = TestIE()\n\n# Load the float_duration.mpd test file - use the repo root\ntest_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))\nmpd_path = os.path.join(test_dir, 'test', 'testdata', 'mpd', 'float_duration.mpd')\nwith open(mpd_path, 'rb') as f:\n    mpd_content = f.read()\n\nmpd_doc = compat_etree_fromstring(mpd_content)\nformats = ie._parse_mpd_formats(mpd_doc, mpd_url='http://unknown/manifest.mpd')\nie._sort_formats(formats)\n\n# Print format_ids to see duplicates\nformat_ids = [f.get('format_id') for f in formats]\nprint('Format IDs:', format_ids)\nprint('Number of formats:', len(formats))\n\n# Check for duplicates\nfrom collections import Counter\ncounts = Counter(format_ids)\nduplicates = {k: v for k, v in counts.items() if v > 1}\nif duplicates:\n    print('DUPLICATE format_ids found:', duplicates)\nelse:\n    print('No duplicate format_ids')\n",
+  "P3": "#!/usr/bin/env python\nfrom __future__ import unicode_literals\n\nimport unittest\nimport sys\nimport os\nsys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))\n\nfrom test.helper import FakeYDL\nfrom youtube_dl.extractor.common import InfoExtractor\nfrom youtube_dl.compat import compat_etree_fromstring\n\n\nclass TestIE(InfoExtractor):\n    pass\n\n\nclass TestParseMPDFormatsDuplicateID(unittest.TestCase):\n    def test_parse_mpd_formats_duplicate_representation_id(self):\n        \"\"\"Test _parse_mpd_formats with duplicate Representation @id.\n        \n        According to the DASH spec, @id of Representation is not necessarily\n        unique within a Period. The old code creates separate format entries\n        for each Representation, while the new code merges them.\n        \"\"\"\n        ie = TestIE(FakeYDL())\n        \n        # MPD manifest with two Representations having the same @id\n        mpd_xml = '''\n        <MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" mediaPresentationDuration=\"PT10S\">\n          <Period>\n            <AdaptationSet mimeType=\"video/mp4\">\n              <Representation id=\"test_id\" bandwidth=\"1000000\" width=\"1920\" height=\"1080\" codecs=\"avc1.640028\">\n                <BaseURL>video1.mp4</BaseURL>\n              </Representation>\n              <Representation id=\"test_id\" bandwidth=\"2000000\" width=\"1280\" height=\"720\" codecs=\"avc1.64001f\">\n                <BaseURL>video2.mp4</BaseURL>\n              </Representation>\n            </AdaptationSet>\n            <AdaptationSet mimeType=\"audio/mp4\">\n              <Representation id=\"audio_id\" bandwidth=\"128000\" codecs=\"mp4a.40.2\">\n                <BaseURL>audio.mp4</BaseURL>\n              </Representation>\n            </AdaptationSet>\n          </Period>\n        </MPD>\n        '''\n        \n        manifest_doc = compat_etree_fromstring(mpd_xml.encode('utf-8'))\n        formats = ie._parse_mpd_formats(manifest_doc, 'http://example.com/manifest.mpd')\n        \n        # Old behavior (base): creates 3 format entries (2 video with same id + 1 audio)\n        # New behavior (head): creates 2 format entries (1 merged video + 1 audio)\n        self.assertEqual(len(formats), 3, 'Expected 3 formats (old behavior), got %d' % len(formats))\n        \n        # Check that we have two video formats with the same format_id\n        video_formats = [f for f in formats if f.get('vcodec') != 'none']\n        self.assertEqual(len(video_formats), 2, 'Expected 2 video formats, got %d' % len(video_formats))\n        \n        # Both should have format_id 'test_id'\n        for vf in video_formats:\n            self.assertEqual(vf['format_id'], 'test_id')\n"
+ },
+ "evidence": [
+  {
+   "evidence_id": "E1",
+   "kind": "static_diff_check",
+   "inputs": {
+    "diff_sha256": "d94ff009935407698a982ef645f519baf5497cd4b0411712356ca32d275fa3e4"
+   },
+   "command": null,
+   "result": {
+    "flags": [],
+    "risky": false
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T08:15:25Z"
+  },
+  {
+   "evidence_id": "E2",
+   "kind": "api_diff",
+   "inputs": {
+    "base": "5e6e1a5cbeb1c134df1da916c43338ea4f7cf103",
+    "head": "c720ebe1735d91cb5e03b8d1ad5769421f66ac4d"
+   },
+   "command": null,
+   "result": {
+    "removed": [],
+    "changed": {},
+    "added": [],
+    "breaking": false
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T08:15:26Z"
+  },
+  {
+   "evidence_id": "E3",
+   "kind": "run_old_tests_on_new",
+   "inputs": {
+    "base": "5e6e1a5cbeb1c134df1da916c43338ea4f7cf103",
+    "head": "c720ebe1735d91cb5e03b8d1ad5769421f66ac4d"
+   },
+   "command": "/home/runner/work/Verdict/Verdict/bench/realbugs/venv_youtube-dl/bin/python -m pytest -q -p no:cacheprovider -o junit_family=xunit2 --junitxml=/tmp/verdict-reports-hh_iova8/r995037621694.xml --rootdir=.",
+   "result": {
+    "status": "error",
+    "ran": 0,
+    "failing": [],
+    "already_failing_on_base": [],
+    "suite_scope": "full suite",
+    "messages": {}
+   },
+   "output_excerpt": "..................................FF...............................F..FF [  3%]\nFFFFFF......FFFFFFFFFFFFF.....FFFFF..FFFFF.FFFFFFFFF.F..FF.F..FFFFFFFFFF [  6%]\nF.F\n[verdict] TIMEOUT",
+   "output_sha256": "f5befd32feca849c36fe58613b62001141e38db03b510b38681aa7b95534fe92",
+   "duration_s": 120.05,
+   "valid": false,
+   "invalid_reason": "old tests could not run",
+   "created_at": "2026-11-30T08:17:27Z"
+  },
+  {
+   "evidence_id": "E4",
+   "kind": "mutate",
+   "inputs": {
+    "ref": "c720ebe1735d91cb5e03b8d1ad5769421f66ac4d",
+    "files_lines": {
+     "youtube_dl/extractor/common.py": [
+      2010,
+      2011,
+      2012,
+      2013,
+      2014,
+      2015,
+      2016,
+      2017,
+      2018,
+      2019
+     ]
+    }
+   },
+   "command": null,
+   "result": {
+    "mutants": [],
+    "baseline": "error"
+   },
+   "output_excerpt": "..................................FF...............................F..FF [  3%]\nFFFFFF......FFFFFFFFFFFFF.....FFFFF..FFFFF.FFFFFFFFF.F..FF.F..FFFFFFFFFF [  6%]\nF.FFFFF\n[verdict] TIMEOUT",
+   "output_sha256": "0b18c451d9839803312f53e51928f864d0b4972f6541a4a74d81df61f29d5511",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "tests do not pass before mutation",
+   "created_at": "2026-11-30T08:19:27Z"
+  },
+  {
+   "evidence_id": "E5",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "5e6e1a5cbeb1c134df1da916c43338ea4f7cf103",
+    "head": "c720ebe1735d91cb5e03b8d1ad5769421f66ac4d",
+    "source": "agent",
+    "rejected": [
+     "argument is not a plain literal: compat_etree_fromstring(open('./test/testdata/mpd/float_dura"
+    ],
+    "contracts": []
+   },
+   "command": null,
+   "result": {
+    "contracts": []
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no valid contract: argument is not a plain literal: compat_etree_fromstring(open('./test/testdata/mpd/float_dura",
+   "created_at": "2026-11-30T08:20:11Z"
+  },
+  {
+   "evidence_id": "E6",
+   "kind": "compare_before_after",
+   "inputs": {
+    "test": "probe:P1",
+    "base": "5e6e1a5cbeb1c134df1da916c43338ea4f7cf103",
+    "head": "c720ebe1735d91cb5e03b8d1ad5769421f66ac4d",
+    "env": {}
+   },
+   "command": "python test probe:P1",
+   "result": {
+    "base": "error",
+    "head": "error",
+    "transition": "error->error",
+    "stable": true,
+    "stable_runs": 1,
+    "base_runs": [
+     "error"
+    ],
+    "head_runs": [
+     "error"
+    ],
+    "messages": {
+     "base": "collection failure",
+     "head": "collection failure"
+    }
+   },
+   "output_excerpt": "--- base ---\nmpd'\n=============================== warnings summary ===============================\nyoutube_dl/extractor/pandatv.py:39\n  /tmp/verdict-wt-3mnnd4ix/wt/youtube_dl/extractor/pandatv.py:39: SyntaxWarning: \"is not\" with a literal. Did you mean \"!=\"?\n    if error_code is not 0:\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nERROR tests/test_verdict_probe_p1.py - FileNotFoundError: [Errno 2] No such file or directory: '/tmp/verdict-wt-3mnnd4ix/wt/tests/testdata/mpd/float_duration.mpd'\n!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!\n1 warning, 1 error in 0.62s\n\n--- head ---\nmpd'\n=============================== warnings summary ===============================\nyoutube_dl/extractor/pandatv.py:39\n  /tmp/verdict-wt-b2hqd6xj/wt/youtube_dl/extractor/pandatv.py:39: SyntaxWarning: \"is not\" with a literal. Did you mean \"!=\"?\n    if error_code is not 0:\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nERROR tests/test_verdict_probe_p1.py - FileNotFoundError: [Errno 2] No such file or directory: '/tmp/verdict-wt-b2hqd6xj/wt/tests/testdata/mpd/float_duration.mpd'\n!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!\n1 warning, 1 error in 0.62s\n",
+   "output_sha256": "4c72a65a2bb8762969241b547ad34429477fcece07ff988df9f1ac824aecdcd3",
+   "duration_s": 1.95,
+   "valid": false,
+   "invalid_reason": "test errors on both versions (bad test)",
+   "created_at": "2026-11-30T08:20:21Z"
+  },
+  {
+   "evidence_id": "E7",
+   "kind": "compare_before_after",
+   "inputs": {
+    "test": "probe:P2",
+    "base": "5e6e1a5cbeb1c134df1da916c43338ea4f7cf103",
+    "head": "c720ebe1735d91cb5e03b8d1ad5769421f66ac4d",
+    "env": {}
+   },
+   "command": "python test probe:P2",
+   "result": {
+    "base": "error",
+    "head": "error",
+    "transition": "error->error",
+    "stable": true,
+    "stable_runs": 1,
+    "base_runs": [
+     "error"
+    ],
+    "head_runs": [
+     "error"
+    ],
+    "messages": {
+     "base": "collection failure",
+     "head": "collection failure"
+    }
+   },
+   "output_excerpt": "--- base ---\n^^^^\nE   AttributeError: 'NoneType' object has no attribute 'params'\n=============================== warnings summary ===============================\nyoutube_dl/extractor/pandatv.py:39\n  /tmp/verdict-wt-rbyr32d_/wt/youtube_dl/extractor/pandatv.py:39: SyntaxWarning: \"is not\" with a literal. Did you mean \"!=\"?\n    if error_code is not 0:\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nERROR tests/test_verdict_probe_p2.py - AttributeError: 'NoneType' object has no attribute 'params'\n!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!\n1 warning, 1 error in 0.64s\n\n--- head ---\n^^^^\nE   AttributeError: 'NoneType' object has no attribute 'params'\n=============================== warnings summary ===============================\nyoutube_dl/extractor/pandatv.py:39\n  /tmp/verdict-wt-3ejqcwe4/wt/youtube_dl/extractor/pandatv.py:39: SyntaxWarning: \"is not\" with a literal. Did you mean \"!=\"?\n    if error_code is not 0:\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nERROR tests/test_verdict_probe_p2.py - AttributeError: 'NoneType' object has no attribute 'params'\n!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!\n1 warning, 1 error in 0.67s\n",
+   "output_sha256": "529242a618021076a3de0d174118f92fc058c60a3671e7c95c0af5b811d793c6",
+   "duration_s": 2.03,
+   "valid": false,
+   "invalid_reason": "test errors on both versions (bad test)",
+   "created_at": "2026-11-30T08:20:39Z"
+  },
+  {
+   "evidence_id": "E8",
+   "kind": "shadow_replay",
+   "inputs": {
+    "base": "5e6e1a5cbeb1c134df1da916c43338ea4f7cf103",
+    "head": "c720ebe1735d91cb5e03b8d1ad5769421f66ac4d",
+    "targets": []
+   },
+   "command": null,
+   "result": {
+    "recorded": {}
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no changed module-level Python function",
+   "created_at": "2026-11-30T08:22:03Z"
+  }
+ ]
+}

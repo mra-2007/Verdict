@@ -1,0 +1,372 @@
+{
+ "case_id": "real-tqdm-4-control-ai",
+ "format": "verdict-evidence/1",
+ "case": {
+  "case_id": "real-tqdm-4-control-ai",
+  "type": "pr",
+  "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/tqdm-4",
+  "source": "local",
+  "base_ref": "966ace83c129b190863975000b1ffad4456be22c",
+  "head_ref": "cd8844b335a989628936ab1cdcd99a5b642919aa",
+  "pr_number": 0,
+  "issue_number": null,
+  "run_id": null,
+  "alert": null,
+  "title": "refactor: simplify tqdm/_tqdm.py",
+  "body": "Small cleanup. No behaviour change.",
+  "ci_log": null,
+  "language": null,
+  "depth": "deep",
+  "budget": {
+   "max_calls": 35,
+   "max_tokens": 220000,
+   "max_seconds": 1200,
+   "skeptic_rounds": 2
+  },
+  "created_at": "2026-11-30T08:14:59Z",
+  "meta": {
+   "author": "local",
+   "source": "verdict review"
+  }
+ },
+ "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/tqdm-4",
+ "language": "python",
+ "probes": {
+  "P1": "import sys\nimport importlib\n\ndef test_module_load():\n    \"\"\"Test that the module loads correctly.\"\"\"\n    import tqdm._tqdm\n    assert tqdm._tqdm.__name__ == 'tqdm._tqdm'\n    assert hasattr(tqdm._tqdm, 'tqdm')\n    assert hasattr(tqdm._tqdm, 'trange')\n    assert hasattr(tqdm._tqdm, 'TMonitor')\n    \n\ndef test_trange_basic():\n    \"\"\"Test trange basic functionality.\"\"\"\n    from tqdm._tqdm import trange\n    result = list(trange(3))\n    assert result == [0, 1, 2]\n    \n\ndef test_trange_with_args():\n    \"\"\"Test trange with different arguments.\"\"\"\n    from tqdm._tqdm import trange\n    result = list(trange(1, 5))\n    assert result == [1, 2, 3, 4]\n    result = list(trange(0, 10, 2))\n    assert result == [0, 2, 4, 6, 8]\n    \n\ndef test_tqdm_basic():\n    \"\"\"Test tqdm basic functionality.\"\"\"\n    from tqdm._tqdm import tqdm\n    result = list(tqdm([1, 2, 3]))\n    assert result == [1, 2, 3]\n    \n\ndef test_module_reload():\n    \"\"\"Test that module can be reloaded.\"\"\"\n    import tqdm._tqdm\n    importlib.reload(tqdm._tqdm)\n    assert hasattr(tqdm._tqdm, 'tqdm')\n    assert hasattr(tqdm._tqdm, 'trange')",
+  "P2": "import sys\nimport importlib\nimport py_compile\nimport tempfile\nimport os\n\ndef test_bytecode_compilation():\n    \"\"\"Test that the module compiles to bytecode correctly.\"\"\"\n    # Compile the module\n    import tqdm._tqdm\n    module_path = tqdm._tqdm.__file__\n    \n    # This should not raise any errors\n    py_compile.compile(module_path, doraise=True)\n    \n\ndef test_module_reload():\n    \"\"\"Test that the module can be reloaded.\"\"\"\n    import tqdm._tqdm\n    importlib.reload(tqdm._tqdm)\n    assert hasattr(tqdm._tqdm, 'tqdm')\n    assert hasattr(tqdm._tqdm, 'trange')\n    \n\ndef test_source_file_readable():\n    \"\"\"Test that the source file can be read and parsed.\"\"\"\n    import tqdm._tqdm\n    module_path = tqdm._tqdm.__file__\n    with open(module_path, 'r') as f:\n        source = f.read()\n    # Should end with the comment\n    assert source.rstrip().endswith('# tidy') or source.rstrip().endswith('trange(*args, **kwargs)')\n    \n\ndef test_ast_parsing():\n    \"\"\"Test that the module can be parsed as AST.\"\"\"\n    import ast\n    import tqdm._tqdm\n    module_path = tqdm._tqdm.__file__\n    with open(module_path, 'r') as f:\n        source = f.read()\n    # This should not raise SyntaxError\n    ast.parse(source)\n    \n\ndef test_import_twice():\n    \"\"\"Test importing the module twice.\"\"\"\n    import tqdm._tqdm as m1\n    import tqdm._tqdm as m2\n    assert m1 is m2  # Same module object\n    assert m1.__name__ == m2.__name__\n",
+  "P3": "import sys\nimport importlib\nimport py_compile\nimport tempfile\nimport os\n\ndef test_bytecode_compilation():\n    \"\"\"Test that the module compiles to bytecode correctly.\"\"\"\n    import tqdm._tqdm\n    module_path = tqdm._tqdm.__file__\n    py_compile.compile(module_path, doraise=True)\n    \n\ndef test_module_reload():\n    \"\"\"Test that the module can be reloaded.\"\"\"\n    import tqdm._tqdm\n    importlib.reload(tqdm._tqdm)\n    assert hasattr(tqdm._tqdm, 'tqdm')\n    assert hasattr(tqdm._tqdm, 'trange')\n    \n\ndef test_source_file_readable():\n    \"\"\"Test that the source file is readable.\"\"\"\n    import tqdm._tqdm\n    module_path = tqdm._tqdm.__file__\n    with open(module_path, 'r') as f:\n        source = f.read()\n    assert len(source) > 0\n    assert 'def tqdm' in source\n    assert 'def trange' in source\n    \n\ndef test_trange_functionality():\n    \"\"\"Test trange works correctly.\"\"\"\n    from tqdm._tqdm import trange\n    result = list(trange(5))\n    assert result == [0, 1, 2, 3, 4]\n    \n\ndef test_tqdm_functionality():\n    \"\"\"Test tqdm works correctly.\"\"\"\n    from tqdm._tqdm import tqdm\n    items = list(tqdm([1, 2, 3]))\n    assert items == [1, 2, 3]\n    \n\ndef test_module_attributes():\n    \"\"\"Test module has expected attributes.\"\"\"\n    import tqdm._tqdm\n    assert hasattr(tqdm._tqdm, '__version__')\n    assert hasattr(tqdm._tqdm, 'tqdm')\n    assert hasattr(tqdm._tqdm, 'trange')\n    assert hasattr(tqdm._tqdm, 'TMonitor')\n",
+  "P4": "import sys\nimport importlib\nimport py_compile\nimport tempfile\nimport os\n\ndef test_bytecode_compilation():\n    \"\"\"Test that the module compiles to bytecode correctly.\"\"\"\n    import tqdm._tqdm\n    module_path = tqdm._tqdm.__file__\n    py_compile.compile(module_path, doraise=True)\n    \n\ndef test_module_reload():\n    \"\"\"Test that the module can be reloaded.\"\"\"\n    import tqdm._tqdm\n    importlib.reload(tqdm._tqdm)\n    assert hasattr(tqdm._tqdm, 'tqdm')\n    assert hasattr(tqdm._tqdm, 'trange')\n    \n\ndef test_tqdm_basic_functionality():\n    \"\"\"Test basic tqdm functionality works.\"\"\"\n    from tqdm._tqdm import tqdm, trange\n    \n    # Test tqdm with a simple iterable\n    result = list(tqdm([1, 2, 3]))\n    assert result == [1, 2, 3]\n    \n    # Test trange\n    result = list(trange(3))\n    assert result == [0, 1, 2]\n    \n\ndef test_module_attributes():\n    \"\"\"Test that key attributes exist on the module.\"\"\"\n    import tqdm._tqdm\n    assert hasattr(tqdm._tqdm, 'tqdm')\n    assert hasattr(tqdm._tqdm, 'trange')\n    assert hasattr(tqdm._tqdm, 'TqdmDeprecationWarning')\n    assert hasattr(tqdm._tqdm, 'TqdmKeyError')\n    assert hasattr(tqdm._tqdm, 'TqdmWarning')\n    \n\ndef test_import_tqdm_main():\n    \"\"\"Test importing the main tqdm module.\"\"\"\n    import tqdm\n    assert hasattr(tqdm, 'tqdm')\n    assert hasattr(tqdm, 'trange')\n    assert hasattr(tqdm, '__version__')\n"
+ },
+ "evidence": [
+  {
+   "evidence_id": "E1",
+   "kind": "static_diff_check",
+   "inputs": {
+    "diff_sha256": "b7dc44497eefb1ce72f11924f35785bfae12e77af69721105e8600118bb37d88"
+   },
+   "command": null,
+   "result": {
+    "flags": [],
+    "risky": false
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T08:15:18Z"
+  },
+  {
+   "evidence_id": "E2",
+   "kind": "api_diff",
+   "inputs": {
+    "base": "966ace83c129b190863975000b1ffad4456be22c",
+    "head": "cd8844b335a989628936ab1cdcd99a5b642919aa"
+   },
+   "command": null,
+   "result": {
+    "removed": [],
+    "changed": {},
+    "added": [],
+    "breaking": false
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T08:15:18Z"
+  },
+  {
+   "evidence_id": "E3",
+   "kind": "run_old_tests_on_new",
+   "inputs": {
+    "base": "966ace83c129b190863975000b1ffad4456be22c",
+    "head": "cd8844b335a989628936ab1cdcd99a5b642919aa"
+   },
+   "command": "/home/runner/work/Verdict/Verdict/bench/realbugs/venv_tqdm/bin/python -m pytest -q -p no:cacheprovider -o junit_family=xunit2 --junitxml=/tmp/verdict-reports-vonoljob/r1031482169059.xml --rootdir=.",
+   "result": {
+    "status": "error",
+    "ran": 0,
+    "failing": [],
+    "already_failing_on_base": [],
+    "suite_scope": "full suite",
+    "messages": {}
+   },
+   "output_excerpt": "\nno tests ran in 0.01s\n",
+   "output_sha256": "a76c54a6ccf0d022c4f7feadf6e0a911f73f0276a7817c6a558120bd024ee0d2",
+   "duration_s": 0.43,
+   "valid": false,
+   "invalid_reason": "old tests could not run",
+   "created_at": "2026-11-30T08:15:18Z"
+  },
+  {
+   "evidence_id": "E4",
+   "kind": "mutate",
+   "inputs": {
+    "ref": "cd8844b335a989628936ab1cdcd99a5b642919aa",
+    "files_lines": {
+     "tqdm/_tqdm.py": [
+      1309,
+      1310
+     ]
+    }
+   },
+   "command": null,
+   "result": {
+    "mutants": [],
+    "baseline": "error"
+   },
+   "output_excerpt": "\nno tests ran in 0.01s\n",
+   "output_sha256": "a76c54a6ccf0d022c4f7feadf6e0a911f73f0276a7817c6a558120bd024ee0d2",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "tests do not pass before mutation",
+   "created_at": "2026-11-30T08:15:19Z"
+  },
+  {
+   "evidence_id": "E5",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "966ace83c129b190863975000b1ffad4456be22c",
+    "head": "cd8844b335a989628936ab1cdcd99a5b642919aa",
+    "source": "agent",
+    "rejected": [
+     "tqdm([1,2,3]): only module-level functions defined in this repository can be called"
+    ],
+    "contracts": [
+     {
+      "call": "trange(3)",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "tqdm([1,2,3])",
+      "expect": "same_as_base"
+     }
+    ]
+   },
+   "command": null,
+   "result": {
+    "contracts": []
+   },
+   "output_excerpt": "[base] \n  0%|          | 0/3 [00:00<?, ?it/s]@@VERDICT-CONTRACTS@@[{\"status\": \"ok\", \"value\": \"  0%|          | 0/3 [00:00<?, ?it/s]\"}]\n\n\n[head] \n  0%|          | 0/3 [00:00<?, ?it/s]@@VERDICT-CONTRACTS@@[{\"status\": \"ok\", \"value\": \"  0%|          | 0/3 [00:00<?, ?it/s]\"}]\n\n",
+   "output_sha256": "2e83cef280e122d182122398290ae690fe1f33b05c5f52dfe134f4d31b66c7f1",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "contracts did not finish (crash, timeout or stop)",
+   "created_at": "2026-11-30T08:15:55Z"
+  },
+  {
+   "evidence_id": "E6",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "966ace83c129b190863975000b1ffad4456be22c",
+    "head": "cd8844b335a989628936ab1cdcd99a5b642919aa",
+    "source": "agent",
+    "rejected": [
+     "not a valid call: import tqdm._tqdm",
+     "not a valid call: from tqdm._tqdm import tqdm, trange",
+     "not a function call: tqdm._tqdm.__file__",
+     "not a function call: tqdm._tqdm.__name__",
+     "argument is not a plain literal: tqdm._tqdm.trange(3)"
+    ],
+    "contracts": [
+     {
+      "call": "tqdm._tqdm.trange(3)",
+      "expect": "same_as_base"
+     }
+    ]
+   },
+   "command": null,
+   "result": {
+    "contracts": []
+   },
+   "output_excerpt": "[base] \n  0%|          | 0/3 [00:00<?, ?it/s]@@VERDICT-CONTRACTS@@[{\"status\": \"ok\", \"value\": \"  0%|          | 0/3 [00:00<?, ?it/s]\"}]\n\n\n[head] \n  0%|          | 0/3 [00:00<?, ?it/s]@@VERDICT-CONTRACTS@@[{\"status\": \"ok\", \"value\": \"  0%|          | 0/3 [00:00<?, ?it/s]\"}]\n\n",
+   "output_sha256": "2e83cef280e122d182122398290ae690fe1f33b05c5f52dfe134f4d31b66c7f1",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "contracts did not finish (crash, timeout or stop)",
+   "created_at": "2026-11-30T08:16:27Z"
+  },
+  {
+   "evidence_id": "E7",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "966ace83c129b190863975000b1ffad4456be22c",
+    "head": "cd8844b335a989628936ab1cdcd99a5b642919aa",
+    "source": "agent",
+    "rejected": [
+     "not a valid call: import tqdm._tqdm as m; m.__name__",
+     "not a valid call: import tqdm._tqdm as m; m.__file__",
+     "not a valid call: from tqdm._tqdm import trange; list(trange(3))",
+     "not a valid call: from tqdm._tqdm import tqdm; list(tqdm(range(3)))"
+    ],
+    "contracts": []
+   },
+   "command": null,
+   "result": {
+    "contracts": []
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no valid contract: not a valid call: import tqdm._tqdm as m; m.__name__; not a valid call: import tqdm._tqdm as m; m.__file__; not a valid call: from tqdm._tqdm import trange; list(trange(3))",
+   "created_at": "2026-11-30T08:16:30Z"
+  },
+  {
+   "evidence_id": "E8",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "966ace83c129b190863975000b1ffad4456be22c",
+    "head": "cd8844b335a989628936ab1cdcd99a5b642919aa",
+    "source": "agent",
+    "rejected": [
+     "argument is not a plain literal: tqdm._tqdm.trange(3)",
+     "argument is not a plain literal: range(3)"
+    ],
+    "contracts": [
+     {
+      "call": "tqdm._tqdm.trange(3)",
+      "expect": "same_as_base"
+     }
+    ]
+   },
+   "command": null,
+   "result": {
+    "contracts": []
+   },
+   "output_excerpt": "[base] \n  0%|          | 0/3 [00:00<?, ?it/s]@@VERDICT-CONTRACTS@@[{\"status\": \"ok\", \"value\": \"  0%|          | 0/3 [00:00<?, ?it/s]\"}]\n\n\n[head] \n  0%|          | 0/3 [00:00<?, ?it/s]@@VERDICT-CONTRACTS@@[{\"status\": \"ok\", \"value\": \"  0%|          | 0/3 [00:00<?, ?it/s]\"}]\n\n",
+   "output_sha256": "2e83cef280e122d182122398290ae690fe1f33b05c5f52dfe134f4d31b66c7f1",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "contracts did not finish (crash, timeout or stop)",
+   "created_at": "2026-11-30T08:16:36Z"
+  },
+  {
+   "evidence_id": "E9",
+   "kind": "compare_before_after",
+   "inputs": {
+    "test": "probe:P1",
+    "base": "966ace83c129b190863975000b1ffad4456be22c",
+    "head": "cd8844b335a989628936ab1cdcd99a5b642919aa",
+    "env": {}
+   },
+   "command": "python test probe:P1",
+   "result": {
+    "base": "pass",
+    "head": "pass",
+    "transition": "pass->pass",
+    "stable": true,
+    "stable_runs": 1,
+    "base_runs": [
+     "pass"
+    ],
+    "head_runs": [
+     "pass"
+    ],
+    "messages": {
+     "base": "",
+     "head": ""
+    }
+   },
+   "output_excerpt": "--- base ---\n.....                                                                    [100%]\n5 passed in 0.05s\n\n--- head ---\n.....                                                                    [100%]\n5 passed in 0.05s\n",
+   "output_sha256": "1a2444a2d0fd0aad53819ef71eacd25818892bbce9ed5aecc265d3796997428e",
+   "duration_s": 0.97,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T08:16:52Z"
+  },
+  {
+   "evidence_id": "E10",
+   "kind": "compare_before_after",
+   "inputs": {
+    "test": "probe:P2",
+    "base": "966ace83c129b190863975000b1ffad4456be22c",
+    "head": "cd8844b335a989628936ab1cdcd99a5b642919aa",
+    "env": {}
+   },
+   "command": "python test probe:P2",
+   "result": {
+    "base": "fail",
+    "head": "pass",
+    "transition": "fail->pass",
+    "stable": true,
+    "stable_runs": 3,
+    "base_runs": [
+     "fail",
+     "fail",
+     "fail"
+    ],
+    "head_runs": [
+     "pass",
+     "pass",
+     "pass"
+    ],
+    "messages": {
+     "base": "assert (False or False)\n +  where False = <built-in method endswith of str object at 0x5c2193ad44d0>('# tidy')\n +    where <built-in method endswith of str object at 0x5c2193ad44d0> = '\"\"\"\\nCustomisable progressbar decorator for iterators.\\nIncludes a default (x)range iterator printing to stderr.\\n\\nU...args), **kwargs).\\n    On Python3+ range is used instead of xrange.\\n    \"\"\"\\n    return tqdm(_",
+     "head": ""
+    }
+   },
+   "output_excerpt": "--- base ---\nange(*args), **kwargs)'.endswith\n +      where '\"\"\"\\nCustomisable progressbar decorator for iterators.\\nIncludes a default (x)range iterator printing to stderr.\\n\\nU...args), **kwargs).\\n    On Python3+ range is used instead of xrange.\\n    \"\"\"\\n    return tqdm(_range(*args), **kwargs)' = <built-in method rstrip of str object at 0x5c2193c3ade0>()\n +        where <built-in method rstrip of str object at 0x5c2193c3ade0> = '\"\"\"\\nCustomisable progressbar decorator for iterators.\\nIncludes a default (x)range iterator printing to stderr.\\n\\nU...gs), **kwargs).\\n    On Python3+ range is used instead of xrange.\\n    \"\"\"\\n    return tqdm(_range(*args), **kwargs)\\n'.rstrip\n1 failed, 4 passed in 0.07s\n\n--- head ---\n.....                                                                    [100%]\n5 passed in 0.05s\n",
+   "output_sha256": "671ad6de36254cda0d747619b5314ba78f6e4cb56af4e4ee5aed0ef7cfd29c02",
+   "duration_s": 0.95,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T08:17:10Z"
+  },
+  {
+   "evidence_id": "E11",
+   "kind": "compare_before_after",
+   "inputs": {
+    "test": "probe:P3",
+    "base": "966ace83c129b190863975000b1ffad4456be22c",
+    "head": "cd8844b335a989628936ab1cdcd99a5b642919aa",
+    "env": {}
+   },
+   "command": "python test probe:P3",
+   "result": {
+    "base": "fail",
+    "head": "fail",
+    "transition": "fail->fail",
+    "stable": true,
+    "stable_runs": 1,
+    "base_runs": [
+     "fail"
+    ],
+    "head_runs": [
+     "fail"
+    ],
+    "messages": {
+     "base": "assert 'def tqdm' in '\"\"\"\\nCustomisable progressbar decorator for iterators.\\nIncludes a default (x)range iterator printing to stderr.\\n\\nU...gs), **kwargs).\\n    On Python3+ range is used instead of xrange.\\n    \"\"\"\\n    return tqdm(_range(*args), **kwargs)\\n'",
+     "head": "assert 'def tqdm' in '\"\"\"\\nCustomisable progressbar decorator for iterators.\\nIncludes a default (x)range iterator printing to stderr.\\n\\nU...rgs).\\n    On Python3+ range is used instead of xrange.\\n    \"\"\"\\n    return tqdm(_range(*args), **kwargs)\\n\\n# tidy\\n'"
+    }
+   },
+   "output_excerpt": "--- base ---\nict_probe_p3.py::test_source_file_readable - assert 'def tqdm' in '\"\"\"\\nCustomisable progressbar decorator for iterators.\\nIncludes a default (x)range iterator printing to stderr.\\n\\nU...gs), **kwargs).\\n    On Python3+ range is used instead of xrange.\\n    \"\"\"\\n    return tqdm(_range(*args), **kwargs)\\n'\nFAILED tests/test_verdict_probe_p3.py::test_module_attributes - AssertionError: assert False\n +  where False = hasattr(<module 'tqdm._tqdm' from '/tmp/verdict-wt-798xcdka/wt/tqdm/_tqdm.py'>, '__version__')\n +    where <module 'tqdm._tqdm' from '/tmp/verdict-wt-798xcdka/wt/tqdm/_tqdm.py'> = <module 'tqdm' from '/tmp/verdict-wt-798xcdka/wt/tqdm/__init__.py'>._tqdm\n2 failed, 4 passed in 0.07s\n\n--- head ---\nict_probe_p3.py::test_source_file_readable - assert 'def tqdm' in '\"\"\"\\nCustomisable progressbar decorator for iterators.\\nIncludes a default (x)range iterator printing to stderr.\\n\\nU...rgs).\\n    On Python3+ range is used instead of xrange.\\n    \"\"\"\\n    return tqdm(_range(*args), **kwargs)\\n\\n# tidy\\n'\nFAILED tests/test_verdict_probe_p3.py::test_module_attributes - AssertionError: assert False\n +  where False = hasattr(<module 'tqdm._tqdm' from '/tmp/verdict-wt-abrbn_9o/wt/tqdm/_tqdm.py'>, '__version__')\n +    where <module 'tqdm._tqdm' from '/tmp/verdict-wt-abrbn_9o/wt/tqdm/_tqdm.py'> = <module 'tqdm' from '/tmp/verdict-wt-abrbn_9o/wt/tqdm/__init__.py'>._tqdm\n2 failed, 4 passed in 0.08s\n",
+   "output_sha256": "ed822ca7e960bb678e0e0e5df4fb98c8bbe79786f6d0b5de7024ce3c44263d48",
+   "duration_s": 1.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T08:17:25Z"
+  },
+  {
+   "evidence_id": "E12",
+   "kind": "shadow_replay",
+   "inputs": {
+    "base": "966ace83c129b190863975000b1ffad4456be22c",
+    "head": "cd8844b335a989628936ab1cdcd99a5b642919aa",
+    "targets": []
+   },
+   "command": null,
+   "result": {
+    "recorded": {}
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no changed module-level Python function",
+   "created_at": "2026-11-30T08:17:49Z"
+  }
+ ]
+}

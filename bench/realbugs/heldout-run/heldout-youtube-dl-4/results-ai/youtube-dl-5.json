@@ -1,0 +1,43 @@
+{
+ "bug": "5",
+ "base": "5425a6cfed28e3103ea4d2a26c7eb78c85df4585",
+ "head": "2ed344293743d76a6f6d6edd6147c5a1a2166c3b",
+ "control": "708e48dee0d8d5cfc1c9287792edbb7b0ec40bb5",
+ "src": [
+  "youtube_dl/utils.py"
+ ],
+ "removed_tests": [
+  "test/test_utils.py"
+ ],
+ "fixed": "7dc2a74e0ac9cfa74cc9de6f586ffd5cc8bac0d9",
+ "buggy": "b02b960c6bba834d9e7199ac53430c7933079dc8",
+ "ai": true,
+ "regression": {
+  "case": "real-youtube-dl-5-regression-ai",
+  "exit": 0,
+  "seconds": 1033.7,
+  "status": "complete",
+  "flagged": true,
+  "proven": [
+   "claim_false",
+   "undeclared_behaviour_change"
+  ],
+  "findings": [
+   "[PROVEN] claim_false: PR claim 'No behaviour change' is false for unified_timestamp",
+   "[PROVEN] undeclared_behaviour_change: unified_timestamp regression for RFC 2822 date formats",
+   "[INCONCLUSIVE] weak_tests: Test coverage missing for RFC 2822 date formats in unified_timestamp"
+  ]
+ },
+ "control_run": {
+  "case": "real-youtube-dl-5-control-ai",
+  "exit": 0,
+  "seconds": 476.7,
+  "status": "complete",
+  "flagged": false,
+  "proven": [],
+  "findings": [
+   "[PROVEN] claim_verified: No behaviour change - only comment and blank line added",
+   "[INCONCLUSIVE] claim_verified: PR claim: 'Small cleanup. No behaviour change.'"
+  ]
+ }
+}

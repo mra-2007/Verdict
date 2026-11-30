@@ -1,0 +1,37 @@
+{
+ "bug": "3",
+ "base": "0276dac099550e4fcdc4f7e3317715e030e95f5d",
+ "head": "888dcb2a42a02403aec258631dbedeea3daf0ecc",
+ "control": "fb2d2a8b55c49d4f1d7200917ed367f5c203ad93",
+ "src": [
+  "tqdm/_tqdm.py"
+ ],
+ "removed_tests": [
+  "tqdm/tests/tests_tqdm.py"
+ ],
+ "fixed": "73962a47026dd980ac0758820efc9c41cbf938e0",
+ "buggy": "c2599e3cd6087429f48bae34347ec5d2473c8392",
+ "ai": true,
+ "regression": {
+  "case": "real-tqdm-3-regression-ai",
+  "exit": 0,
+  "seconds": 386.3,
+  "status": "inconclusive",
+  "flagged": false,
+  "proven": [],
+  "findings": [
+   "[CANNOT_VERIFY] claim_unverifiable: PR claim 'No behaviour change'"
+  ]
+ },
+ "control_run": {
+  "case": "real-tqdm-3-control-ai",
+  "exit": 0,
+  "seconds": 224.1,
+  "status": "complete",
+  "flagged": false,
+  "proven": [],
+  "findings": [
+   "[PROVEN] claim_verified: Small cleanup. No behaviour change."
+  ]
+ }
+}

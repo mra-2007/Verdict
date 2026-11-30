@@ -1,0 +1,5 @@
+Reviewing /home/runner/work/Verdict/Verdict/bench/realbugs/work/youtube-dl-2: 5e6e1a5cbe..2b3c5fedd3 "refactor: simplify youtube_dl/extractor/common.py" (local run: your own repository)
+[verdict] no VERDICT_MODEL_* set; using free defaults for your keys: ['nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b', 'groq/openai/gpt-oss-120b']
+- [PROVEN] claim_verified: PR claim 'No behaviour change' is true
+
+Status: complete  findings: 1  report: /home/runner/work/Verdict/Verdict/bench/realbugs/runs/real-youtube-dl-2-control-ai/outbox/real-youtube-dl-2-control-ai/01-comment.md

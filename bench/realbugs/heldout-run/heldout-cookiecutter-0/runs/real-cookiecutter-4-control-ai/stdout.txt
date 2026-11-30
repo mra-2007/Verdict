@@ -1,0 +1,5 @@
+Reviewing /home/runner/work/Verdict/Verdict/bench/realbugs/work/cookiecutter-4: 5c28574823..7fb3ac7ef7 "refactor: simplify cookiecutter/exceptions.py, cookiecutter/generate.py, cookiecutter/hooks.py" (local run: your own repository)
+[verdict] no VERDICT_MODEL_* set; using free defaults for your keys: ['nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b', 'groq/openai/gpt-oss-120b']
+- [PROVEN] claim_verified: PR claim: 'No behaviour change' in refactoring of exceptions.py, generate.py, hooks.py
+
+Status: complete  findings: 1  report: /home/runner/work/Verdict/Verdict/bench/realbugs/runs/real-cookiecutter-4-control-ai/outbox/real-cookiecutter-4-control-ai/01-comment.md

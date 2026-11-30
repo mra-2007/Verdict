@@ -1,0 +1,41 @@
+{
+ "bug": "4",
+ "base": "966ace83c129b190863975000b1ffad4456be22c",
+ "head": "3eddb184dff9753da80921adffe54de3384119f0",
+ "control": "cd8844b335a989628936ab1cdcd99a5b642919aa",
+ "src": [
+  "tqdm/_tqdm.py"
+ ],
+ "removed_tests": [
+  "tqdm/tests/tests_tqdm.py"
+ ],
+ "fixed": "964dee631d0ed30e2f799b42fc58ba5e73795a08",
+ "buggy": "03b347646492131d889871939b40457d29147216",
+ "ai": true,
+ "regression": {
+  "case": "real-tqdm-4-regression-ai",
+  "exit": 0,
+  "seconds": 282.0,
+  "status": "complete",
+  "flagged": true,
+  "proven": [
+   "undeclared_behaviour_change"
+  ],
+  "findings": [
+   "[CANNOT_VERIFY] claim_unverifiable: PR claim 'No behaviour change'",
+   "[INCONCLUSIVE] weak_tests: No tests cover format_meter function",
+   "[PROVEN] undeclared_behaviour_change: format_meter crashes with TypeError when total=None and unit_scale is used"
+  ]
+ },
+ "control_run": {
+  "case": "real-tqdm-4-control-ai",
+  "exit": 0,
+  "seconds": 182.6,
+  "status": "complete",
+  "flagged": false,
+  "proven": [],
+  "findings": [
+   "[PROVEN] claim_verified: No behaviour change - cosmetic only"
+  ]
+ }
+}

@@ -1,0 +1,37 @@
+{
+ "bug": "4",
+ "base": "4afec574fb4ec3ebaf118afa70f63cd612759996",
+ "head": "ff2042d7219d430ae215d070b67c5e206cdda545",
+ "control": "4fb6f716ce55d3e5a6e3e37496da52daab8990a2",
+ "src": [
+  "youtube_dl/jsinterp.py"
+ ],
+ "removed_tests": [
+  "test/test_jsinterp.py"
+ ],
+ "fixed": "189935f15960300d316e8b07108b076ac6c2186a",
+ "buggy": "bc40b3a5ba44006c23daf7fe0ed872af5e33bdc5",
+ "ai": true,
+ "regression": {
+  "case": "real-youtube-dl-4-regression-ai",
+  "exit": 0,
+  "seconds": 582.7,
+  "status": "complete",
+  "flagged": false,
+  "proven": [],
+  "findings": [
+   "[CANNOT_VERIFY] claim_unverifiable: PR claim 'No behaviour change' is unverified"
+  ]
+ },
+ "control_run": {
+  "case": "real-youtube-dl-4-control-ai",
+  "exit": 0,
+  "seconds": 444.7,
+  "status": "complete",
+  "flagged": false,
+  "proven": [],
+  "findings": [
+   "[PROVEN] claim_verified: PR claim: 'No behaviour change'"
+  ]
+ }
+}

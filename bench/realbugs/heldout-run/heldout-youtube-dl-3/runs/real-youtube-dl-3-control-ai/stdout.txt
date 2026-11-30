@@ -1,0 +1,7 @@
+Reviewing /home/runner/work/Verdict/Verdict/bench/realbugs/work/youtube-dl-3: 2483872dc4..8608a1c948 "refactor: simplify youtube_dl/utils.py" (local run: your own repository)
+[verdict] no VERDICT_MODEL_* set; using free defaults for your keys: ['nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b', 'groq/openai/gpt-oss-120b']
+- [PROVEN] claim_verified: PR claim 'No behaviour change' is true
+- [INCONCLUSIVE] claim_verified: PR claim: 'Small cleanup. No behaviour change.'
+- [PROVEN] undeclared_behaviour_change: behaviour change shown by an agent's contract
+
+Status: complete  findings: 3  report: /home/runner/work/Verdict/Verdict/bench/realbugs/runs/real-youtube-dl-3-control-ai/outbox/real-youtube-dl-3-control-ai/01-comment.md

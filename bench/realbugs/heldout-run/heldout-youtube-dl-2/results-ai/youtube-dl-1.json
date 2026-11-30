@@ -1,0 +1,45 @@
+{
+ "bug": "1",
+ "base": "13cc84b624b40cd4404102057fe6423db725210a",
+ "head": "4e9898162150fcc6a7b978de20abe6854f63970f",
+ "control": "7ceafd7d242415ea55843f5e42125464b7840cbe",
+ "src": [
+  "youtube_dl/utils.py"
+ ],
+ "removed_tests": [
+  "test/test_utils.py"
+ ],
+ "fixed": "1cc47c667419e0eadc0a6989256ab7b276852adf",
+ "buggy": "99036a1298089068dcf80c0985bfcc3f8c24f281",
+ "ai": true,
+ "regression": {
+  "case": "real-youtube-dl-1-regression-ai",
+  "exit": 0,
+  "seconds": 482.4,
+  "status": "complete",
+  "flagged": true,
+  "proven": [
+   "claim_false",
+   "undeclared_behaviour_change"
+  ],
+  "findings": [
+   "[PROVEN] claim_false: PR claim 'No behaviour change' is false",
+   "[PROVEN] undeclared_behaviour_change: Boolean False handling changed in _match_one UNARY_OPERATORS"
+  ]
+ },
+ "control_run": {
+  "case": "real-youtube-dl-1-control-ai",
+  "exit": 0,
+  "seconds": 403.5,
+  "status": "complete",
+  "flagged": true,
+  "proven": [
+   "undeclared_behaviour_change"
+  ],
+  "findings": [
+   "[INCONCLUSIVE] claim_verified: PR claim 'no behaviour change' is true",
+   "[INCONCLUSIVE] claim_verified: PR claim: 'No behaviour change' - verified",
+   "[PROVEN] undeclared_behaviour_change: behaviour change shown by an agent's contract"
+  ]
+ }
+}

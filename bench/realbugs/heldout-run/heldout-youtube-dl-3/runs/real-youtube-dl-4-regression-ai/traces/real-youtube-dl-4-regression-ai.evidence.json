@@ -1,0 +1,352 @@
+{
+ "case_id": "real-youtube-dl-4-regression-ai",
+ "format": "verdict-evidence/1",
+ "case": {
+  "case_id": "real-youtube-dl-4-regression-ai",
+  "type": "pr",
+  "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/youtube-dl-4",
+  "source": "local",
+  "base_ref": "4afec574fb4ec3ebaf118afa70f63cd612759996",
+  "head_ref": "ff2042d7219d430ae215d070b67c5e206cdda545",
+  "pr_number": 0,
+  "issue_number": null,
+  "run_id": null,
+  "alert": null,
+  "title": "refactor: simplify youtube_dl/jsinterp.py",
+  "body": "Small cleanup. No behaviour change.",
+  "ci_log": null,
+  "language": null,
+  "depth": "deep",
+  "budget": {
+   "max_calls": 35,
+   "max_tokens": 220000,
+   "max_seconds": 1200,
+   "skeptic_rounds": 2
+  },
+  "created_at": "2026-11-30T08:41:36Z",
+  "meta": {
+   "author": "local",
+   "source": "verdict review"
+  }
+ },
+ "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/youtube-dl-4",
+ "language": "python",
+ "probes": {
+  "P1": "import sys\nsys.path.insert(0, '.')\nfrom youtube_dl.jsinterp import JSInterpreter\n\n# Test zero-argument function call\ninterp = JSInterpreter('')\ntry:\n    result = interp.interpret_expression('func()', {})\n    print('func() succeeded:', result)\nexcept Exception as e:\n    print('func() failed:', type(e).__name__, str(e))\n\n# Test one-argument function call\ntry:\n    result = interp.interpret_expression('func(1)', {})\n    print('func(1) succeeded:', result)\nexcept Exception as e:\n    print('func(1) failed:', type(e).__name__, str(e))",
+  "P2": "from youtube_dl.jsinterp import JSInterpreter\n\n# Test zero-argument function call\ninterp = JSInterpreter('')\ntry:\n    result = interp.interpret_expression('func()', {})\n    print('func() succeeded:', result)\nexcept Exception as e:\n    print('func() failed:', type(e).__name__, str(e))\n\n# Test one-argument function call\ntry:\n    result = interp.interpret_expression('func(1)', {})\n    print('func(1) succeeded:', result)\nexcept Exception as e:\n    print('func(1) failed:', type(e).__name__, str(e))",
+  "P3": "import pytest\nfrom youtube_dl.jsinterp import JSInterpreter\n\ndef test_dummy_zero_arg_call_behaviour_change():\n    interpreter = JSInterpreter()\n    # inject a dummy function that expects no arguments and returns a constant\n    interpreter._functions['dummy'] = lambda args: 'ok'\n    # call the expression with zero arguments\n    result = interpreter.interpret_expression('dummy()')\n    assert result == 'ok'"
+ },
+ "evidence": [
+  {
+   "evidence_id": "E1",
+   "kind": "static_diff_check",
+   "inputs": {
+    "diff_sha256": "f3cac5f0fdda459ee3bc5f4a98223823d7eb6168992d058b90f85344ab9ffb5c"
+   },
+   "command": null,
+   "result": {
+    "flags": [],
+    "risky": false
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T08:42:18Z"
+  },
+  {
+   "evidence_id": "E2",
+   "kind": "api_diff",
+   "inputs": {
+    "base": "4afec574fb4ec3ebaf118afa70f63cd612759996",
+    "head": "ff2042d7219d430ae215d070b67c5e206cdda545"
+   },
+   "command": null,
+   "result": {
+    "removed": [],
+    "changed": {},
+    "added": [],
+    "breaking": false
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T08:42:19Z"
+  },
+  {
+   "evidence_id": "E3",
+   "kind": "run_old_tests_on_new",
+   "inputs": {
+    "base": "4afec574fb4ec3ebaf118afa70f63cd612759996",
+    "head": "ff2042d7219d430ae215d070b67c5e206cdda545"
+   },
+   "command": "/home/runner/work/Verdict/Verdict/bench/realbugs/venv_youtube-dl/bin/python -m pytest -q -p no:cacheprovider -o junit_family=xunit2 --junitxml=/tmp/verdict-reports-0kvarw7b/r1568710580451.xml --rootdir=.",
+   "result": {
+    "status": "error",
+    "ran": 0,
+    "failing": [],
+    "already_failing_on_base": [],
+    "suite_scope": "full suite",
+    "messages": {}
+   },
+   "output_excerpt": "...........................FF...............................F..FFFFFF... [  3%]\n...FFFFFFFFF.....FFFFFFF.FFFFFFF.F.F.FF.F..FFFFFFFFFFF.FFFFFFFFF.FFFFFFF [  7%]\n...FFF.\n[verdict] TIMEOUT",
+   "output_sha256": "9d6046b69441bcd14e186471af1ab9813ed031927ce1ea7708da6baabe7ad0ce",
+   "duration_s": 120.06,
+   "valid": false,
+   "invalid_reason": "old tests could not run",
+   "created_at": "2026-11-30T08:44:20Z"
+  },
+  {
+   "evidence_id": "E4",
+   "kind": "mutate",
+   "inputs": {
+    "ref": "ff2042d7219d430ae215d070b67c5e206cdda545",
+    "files_lines": {
+     "youtube_dl/jsinterp.py": [
+      201,
+      206
+     ]
+    }
+   },
+   "command": null,
+   "result": {
+    "mutants": [],
+    "baseline": "error"
+   },
+   "output_excerpt": "...........................FF...............................F..FFFFFF... [  3%]\n...FFFFFFFFF.....FFFFFFF.FFFFFFF.F.F.FF.F..FFFFFFFFFFF.FFFFFFFFF.FFFFFFF [  7%]\n...FFF.\n[verdict] TIMEOUT",
+   "output_sha256": "9d6046b69441bcd14e186471af1ab9813ed031927ce1ea7708da6baabe7ad0ce",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "tests do not pass before mutation",
+   "created_at": "2026-11-30T08:46:20Z"
+  },
+  {
+   "evidence_id": "E5",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "4afec574fb4ec3ebaf118afa70f63cd612759996",
+    "head": "ff2042d7219d430ae215d070b67c5e206cdda545",
+    "source": "agent",
+    "rejected": [
+     "call a function by name, e.g. total([1.0]) or calc.total([1.0])",
+     "call a function by name, e.g. total([1.0]) or calc.total([1.0])"
+    ],
+    "contracts": []
+   },
+   "command": null,
+   "result": {
+    "contracts": []
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no valid contract: call a function by name, e.g. total([1.0]) or calc.total([1.0]); call a function by name, e.g. total([1.0]) or calc.total([1.0])",
+   "created_at": "2026-11-30T08:46:52Z"
+  },
+  {
+   "evidence_id": "E6",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "4afec574fb4ec3ebaf118afa70f63cd612759996",
+    "head": "ff2042d7219d430ae215d070b67c5e206cdda545",
+    "source": "agent",
+    "rejected": [
+     "call a function by name, e.g. total([1.0]) or calc.total([1.0])",
+     "call a function by name, e.g. total([1.0]) or calc.total([1.0])"
+    ],
+    "contracts": []
+   },
+   "command": null,
+   "result": {
+    "contracts": []
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no valid contract: call a function by name, e.g. total([1.0]) or calc.total([1.0]); call a function by name, e.g. total([1.0]) or calc.total([1.0])",
+   "created_at": "2026-11-30T08:47:01Z"
+  },
+  {
+   "evidence_id": "E7",
+   "kind": "compare_before_after",
+   "inputs": {
+    "test": "probe:P1",
+    "base": "4afec574fb4ec3ebaf118afa70f63cd612759996",
+    "head": "ff2042d7219d430ae215d070b67c5e206cdda545",
+    "env": {}
+   },
+   "command": "python test probe:P1",
+   "result": {
+    "base": "error",
+    "head": "error",
+    "transition": "error->error",
+    "stable": true,
+    "stable_runs": 1,
+    "base_runs": [
+     "error"
+    ],
+    "head_runs": [
+     "error"
+    ],
+    "messages": {
+     "base": "",
+     "head": ""
+    }
+   },
+   "output_excerpt": "--- base ---\ne?g',\n\nyoutube_dl/extractor/zapiks.py:27\n  /tmp/verdict-wt-g766yk2d/wt/youtube_dl/extractor/zapiks.py:27: DeprecationWarning: invalid escape sequence '\\.'\n    'thumbnail': 're:^https?://.*\\.jpg$',\n\nyoutube_dl/extractor/zingmp3.py:98\n  /tmp/verdict-wt-g766yk2d/wt/youtube_dl/extractor/zingmp3.py:98: DeprecationWarning: invalid escape sequence '\\.'\n    'thumbnail': 're:^https?://.*\\.jpg$',\n\nyoutube_dl/YoutubeDL.py:1342\n  /tmp/verdict-wt-g766yk2d/wt/youtube_dl/YoutubeDL.py:1342: DeprecationWarning: invalid escape sequence '\\s'\n    format['format_id'] = re.sub('[\\s,/+\\[\\]()]', '_', format['format_id'])\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n528 warnings in 0.59s\n\n--- head ---\ne?g',\n\nyoutube_dl/extractor/zapiks.py:27\n  /tmp/verdict-wt-150mpipe/wt/youtube_dl/extractor/zapiks.py:27: DeprecationWarning: invalid escape sequence '\\.'\n    'thumbnail': 're:^https?://.*\\.jpg$',\n\nyoutube_dl/extractor/zingmp3.py:98\n  /tmp/verdict-wt-150mpipe/wt/youtube_dl/extractor/zingmp3.py:98: DeprecationWarning: invalid escape sequence '\\.'\n    'thumbnail': 're:^https?://.*\\.jpg$',\n\nyoutube_dl/YoutubeDL.py:1342\n  /tmp/verdict-wt-150mpipe/wt/youtube_dl/YoutubeDL.py:1342: DeprecationWarning: invalid escape sequence '\\s'\n    format['format_id'] = re.sub('[\\s,/+\\[\\]()]', '_', format['format_id'])\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n528 warnings in 0.59s\n",
+   "output_sha256": "ad8cdcd604191c6203d49b3d53b36ee29d7bf377593a7ea994bab0765659eab0",
+   "duration_s": 1.93,
+   "valid": false,
+   "invalid_reason": "test errors on both versions (bad test)",
+   "created_at": "2026-11-30T08:47:10Z"
+  },
+  {
+   "evidence_id": "E8",
+   "kind": "rerun",
+   "inputs": {
+    "test": "probe:P1",
+    "ref": "ff2042d7219d430ae215d070b67c5e206cdda545",
+    "n": 1,
+    "env": {}
+   },
+   "command": "/home/runner/work/Verdict/Verdict/bench/realbugs/venv_youtube-dl/bin/python -m pytest -q -p no:cacheprovider -o junit_family=xunit2 --junitxml=/tmp/verdict-reports-0kvarw7b/r1861702357814.xml --rootdir=. tests/test_verdict_probe_p1.py",
+   "result": {
+    "passes": 0,
+    "fails": 0,
+    "errors": 1,
+    "n": 1,
+    "flaky": false,
+    "outcomes": [
+     "error"
+    ],
+    "first_failure": ""
+   },
+   "output_excerpt": "umbnail': 're:^https?://.*\\.jpg',\n\nyoutube_dl/extractor/ynet.py:28\n  /tmp/verdict-wt-ni7whtfb/wt/youtube_dl/extractor/ynet.py:28: DeprecationWarning: invalid escape sequence '\\.'\n    'thumbnail': 're:^https?://.*\\.jpg',\n\nyoutube_dl/extractor/youporn.py:27\n  /tmp/verdict-wt-ni7whtfb/wt/youtube_dl/extractor/youporn.py:27: DeprecationWarning: invalid escape sequence '\\.'\n    'thumbnail': 're:^https?://.*\\.jpg$',\n\nyoutube_dl/extractor/youporn.py:46\n  /tmp/verdict-wt-ni7whtfb/wt/youtube_dl/extractor/youporn.py:46: DeprecationWarning: invalid escape sequence '\\.'\n    'thumbnail': 're:^https?://.*\\.jpg$',\n\nyoutube_dl/extractor/yourupload.py:22\n  /tmp/verdict-wt-ni7whtfb/wt/youtube_dl/extractor/yourupload.py:22: DeprecationWarning: invalid escape sequence '\\.'\n    'thumbnail': 're:^https?://.*\\.jpe?g',\n\nyoutube_dl/extractor/zapiks.py:27\n  /tmp/verdict-wt-ni7whtfb/wt/youtube_dl/extractor/zapiks.py:27: DeprecationWarning: invalid escape sequence '\\.'\n    'thumbnail': 're:^https?://.*\\.jpg$',\n\nyoutube_dl/extractor/zingmp3.py:98\n  /tmp/verdict-wt-ni7whtfb/wt/youtube_dl/extractor/zingmp3.py:98: DeprecationWarning: invalid escape sequence '\\.'\n    'thumbnail': 're:^https?://.*\\.jpg$',\n\nyoutube_dl/YoutubeDL.py:1342\n  /tmp/verdict-wt-ni7whtfb/wt/youtube_dl/YoutubeDL.py:1342: DeprecationWarning: invalid escape sequence '\\s'\n    format['format_id'] = re.sub('[\\s,/+\\[\\]()]', '_', format['format_id'])\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n528 warnings in 0.59s\n",
+   "output_sha256": "61531fe80a1cd1029d2471e8fc6edf22d249e0a935169ac52813daf083440b7c",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "test could not run",
+   "created_at": "2026-11-30T08:47:13Z"
+  },
+  {
+   "evidence_id": "E9",
+   "kind": "compare_before_after",
+   "inputs": {
+    "test": "probe:P2",
+    "base": "4afec574fb4ec3ebaf118afa70f63cd612759996",
+    "head": "ff2042d7219d430ae215d070b67c5e206cdda545",
+    "env": {}
+   },
+   "command": "python test probe:P2",
+   "result": {
+    "base": "error",
+    "head": "error",
+    "transition": "error->error",
+    "stable": true,
+    "stable_runs": 1,
+    "base_runs": [
+     "error"
+    ],
+    "head_runs": [
+     "error"
+    ],
+    "messages": {
+     "base": "",
+     "head": ""
+    }
+   },
+   "output_excerpt": "--- base ---\ne?g',\n\nyoutube_dl/extractor/zapiks.py:27\n  /tmp/verdict-wt-xu1g69zy/wt/youtube_dl/extractor/zapiks.py:27: DeprecationWarning: invalid escape sequence '\\.'\n    'thumbnail': 're:^https?://.*\\.jpg$',\n\nyoutube_dl/extractor/zingmp3.py:98\n  /tmp/verdict-wt-xu1g69zy/wt/youtube_dl/extractor/zingmp3.py:98: DeprecationWarning: invalid escape sequence '\\.'\n    'thumbnail': 're:^https?://.*\\.jpg$',\n\nyoutube_dl/YoutubeDL.py:1342\n  /tmp/verdict-wt-xu1g69zy/wt/youtube_dl/YoutubeDL.py:1342: DeprecationWarning: invalid escape sequence '\\s'\n    format['format_id'] = re.sub('[\\s,/+\\[\\]()]', '_', format['format_id'])\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n528 warnings in 0.59s\n\n--- head ---\ne?g',\n\nyoutube_dl/extractor/zapiks.py:27\n  /tmp/verdict-wt-rar09qus/wt/youtube_dl/extractor/zapiks.py:27: DeprecationWarning: invalid escape sequence '\\.'\n    'thumbnail': 're:^https?://.*\\.jpg$',\n\nyoutube_dl/extractor/zingmp3.py:98\n  /tmp/verdict-wt-rar09qus/wt/youtube_dl/extractor/zingmp3.py:98: DeprecationWarning: invalid escape sequence '\\.'\n    'thumbnail': 're:^https?://.*\\.jpg$',\n\nyoutube_dl/YoutubeDL.py:1342\n  /tmp/verdict-wt-rar09qus/wt/youtube_dl/YoutubeDL.py:1342: DeprecationWarning: invalid escape sequence '\\s'\n    format['format_id'] = re.sub('[\\s,/+\\[\\]()]', '_', format['format_id'])\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n528 warnings in 0.59s\n",
+   "output_sha256": "af347bd6c84476a56449c9d1e03597e13ed29931b394ba7a072dbded3b2cfd32",
+   "duration_s": 1.92,
+   "valid": false,
+   "invalid_reason": "test errors on both versions (bad test)",
+   "created_at": "2026-11-30T08:47:43Z"
+  },
+  {
+   "evidence_id": "E10",
+   "kind": "rerun",
+   "inputs": {
+    "test": "probe:P2",
+    "ref": "ff2042d7219d430ae215d070b67c5e206cdda545",
+    "n": 1,
+    "env": {}
+   },
+   "command": "/home/runner/work/Verdict/Verdict/bench/realbugs/venv_youtube-dl/bin/python -m pytest -q -p no:cacheprovider -o junit_family=xunit2 --junitxml=/tmp/verdict-reports-0kvarw7b/r1911965428107.xml --rootdir=. tests/test_verdict_probe_p2.py",
+   "result": {
+    "passes": 0,
+    "fails": 0,
+    "errors": 1,
+    "n": 1,
+    "flaky": false,
+    "outcomes": [
+     "error"
+    ],
+    "first_failure": ""
+   },
+   "output_excerpt": "umbnail': 're:^https?://.*\\.jpg',\n\nyoutube_dl/extractor/ynet.py:28\n  /tmp/verdict-wt-dfrol190/wt/youtube_dl/extractor/ynet.py:28: DeprecationWarning: invalid escape sequence '\\.'\n    'thumbnail': 're:^https?://.*\\.jpg',\n\nyoutube_dl/extractor/youporn.py:27\n  /tmp/verdict-wt-dfrol190/wt/youtube_dl/extractor/youporn.py:27: DeprecationWarning: invalid escape sequence '\\.'\n    'thumbnail': 're:^https?://.*\\.jpg$',\n\nyoutube_dl/extractor/youporn.py:46\n  /tmp/verdict-wt-dfrol190/wt/youtube_dl/extractor/youporn.py:46: DeprecationWarning: invalid escape sequence '\\.'\n    'thumbnail': 're:^https?://.*\\.jpg$',\n\nyoutube_dl/extractor/yourupload.py:22\n  /tmp/verdict-wt-dfrol190/wt/youtube_dl/extractor/yourupload.py:22: DeprecationWarning: invalid escape sequence '\\.'\n    'thumbnail': 're:^https?://.*\\.jpe?g',\n\nyoutube_dl/extractor/zapiks.py:27\n  /tmp/verdict-wt-dfrol190/wt/youtube_dl/extractor/zapiks.py:27: DeprecationWarning: invalid escape sequence '\\.'\n    'thumbnail': 're:^https?://.*\\.jpg$',\n\nyoutube_dl/extractor/zingmp3.py:98\n  /tmp/verdict-wt-dfrol190/wt/youtube_dl/extractor/zingmp3.py:98: DeprecationWarning: invalid escape sequence '\\.'\n    'thumbnail': 're:^https?://.*\\.jpg$',\n\nyoutube_dl/YoutubeDL.py:1342\n  /tmp/verdict-wt-dfrol190/wt/youtube_dl/YoutubeDL.py:1342: DeprecationWarning: invalid escape sequence '\\s'\n    format['format_id'] = re.sub('[\\s,/+\\[\\]()]', '_', format['format_id'])\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n528 warnings in 0.59s\n",
+   "output_sha256": "a28055fee2802f81b91ac06dfeb98c55bb74cd08422b351a1b9b238923c6173b",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "test could not run",
+   "created_at": "2026-11-30T08:48:04Z"
+  },
+  {
+   "evidence_id": "E11",
+   "kind": "compare_before_after",
+   "inputs": {
+    "test": "probe:P3",
+    "base": "4afec574fb4ec3ebaf118afa70f63cd612759996",
+    "head": "ff2042d7219d430ae215d070b67c5e206cdda545",
+    "env": {}
+   },
+   "command": "python test probe:P3",
+   "result": {
+    "base": "fail",
+    "head": "fail",
+    "transition": "fail->fail",
+    "stable": true,
+    "stable_runs": 1,
+    "base_runs": [
+     "fail"
+    ],
+    "head_runs": [
+     "fail"
+    ],
+    "messages": {
+     "base": "TypeError: JSInterpreter.__init__() missing 1 required positional argument: 'code'",
+     "head": "TypeError: JSInterpreter.__init__() missing 1 required positional argument: 'code'"
+    }
+   },
+   "output_excerpt": "--- base ---\nax/wt/youtube_dl/extractor/zingmp3.py:98: DeprecationWarning: invalid escape sequence '\\.'\n    'thumbnail': 're:^https?://.*\\.jpg$',\n\nyoutube_dl/YoutubeDL.py:1342\n  /tmp/verdict-wt-cc3js2ax/wt/youtube_dl/YoutubeDL.py:1342: DeprecationWarning: invalid escape sequence '\\s'\n    format['format_id'] = re.sub('[\\s,/+\\[\\]()]', '_', format['format_id'])\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nFAILED tests/test_verdict_probe_p3.py::test_dummy_zero_arg_call_behaviour_change - TypeError: JSInterpreter.__init__() missing 1 required positional argument: 'code'\n1 failed, 528 warnings in 0.63s\n\n--- head ---\noa/wt/youtube_dl/extractor/zingmp3.py:98: DeprecationWarning: invalid escape sequence '\\.'\n    'thumbnail': 're:^https?://.*\\.jpg$',\n\nyoutube_dl/YoutubeDL.py:1342\n  /tmp/verdict-wt-368hxwoa/wt/youtube_dl/YoutubeDL.py:1342: DeprecationWarning: invalid escape sequence '\\s'\n    format['format_id'] = re.sub('[\\s,/+\\[\\]()]', '_', format['format_id'])\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nFAILED tests/test_verdict_probe_p3.py::test_dummy_zero_arg_call_behaviour_change - TypeError: JSInterpreter.__init__() missing 1 required positional argument: 'code'\n1 failed, 528 warnings in 0.63s\n",
+   "output_sha256": "12dd323f6ee332b38e7d25c8b5ff9fbc29488b97bb2f28ddb4d35ac2122ea497",
+   "duration_s": 1.99,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T08:50:00Z"
+  },
+  {
+   "evidence_id": "E12",
+   "kind": "shadow_replay",
+   "inputs": {
+    "base": "4afec574fb4ec3ebaf118afa70f63cd612759996",
+    "head": "ff2042d7219d430ae215d070b67c5e206cdda545",
+    "targets": []
+   },
+   "command": null,
+   "result": {
+    "recorded": {}
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no changed module-level Python function",
+   "created_at": "2026-11-30T08:51:08Z"
+  }
+ ]
+}
