@@ -1,10 +1,10 @@
 # Held-out real bugs WITH AI (bench/realbugs/PROTOCOL.md, addendum 2). Runs only when a maintainer pushes
-# bench/heldout-before or bench/heldout-after; results go to the branch <name>-results (nothing else changes).
+# bench/heldout-before, -after or -final; results go to the branch <name>-results (nothing else changes).
 # Model keys come from repository secrets; the projects' tests run in Verdict's sandbox, which never gets them.
 name: real-bug benchmark, held-out set (AI)
 on:
   push:
-    branches: [bench/heldout-before, bench/heldout-after]
+    branches: [bench/heldout-before, bench/heldout-after, bench/heldout-final]
 permissions:
   contents: write
 concurrency:

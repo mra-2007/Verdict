@@ -48,3 +48,10 @@ change** (the held-out set), with the same environment check, the same two PRs p
 Not used: PySnooper has no bugs left; thefuck's next bugs (3 to 18) cannot run their tests under pytest 8, which
 Verdict needs. The held-out set runs twice with AI on GitHub Actions: **before** (the code of this commit) and
 **after** the improvements. Both results are published, whatever they are.
+
+## Addendum 3: one more held-out run on the final code (written before it, Monday 30 Nov, 16:50 IST)
+
+The "after" run used `f0a12cf`. The final code (`29aa0b7`) adds the code-only upgrades and re-runs every
+difference before it counts. To measure the code that is actually submitted, the same 8 held-out bugs and 16 PRs
+run once more with AI (branch `bench/heldout-final`), same models, same scoring. Nothing was changed by looking at
+the held-out bugs. This result is published next to the two earlier runs, whatever it is.
