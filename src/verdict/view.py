@@ -464,8 +464,8 @@ section h2 em{font-style:normal;color:#5f594f;letter-spacing:.08em;text-transfor
   <div class="rule"></div><div class="rule b"></div>
   <div>
     <div class="word"><i></i><span><b>Verdict</b></span></div>
-    <div class="tag">An engineer for the work between writing and shipping code.
-      <em>The AI decides what to investigate. The code decides what is true.</em></div>
+    <div class="tag">The code reviewer that proves every claim by running it.
+      <em>AI decides what to check. Code decides what is true.</em></div>
     <div class="cta"><button id="enter">Enter the monitor &rarr;</button><button id="intro-review">+ Review a repo</button></div>
     <div class="hint">press any key to skip</div>
   </div>
