@@ -174,19 +174,56 @@ your own machine (the committed traces were made on another machine, so commit i
 failed-build case used 22 calls (~3 minutes). Mock mode makes no AI calls. Each case has a hard budget on calls,
 tokens and time; Verdict never spends money.
 
-## Unattended mode (GitHub Action)
+## Set it up on your own GitHub repository (about 5 minutes)
 
-In the repository to protect, run **`verdict init`**: it writes `.github/workflows/verdict.yml` (detecting the CI
-workflow it should watch) and prints the three GitHub settings to change, with links: one model key as a secret
-(e.g. `NVIDIA_NIM_API_KEY` or `GROQ_API_KEY`), Actions permission to write, and optional `VERDICT_MODEL_*` variables. Verdict
-then runs on its own when a PR opens, a CI run fails, an issue is labelled `incident` or an alert arrives
-(`repository_dispatch: verdict-alert`), and posts one comment with labels (and a draft PR with verified tests
-and, when it proved a bug and could fix it, a verified fix). Owners, members and collaborators can ask
-`@verdict <question>` in a PR comment and get an answer backed by experiments, `@verdict referee` to have every
-review comment on the PR checked by running code, or `@verdict collisions` to merge the PR with overlapping open
-PRs and test them together. When another AI reviewer (a bot) submits a review, Verdict referees it on its own.
-PR code runs only inside Docker with no secrets and no network. Add the label
-`verdict-stop` to stop it.
+Verdict runs as a GitHub Action inside the repository you want to protect. You need: a GitHub repository with
+Python or JavaScript/TypeScript code and tests, and one **free** model key (we used
+[NVIDIA](https://build.nvidia.com) and [Groq](https://console.groq.com/keys); Gemini and OpenRouter free tiers work too).
+Live example of the finished setup: [mra-2007/verdict-live-demo](https://github.com/mra-2007/verdict-live-demo).
+
+**Step 1. Add the workflow file.** On your computer, in your repository:
+```bash
+pip install git+https://github.com/mra-2007/Verdict
+cd path/to/your-repo
+verdict init                    # writes .github/workflows/verdict.yml and prints your exact links
+git add .github/workflows/verdict.yml
+git commit -m "Add Verdict"
+git push
+```
+`verdict init` finds your test workflow (the one Verdict watches for failed builds) and fills in its name. No
+terminal? Copy [`deploy/verdict.yml`](deploy/verdict.yml) to `.github/workflows/verdict.yml` in your repository on
+GitHub (Add file → Create new file), and change `workflows: ["CI"]` to the `name:` of your test workflow.
+
+**Step 2. Add a model key as a secret.** In your repository: **Settings → Secrets and variables → Actions → New
+repository secret**. Name: `NVIDIA_NIM_API_KEY` (or `GROQ_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`).
+Value: your key. The key stays in GitHub's secret store; Verdict never prints it, and PR code never sees it.
+
+**Step 3. Let Verdict post its results.** **Settings → Actions → General → Workflow permissions**: choose
+**Read and write permissions** and tick **Allow GitHub Actions to create and approve pull requests** (needed only
+for draft fix PRs; Verdict's own policy gate still blocks approving and merging). Click **Save**.
+
+**Step 4 (optional). Choose the models.** **Settings → Secrets and variables → Actions → Variables → New
+repository variable**, for example `VERDICT_MODEL_STRONG` = `nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b`. Without
+variables Verdict picks models for the keys it finds. `.env.example` lists every setting.
+
+**Step 5. Try it.** Open a pull request. In about 4 to 15 minutes Verdict posts one comment with its proven
+findings, adds labels and sets a `verdict` check. Then try the commands below in a PR comment.
+
+What starts Verdict, once set up:
+
+| Event | What Verdict does |
+|---|---|
+| A pull request opens or changes | proves or disproves its claims, sets the `verdict` check, checks it against `main` and overlapping open PRs, may open a draft PR with verified tests or a verified fix |
+| Your test workflow fails on a branch | reproduces it, checks for flakiness, bisects to the culprit commit, opens a `[verdict]` issue and a draft fix PR |
+| An issue is labelled `incident`, or an alert arrives (`repository_dispatch: verdict-alert`) | reproduces the failure, finds the cause, verifies a revert; a human rolls back |
+| Another AI reviewer (a bot) submits a review | referees it: each comment confirmed or refuted by running code |
+| `@verdict <question>` in a PR comment | answers with an experiment, not an opinion |
+| `@verdict referee` | checks every review comment on the PR by running code and replies under each one |
+| `@verdict collisions` | merges the PR with today's `main` and with open PRs that touch the same code, in a sandbox, and runs the tests |
+
+Only owners, members and collaborators can use `@verdict` commands. PR code runs only inside Docker with no
+secrets and no network. To stop Verdict on a PR, add the label `verdict-stop`. To remove it, delete
+`.github/workflows/verdict.yml`.
 
 ## What it does / never does
 

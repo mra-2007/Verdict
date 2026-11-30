@@ -59,7 +59,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install Verdict from its trusted repository
-        run: pip install "verdict @ git+https://github.com/mra-2007/softcheck@main"
+        run: pip install "verdict @ git+https://github.com/mra-2007/Verdict@main"
       - name: Restore Verdict memory (immune checks and past proven failures)
         uses: actions/cache/restore@v4
         with:
