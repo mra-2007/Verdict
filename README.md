@@ -17,6 +17,15 @@ the old and the new code.
 
 **The AI decides what to investigate. The code decides what is true.**
 
+### Judges' 60-second tour (all live on GitHub, free models)
+
+1. **A PR that lies, caught by running code:** [Verdict's review of PR #2](https://github.com/mra-2007/verdict-live-demo/pull/2#issuecomment-7257143858): 2 false claims proven false, a hidden rounding change, 2 prompt-injection attempts reported and not obeyed, red merge check.
+2. **Another reviewer fact-checked:** [the referee table](https://github.com/mra-2007/verdict-live-demo/pull/2#issuecomment-7260922996) (1 confirmed, 3 refuted) and [the ❌ reply under the false comment](https://github.com/mra-2007/verdict-live-demo/pull/2#discussion_r4732720407): "`average([])` returns 0" — the PR actually raised ZeroDivisionError.
+3. **Two PRs that break only together:** [the collision check on PR #11](https://github.com/mra-2007/verdict-live-demo/pull/11#issuecomment-7263950583): each passes alone, merged `test_half_cent_rounds_up` fails; nothing was pushed, 0 AI calls.
+4. **Unattended, end to end:** [CI failed on `main`](https://github.com/mra-2007/verdict-live-demo/actions/runs/46257713544) → Verdict opened [issue #7](https://github.com/mra-2007/verdict-live-demo/issues/7) and [a verified fix, PR #8](https://github.com/mra-2007/verdict-live-demo/pull/8) by itself → a human merged it → [CI green again](https://github.com/mra-2007/verdict-live-demo/actions/runs/46279987095).
+5. **A question answered with an experiment, not an opinion:** [`@verdict what does total([0.005]) return now vs before?`](https://github.com/mra-2007/verdict-live-demo/pull/2#issuecomment-7255152536).
+6. **Check it yourself, no keys:** `verdict demo pr --mock`, then `verdict replay demo-pr` re-runs every fact with no AI ([quick start](#quick-start-for-judges-no-keys-about-5-minutes)).
+
 | | |
 |---|---|
 | ![intro](docs/images/intro.png) | ![monitor](docs/images/monitor.png) |
