@@ -1495,10 +1495,14 @@ class CaseRunner:
         if not ask:
             actions.append(OutputAction(kind="add_labels", payload={"labels": labels}))
         if has_target and status != VerdictStatus.STOPPED:
-            # the referee's verdict also goes under each inline comment it settled (once per comment)
+            # the referee's verdict also goes under each inline comment it settled: once per comment, and again
+            # only when a re-check reaches a DIFFERENT verdict (posted as a correction, never a repeat)
+            from .referee import LABEL as _referee_label
             replies = [r for r in getattr(self, "referee_results", []) or []
                        if r.get("kind") == "inline" and r.get("status") in ("confirmed", "refuted", "not_reproduced")
-                       and not r.get("already_refereed") and str(r.get("id", ""))[1:].isdigit()]
+                       and (not r.get("already_refereed") or
+                            (r.get("already_refereed_as") and r["already_refereed_as"] != _referee_label[r["status"]]))
+                       and str(r.get("id", ""))[1:].isdigit()]
             for r in replies[:8]:
                 actions.append(OutputAction(kind="reply_review_comment",
                                             payload={"comment_id": int(r["id"][1:]), "result_id": r["id"]}))

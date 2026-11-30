@@ -57,7 +57,8 @@ class ReviewComment:
     line: int | None = None
     url: str | None = None
     author_type: str = ""
-    refereed: bool = False              # Verdict already replied under it (no second reply)
+    refereed: bool = False              # Verdict already replied under it
+    refereed_as: str = ""               # ... with this verdict (a different verdict now is posted as a correction)
 
 
 @dataclass
@@ -68,6 +69,8 @@ class Prediction:
     negate: bool = False                # "no longer returns 0.01": head is NOT 0.01
     origin: str = "comment"             # comment: written in the comment | ai: chosen by the AI
     strength: str = "direct"            # direct: stated right after the call, unhedged | loose: anything else
+    about: str = "now"                  # now: what the PR does today | fix: what the comment asks the code to do
+                                        # (then the claim checked is that the PR does NOT do it yet: negate is set)
     outcome: str = "pending"            # held | failed | not_run
     observed: str = ""
     note: str = ""
@@ -271,12 +274,16 @@ def describe(p: Prediction) -> str:
         return "gives a different result on the PR than on the old code"
     if e == "unchanged":
         return "gives the same result on the PR as on the old code"
+    if p.about == "fix":                 # the comment's requested behaviour: the PR must not have it yet
+        want = ("run without an error" if e == "no_error" else "raise an error" if e == "raises" else
+                f"raise {e.split(':', 1)[1]}" if e.startswith("raises:") else f"return {e.split(':', 1)[1]}")
+        return f"does not {want} yet {where} (the comment asks for that fix)"
     if e == "no_error":
-        return f"runs without an error {where}"
+        return f"{'raises an error' if p.negate else 'runs without an error'} {where}"
     if e == "raises":
-        return f"raises an error {where}"
+        return f"{'runs without an error' if p.negate else 'raises an error'} {where}"
     if e.startswith("raises:"):
-        return f"raises {e.split(':', 1)[1]} {where}"
+        return f"{'does not raise' if p.negate else 'raises'} {e.split(':', 1)[1]} {where}"
     value = e.split(":", 1)[1]
     return f"{'does not return' if p.negate else 'returns'} {value} {where}"
 
@@ -300,7 +307,7 @@ def comments_from_meta(raw: list[dict[str, Any]] | None) -> list[ReviewComment]:
         out.append(ReviewComment(id=str(r.get("id") or len(out) + 1), author=author, body=body,
                                  kind=str(r.get("kind") or "conversation"), path=r.get("path"),
                                  line=r.get("line"), url=r.get("url"), author_type=str(r.get("author_type") or ""),
-                                 refereed=bool(r.get("refereed"))))
+                                 refereed=bool(r.get("refereed")), refereed_as=clean(str(r.get("refereed_as") or ""), 40)))
     return out[-MAX_COMMENTS:]
 
 
@@ -361,7 +368,15 @@ def _from_ai(raw: Any) -> Prediction | None:
         expect = f"equals:{lit}"
     if expect in ("changed", "unchanged"):
         side = "head"
-    return Prediction(call, expect, side=side, negate=negate, origin="ai", strength="loose")
+    # found live (CodeRabbit on verdict-live-demo PR #13): a comment that reports a bug and asks for a fix was
+    # translated into the FIX's value ("bulk_discount(10, 100) returns 900.0"), so a correct comment looked wrong.
+    # A value the comment asks for is labelled "fix": its claim about the PR is that the PR does NOT give it yet.
+    about = "fix" if str(raw.get("about") or "").strip().lower() in ("fix", "should", "expected") else "now"
+    if about == "fix" and (side != "head" or expect in ("changed", "unchanged")):
+        about = "now"
+    if about == "fix":
+        negate = not negate
+    return Prediction(call, expect, side=side, negate=negate, origin="ai", strength="loose", about=about)
 
 
 def ai_predictions(llm, comments: list[ReviewComment], context: str, budget=None, trace=None,
@@ -552,7 +567,7 @@ def referee(comments: list[ReviewComment], judge=None, base: str | None = None, 
         status, reason = decide(preds[c.id], missing[c.id], bool(injected[c.id]), claims, ai is not None)
         results.append({"id": c.id, "author": clean(c.author, 60), "kind": c.kind, "path": c.path, "line": c.line,
                         "url": c.url, "status": status, "reason": mask_codes(clean(reason, 400)),
-                        "already_refereed": c.refereed,
+                        "already_refereed": c.refereed, "already_refereed_as": c.refereed_as,
                         "missing": list(missing[c.id][:3]),
                         "excerpt": "" if injected[c.id] else excerpt(c.body),
                         "injection_quote": safe_quote(injected[c.id][0]) if injected[c.id] else "",

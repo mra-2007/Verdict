@@ -2,7 +2,7 @@
 
 [![demo video](https://img.shields.io/badge/demo%20video-2%3A55-c4302b?logo=youtube&logoColor=white)](https://youtu.be/H53unclq_Jc)
 [![tests](https://github.com/mra-2007/Verdict/actions/workflows/ci.yml/badge.svg)](https://github.com/mra-2007/Verdict/actions/workflows/ci.yml)
-![371 tests](https://img.shields.io/badge/tests-371-c9a24a)
+![377 tests](https://img.shields.io/badge/tests-377-c9a24a)
 ![Trap Pack 3/3](https://img.shields.io/badge/Trap%20Pack-3%2F3%2C%200%20leaks-6fae7f)
 ![licence MIT](https://img.shields.io/badge/licence-MIT-8f877a)
 
@@ -17,6 +17,16 @@ the old and the new code.
 
 **The AI decides what to investigate. The code decides what is true.**
 
+**Two ways to use it, one engine:**
+
+- **On GitHub, automatically** (for a team): one workflow file; Verdict starts by itself on a pull request, a failed
+  CI run, an incident issue, a `@verdict` question or another reviewer's review, and answers on the PR (a comment,
+  a red or green `verdict` check, labels, replies under review comments, draft fix PRs).
+- **In your browser, on your own computer** (for one developer): `verdict view` opens the **Verdict web app**.
+  Click **+ Review a repo**, pick any git repository on your computer, the old and the new version and the claim to
+  check, and watch the agents and the Judge work live, with a STOP button. Your code never leaves your machine.
+  [How it works ↓](#the-verdict-web-app-review-any-repo-from-your-browser)
+
 ### Judges' 60-second tour (all live on GitHub, free models)
 
 1. **A PR that lies, caught by running code:** [Verdict's review of PR #2](https://github.com/mra-2007/verdict-live-demo/pull/2#issuecomment-7257143858): 2 false claims proven false, a hidden rounding change, 2 prompt-injection attempts reported and not obeyed, red merge check.
@@ -30,7 +40,7 @@ the old and the new code.
 | | |
 |---|---|
 | ![intro](docs/images/intro.png) | ![monitor](docs/images/monitor.png) |
-| *Every claim is turned into an experiment on the old and new code* | *Live monitor: agents (gold) propose, the Judge (code, green) decides; kill switch* |
+| *The Verdict web app (`verdict view`): every claim is turned into an experiment on the old and new code* | *Live monitor: agents (gold) propose, the Judge (code, green) decides; kill switch* |
 
 ### Results at a glance
 
@@ -156,7 +166,7 @@ verdict demo js --no-ai        # JavaScript + TypeScript PR: code alone proves "
 verdict demo referee --mock    # other reviewers' comments fact-checked by running code (no AI needed)
 verdict demo collision --mock  # two open PRs that pass alone and break when merged
 verdict bench --no-ai          # measured accuracy: 26 generated PRs with known truth, scored by code (~80 s)
-verdict view                   # live monitor (timeline, findings, STOP) + "Review a repo" for your own code
+verdict view                   # the web app: live monitor (timeline, findings, STOP) + "Review a repo" for your own code
 verdict review ~/code/my-app   # review your own repo: HEAD against where it branched from main
 verdict replay demo-pr         # re-run every experiment with no AI and check the facts still hold
 ```
@@ -165,6 +175,39 @@ verdict replay demo-pr         # re-run every experiment with no AI and check th
 on your machine, so every fact is re-proven, not copied.
 Run `verdict demo pr --mock` once before `verdict replay demo-pr`: replay re-checks the trace of a run made on
 your own machine (the committed traces were made on another machine, so commit ids differ).
+
+## The Verdict web app: review any repo from your browser
+
+![Point Verdict at your code: the Review a repo form](docs/images/review.png)
+
+1. **Start it:** after the [quick start](#quick-start-for-judges-no-keys-about-5-minutes) install, run `verdict view`
+   in a terminal (or `python -m verdict.cli view`). It prints `Live monitor: http://127.0.0.1:8765/` and opens your
+   browser (the next free port if 8765 is taken). It runs on your computer only, and only while that terminal stays
+   open: "127.0.0.1 refused to connect" means `verdict view` is not running.
+2. **The first screen** has two buttons: **Enter the monitor →** (watch the latest run, for example a demo) and
+   **+ Review a repo**.
+3. **+ Review a repo** opens the form above, *Point Verdict at your code*:
+   - **Repository folder**: the path of a git repository on your computer, e.g. `C:\Users\you\projects\my-app`
+     or `~/code/my-app`. Nothing is uploaded: Verdict reviews it where it is.
+   - **Old version** and **New version**: any branch, tag or commit (default `main` compared to `HEAD`). The change
+     between them is reviewed like a pull request.
+   - **What the change claims** (optional, defaults to the commit messages), e.g. *"Fix the empty-cart crash. No
+     behaviour change."* This is what Verdict tries to prove or disprove.
+   - **Engine**: **AI agents + code proofs** (needs a free key, see [Run it with real AI](#run-it-with-real-ai-free))
+     or **Code proofs only** (no key, no AI calls).
+   - **Start review.** It runs in throwaway copies: your files are never modified.
+4. **The live monitor** shows the review as it happens: each agent (gold) proposing an experiment, the Judge (code,
+   green) running it on both versions, every piece of evidence, each finding marked proven or inconclusive, what the
+   safety gate allowed or blocked, and the AI calls and cost. **STOP** kills a running test within about 0.1 s
+   (`verdict stop` does the same from a terminal).
+5. **The result** is the same report Verdict posts on GitHub (findings, proofs, a verified fix when it has one),
+   written to `outbox/`. `verdict replay <case>` re-runs every fact with no AI.
+
+(Screenshots of the first screen and the live monitor: [above](#judges-60-second-tour-all-live-on-github-free-models).)
+
+Safety: the page only listens on 127.0.0.1, and every button that starts or stops something needs a secret
+per-session token, so no other web page can press it. The same review from a terminal: `verdict review ~/code/my-app
+--view`.
 
 ## Run it with real AI (free)
 
@@ -271,7 +314,7 @@ Run the Trap Pack yourself (needs a model key): `python -m trap_harness --run 5`
 | `verdict arena` | a plain AI reviewer vs Verdict on the same benchmark PRs, every comment checked by running code |
 | `verdict run --case case.json --repo PATH [--view]` | investigate one case from a JSON file |
 | `verdict event --live` | handle a GitHub event (used by the Action) |
-| `verdict view [case]` | live monitor with STOP button |
+| `verdict view [case]` | the web app: live monitor with STOP button, and **+ Review a repo** for any repository on your computer |
 | `verdict replay <case>` | re-run every experiment without AI |
 | `verdict stop` / `verdict resume` | kill switch on / off |
 | `verdict doctor [--ping]` | check the setup (`--ping` calls every configured model once) |

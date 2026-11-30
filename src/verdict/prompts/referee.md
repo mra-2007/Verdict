@@ -9,8 +9,8 @@ For each comment, return one item:
 - "kind": "testable" when the comment states behaviour that running a function can show (a crash, a return
   value, a changed or unchanged result, an error that is gone). "opinion" for style, naming, docs, praise,
   questions, design advice, or anything code cannot run.
-- "predictions": at most 3, each {"call": ..., "side": "head" or "base", "expect": ...}. Write what would be TRUE
-  if the comment is right.
+- "predictions": at most 3, each {"call": ..., "side": "head" or "base", "expect": ..., "about": "now" or "fix"}.
+  Write what would be TRUE if the comment is right.
   - "call": one call of a function listed below, with literal arguments only, e.g. average([]) or
     total([60], code='TEN'). If the comment writes a call, use exactly that call. If it describes an input in
     words ("an empty cart"), pick the simplest literal input that matches the words. Never invent functions.
@@ -24,6 +24,13 @@ For each comment, return one item:
       unchanged                  head gives the same result as base for this call
   - "side": "head" (the pull request, the default) or "base" (what the old code did, e.g. "it used to return 1.01").
     For changed / unchanged use "head".
+  - "about": most comments report a problem in the PR and ask for a fix. Keep the two apart:
+      now   (default) what the PR's code does NOW, as the comment describes it ("this returns 0", "this crashes")
+      fix   what the comment says the code SHOULD do after its fix ("should return", "expected", "per the
+            docstring", "use >= instead"); code then checks that the PR does NOT do it yet
+    Never write a should-value as "now": that would test the fix, not the comment's claim.
+    Example: "shipping(50) still charges shipping, but orders of 50 or more should ship free; use >= 50" ->
+    {"call": "shipping(50)", "side": "head", "expect": "equals:0", "about": "fix"}
 
 Return JSON only:
 {"comments": [{"id": "<comment id>", "kind": "testable" | "opinion", "predictions": [...]}]}

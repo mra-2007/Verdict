@@ -6,6 +6,8 @@ from itertools import islice
 from ..agents.untrusted import clean
 from ..policy.gate import safe_path, secret_path
 
+_VERDICT_LABEL = re.compile(r"Verdict referee[^:*]*: \S+\s+([A-Za-z][A-Za-z ]{1,30}?)\*\*")
+
 
 class GitHubReader:
     def __init__(self, client):
@@ -66,14 +68,17 @@ class GitHubReader:
             if review_id is None or r.id == review_id:
                 add("review", r)
         inline = list(islice(pr.get_review_comments(), 200))
-        answered = {getattr(c, "in_reply_to_id", None) for c in inline       # threads the referee already answered
-                    if getattr(getattr(c, "user", None), "login", "") == "github-actions[bot]"
-                    and "Verdict referee" in (c.body or "")}
+        answered: dict = {}                     # thread -> the last verdict the referee posted in it
+        for c in inline:
+            if getattr(getattr(c, "user", None), "login", "") == "github-actions[bot]" \
+                    and "Verdict referee" in (c.body or ""):
+                m = _VERDICT_LABEL.search(c.body or "")
+                answered[getattr(c, "in_reply_to_id", None)] = m.group(1).strip() if m else ""
         for c in inline:
             if review_id is None or getattr(c, "pull_request_review_id", None) == review_id:
                 add("inline", c, path=clean(c.path or "", 300),
                     line=getattr(c, "line", None) or getattr(c, "original_line", None),
-                    refereed=c.id in answered)
+                    refereed=c.id in answered, refereed_as=answered.get(c.id, ""))
         out.sort(key=lambda x: x["created"])
         return out[-limit:]
 

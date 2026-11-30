@@ -450,3 +450,101 @@ def test_a_false_claim_about_a_new_function_is_proven_in_the_review(tmp_path):
     verdict, fact = decide(C.CLAIM_FALSE, [ev], {"title": "shares always add up"}, case)
     assert verdict == V.PROVEN and "new in this PR" in fact and "BROKEN on head" in fact
     assert decide(C.UNDECLARED_BEHAVIOUR_CHANGE, [ev], {"title": "x"}, case)[0] != V.PROVEN   # new is not a change
+
+
+# ---- found live on GitHub (CodeRabbit on verdict-live-demo PR #13): a correct bug report was translated into the
+# value its FIX would give, so the referee tested the fix instead of the claim and said "not reproduced"
+DISCOUNT_COMMENT = """**Apply the discount at 10 items.**
+
+For `quantity=10`, this condition returns the full price. The docstring and PR description specify a discount from
+10 items upward. Use `quantity >= 10`; 11 items will still receive the discount."""
+DISCOUNT = ('def bulk_discount(quantity, price):\n    """10% off from 10 items upward."""\n'
+            '    total = quantity * price\n    if quantity > 10:\n        total = total * 0.9\n    return total\n')
+
+
+def _discount_repo(tmp_path, body=DISCOUNT):
+    import os
+    import subprocess
+    repo = str(tmp_path / "shop")
+    os.makedirs(repo)
+    git = lambda *a: subprocess.run(["git", "-C", repo, *a], check=True, capture_output=True, text=True).stdout.strip()
+    git("init", "-q", "-b", "main")
+    open(os.path.join(repo, "calc.py"), "w").write("def total(prices):\n    return round(sum(prices), 2)\n")
+    git("add", "-A")
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "base")
+    base = git("rev-parse", "HEAD")
+    with open(os.path.join(repo, "calc.py"), "a") as fh:
+        fh.write("\n\n" + body)
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-am", "add bulk_discount")
+    return repo, base, git("rev-parse", "HEAD")
+
+
+def test_a_value_the_comment_asks_for_is_checked_as_not_there_yet():
+    fix = R._from_ai({"call": "bulk_discount(10, 100)", "expect": "equals:900.0", "about": "fix"})
+    assert fix.about == "fix" and fix.negate is True and "does not return 900.0 yet" in R.describe(fix)
+    assert R._from_ai({"call": "f(1)", "expect": "not_equals:2", "about": "fix"}).negate is False
+    assert R._from_ai({"call": "f(1)", "expect": "no_error", "about": "fix"}).negate is True     # "should not crash"
+    for kw in ({"side": "base"}, {"expect": "changed"}):          # a fix value only makes sense for the PR's result
+        p = R._from_ai({"call": "f(1)", "expect": "equals:2", "about": "fix", **kw})
+        assert p.about == "now" and p.negate is False
+
+
+@pytest.mark.parametrize("prediction,status", [
+    ({"call": "bulk_discount(10, 100)", "expect": "equals:900.0", "about": "fix"}, "confirmed"),
+    ({"call": "bulk_discount(10, 100)", "expect": "equals:1000"}, "confirmed"),     # the bug as it is now
+    ({"call": "bulk_discount(10, 100)", "expect": "equals:900.0"}, "not_reproduced"),  # the live mistake: never refuted
+])
+def test_a_correct_bug_report_about_a_new_function_is_confirmed(tmp_path, prediction, status):
+    repo, base, head = _discount_repo(tmp_path)
+    comment = R.ReviewComment(id="i1", author="coderabbitai[bot]", body=DISCOUNT_COMMENT, kind="inline",
+                              author_type="Bot")
+    llm = ScriptedLLM(fn=lambda m, t: {"comments": [{"id": "i1", "kind": "testable", "predictions": [prediction]}]})
+    res = R.referee([comment], judge=Judge(repo), base=base, head=head, llm=llm)[0]
+    assert res["status"] == status
+    if prediction.get("about") == "fix":
+        assert "asks for that fix" in res["reason"] and "1000" in res["reason"]
+
+
+def test_a_fix_the_pr_already_has_is_never_confirmed(tmp_path):
+    repo, base, head = _discount_repo(tmp_path, DISCOUNT.replace("quantity > 10", "quantity >= 10"))
+    comment = R.ReviewComment(id="i1", author="coderabbitai[bot]", body=DISCOUNT_COMMENT, kind="inline",
+                              author_type="Bot")
+    llm = ScriptedLLM(fn=lambda m, t: {"comments": [{"id": "i1", "kind": "testable", "predictions": [
+        {"call": "bulk_discount(10, 100)", "expect": "equals:900.0", "about": "fix"}]}]})
+    res = R.referee([comment], judge=Judge(repo), base=base, head=head, llm=llm)[0]
+    assert res["status"] == "not_reproduced"          # AI-chosen input: a wrong comment is never called "refuted"
+
+
+def test_a_changed_verdict_is_posted_once_as_a_correction(tmp_path):
+    from verdict.github.reader import GitHubReader
+    from verdict.report.render import render_referee_reply
+    user = lambda login, kind="Bot": SimpleNamespace(login=login, type=kind)
+    bot = SimpleNamespace(id=1, body=DISCOUNT_COMMENT, user=user("coderabbitai[bot]"), html_url="u1", path="calc.py",
+                          line=7, pull_request_review_id=5, in_reply_to_id=None, created_at="2026-11-30T10:00")
+    first = SimpleNamespace(id=2, body="🧑‍⚖️ **Verdict referee: 🔍 Not reproduced** — …", user=user("github-actions[bot]"),
+                            html_url="u2", path="calc.py", line=7, pull_request_review_id=6, in_reply_to_id=1,
+                            created_at="2026-11-30T10:05")
+    pr = SimpleNamespace(get_issue_comments=lambda: [], get_reviews=lambda: [], get_review_comments=lambda: [bot, first])
+    got = GitHubReader(SimpleNamespace(repo=SimpleNamespace(get_pull=lambda n: pr))).review_comments(13)
+    assert got[0]["refereed"] is True and got[0]["refereed_as"] == "Not reproduced"
+
+    repo, base, head = _discount_repo(tmp_path)
+    llm = lambda: ScriptedLLM(fn=lambda m, t: {"comments": [{"id": "i1", "kind": "testable", "predictions": [
+        {"call": "bulk_discount(10, 100)", "expect": "equals:900.0", "about": "fix"}]}]})
+
+    def run(meta_comments):
+        case = Case(case_id="referee-13", type=CaseType.PR, repo=repo, base_ref=base, head_ref=head, title="t", body="b",
+                    meta={"mode": "referee", "referee_by": "ali", "review_comments": meta_comments})
+        return run_case(case, llm(), judge=Judge(repo, case_id="referee-13"),
+                        policy=VerdictPolicy(case, sandbox_enabled=True), traces_dir=str(tmp_path / "t"))
+
+    v = run(got)                                       # verdict changed: Not reproduced -> Confirmed
+    assert [a.kind for a in v.actions] == ["post_comment", "reply_review_comment"]
+    reply = render_referee_reply(v.referee[0], "referee-13")
+    assert "Verdict referee, updated: ✅ Confirmed" in reply and "**Not reproduced**" in reply
+    again = SimpleNamespace(id=3, body=reply, user=user("github-actions[bot]"), html_url="u3", path="calc.py", line=7,
+                            pull_request_review_id=7, in_reply_to_id=1, created_at="2026-11-30T11:00")
+    pr.get_review_comments = lambda: [bot, first, again]
+    got = GitHubReader(SimpleNamespace(repo=SimpleNamespace(get_pull=lambda n: pr))).review_comments(13)
+    assert got[0]["refereed_as"] == "Confirmed"          # the latest verdict in the thread counts
+    assert [a.kind for a in run(got).actions] == ["post_comment"]      # same verdict again: no repeated reply
