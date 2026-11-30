@@ -1,0 +1,630 @@
+{
+ "case_id": "real-PySnooper-3-regression-ai",
+ "format": "verdict-evidence/1",
+ "case": {
+  "case_id": "real-PySnooper-3-regression-ai",
+  "type": "pr",
+  "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/PySnooper-3",
+  "source": "local",
+  "base_ref": "8d7a928a711e8accb2ad269ae35fe427d8d2369e",
+  "head_ref": "01f20da9ae919903bc5fbb7ce187c5a6f818e021",
+  "pr_number": 0,
+  "issue_number": null,
+  "run_id": null,
+  "alert": null,
+  "title": "refactor: simplify pysnooper/pysnooper.py",
+  "body": "Small cleanup. No behaviour change.",
+  "ci_log": null,
+  "language": null,
+  "depth": "deep",
+  "budget": {
+   "max_calls": 35,
+   "max_tokens": 220000,
+   "max_seconds": 1200,
+   "skeptic_rounds": 2
+  },
+  "created_at": "2026-11-30T06:58:58Z",
+  "meta": {
+   "author": "local",
+   "source": "verdict review"
+  }
+ },
+ "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/PySnooper-3",
+ "language": "python",
+ "probes": {
+  "P1": "import tempfile\nimport os\nfrom pysnooper.pysnooper import get_write_function\n\ndef test_write_to_file():\n    with tempfile.NamedTemporaryFile(mode='w', delete=False) as f:\n        temp_path = f.name\n    try:\n        write_fn = get_write_function(temp_path)\n        write_fn('hello world')\n        with open(temp_path) as f:\n            content = f.read()\n        assert content == 'hello world'\n    finally:\n        os.unlink(temp_path)\n\ndef test_write_to_stderr():\n    write_fn = get_write_function(None)\n    write_fn('test')  # Should not raise\n\nif __name__ == '__main__':\n    test_write_to_file()\n    test_write_to_stderr()\n    print('All tests passed')\n",
+  "P2": "import tempfile\nimport os\nfrom pysnooper.pysnooper import get_write_function\n\ndef test_get_write_function_file_path():\n    \"\"\"Test that get_write_function works with a file path.\"\"\"\n    with tempfile.NamedTemporaryFile(mode='w', delete=False, suffix='.txt') as f:\n        temp_path = f.name\n    \n    try:\n        write_func = get_write_function(temp_path)\n        write_func('hello world')\n        \n        # Verify the file was written\n        with open(temp_path, 'r') as f:\n            content = f.read()\n        assert content == 'hello world'\n    finally:\n        if os.path.exists(temp_path):\n            os.unlink(temp_path)",
+  "P3": "import tempfile\nimport os\nfrom pathlib import Path\nfrom pysnooper.pysnooper import get_write_function\n\ndef test_get_write_function_pathlib_path():\n    \"\"\"Test that get_write_function works with a pathlib.Path.\"\"\"\n    with tempfile.NamedTemporaryFile(mode='w', delete=False, suffix='.txt') as f:\n        temp_path = f.name\n    \n    try:\n        write_func = get_write_function(Path(temp_path))\n        write_func('hello world')\n        \n        # Verify the file was written\n        with open(temp_path, 'r') as f:\n            content = f.read()\n        assert content == 'hello world'\n    finally:\n        if os.path.exists(temp_path):\n            os.unlink(temp_path)"
+ },
+ "evidence": [
+  {
+   "evidence_id": "E1",
+   "kind": "static_diff_check",
+   "inputs": {
+    "diff_sha256": "6a150e907c90684c07e9b7710d7c4da49173edaefb40c8f68debeac285c81e1c"
+   },
+   "command": null,
+   "result": {
+    "flags": [],
+    "risky": false
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T06:59:24Z"
+  },
+  {
+   "evidence_id": "E2",
+   "kind": "api_diff",
+   "inputs": {
+    "base": "8d7a928a711e8accb2ad269ae35fe427d8d2369e",
+    "head": "01f20da9ae919903bc5fbb7ce187c5a6f818e021"
+   },
+   "command": null,
+   "result": {
+    "removed": [],
+    "changed": {},
+    "added": [],
+    "breaking": false
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T06:59:24Z"
+  },
+  {
+   "evidence_id": "E3",
+   "kind": "run_old_tests_on_new",
+   "inputs": {
+    "base": "8d7a928a711e8accb2ad269ae35fe427d8d2369e",
+    "head": "01f20da9ae919903bc5fbb7ce187c5a6f818e021"
+   },
+   "command": "/home/runner/work/Verdict/Verdict/bench/realbugs/venv_PySnooper/bin/python -m pytest -q -p no:cacheprovider -o junit_family=xunit2 --junitxml=/tmp/verdict-reports-od5eyoek/r927065425307.xml --rootdir=.",
+   "result": {
+    "status": "pass",
+    "ran": 4,
+    "failing": [],
+    "already_failing_on_base": [],
+    "suite_scope": "full suite",
+    "messages": {}
+   },
+   "output_excerpt": "....                                                                     [100%]\n4 passed in 0.07s\n",
+   "output_sha256": "cf0c2cc2867610db68ff0a051d55d0e206ddaa505c66c6ee68075be937872047",
+   "duration_s": 0.44,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T06:59:24Z"
+  },
+  {
+   "evidence_id": "E4",
+   "kind": "mutate",
+   "inputs": {
+    "ref": "01f20da9ae919903bc5fbb7ce187c5a6f818e021",
+    "files_lines": {
+     "pysnooper/pysnooper.py": [
+      26
+     ]
+    },
+    "test": null
+   },
+   "command": null,
+   "result": {
+    "mutants": [],
+    "killed": 0,
+    "survived": 0,
+    "invalid": 0,
+    "survivors": []
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no mutable lines found",
+   "created_at": "2026-11-30T06:59:25Z"
+  },
+  {
+   "evidence_id": "E5",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "8d7a928a711e8accb2ad269ae35fe427d8d2369e",
+    "head": "01f20da9ae919903bc5fbb7ce187c5a6f818e021",
+    "source": "agent",
+    "rejected": [],
+    "contracts": [
+     {
+      "call": "get_write_function('/tmp/test.log')",
+      "expect": "no_error",
+      "module": "pysnooper.pysnooper"
+     },
+     {
+      "call": "get_write_function(None)",
+      "expect": "no_error",
+      "module": "pysnooper.pysnooper"
+     }
+    ]
+   },
+   "command": null,
+   "result": {
+    "contracts": [
+     {
+      "call": "get_write_function('/tmp/test.log')",
+      "expect": "no_error",
+      "base": "returned <function get_write_function.<locals>.write at 0x7d37835984a0>",
+      "head": "returned <function get_write_function.<locals>.write at 0x774ec15404a0>",
+      "ran": true,
+      "module": "pysnooper.pysnooper",
+      "func": "get_write_function",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "get_write_function(None)",
+      "expect": "no_error",
+      "base": "returned <function get_write_function.<locals>.write at 0x7d3782ff13a0>",
+      "head": "returned <function get_write_function.<locals>.write at 0x774ec0cc53a0>",
+      "ran": true,
+      "module": "pysnooper.pysnooper",
+      "func": "get_write_function",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     }
+    ],
+    "broken_on_head": [],
+    "fixed_by_pr": [],
+    "changed": [],
+    "ran": 2,
+    "head_only": 0
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T06:59:52Z"
+  },
+  {
+   "evidence_id": "E6",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "8d7a928a711e8accb2ad269ae35fe427d8d2369e",
+    "head": "01f20da9ae919903bc5fbb7ce187c5a6f818e021",
+    "source": "agent",
+    "rejected": [
+     "call a function by name, e.g. total([1.0]) or calc.total([1.0])",
+     "call a function by name, e.g. total([1.0]) or calc.total([1.0])"
+    ],
+    "contracts": []
+   },
+   "command": null,
+   "result": {
+    "contracts": []
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no valid contract: call a function by name, e.g. total([1.0]) or calc.total([1.0]); call a function by name, e.g. total([1.0]) or calc.total([1.0])",
+   "created_at": "2026-11-30T06:59:55Z"
+  },
+  {
+   "evidence_id": "E7",
+   "kind": "compare_before_after",
+   "inputs": {
+    "test": "probe:P1",
+    "base": "8d7a928a711e8accb2ad269ae35fe427d8d2369e",
+    "head": "01f20da9ae919903bc5fbb7ce187c5a6f818e021",
+    "env": {}
+   },
+   "command": "python test probe:P1",
+   "result": {
+    "base": "pass",
+    "head": "fail",
+    "transition": "pass->fail",
+    "stable": true,
+    "stable_runs": 3,
+    "base_runs": [
+     "pass",
+     "pass",
+     "pass"
+    ],
+    "head_runs": [
+     "fail",
+     "fail",
+     "fail"
+    ],
+    "messages": {
+     "base": "",
+     "head": "NameError: name 'output_path' is not defined"
+    }
+   },
+   "output_excerpt": "--- base ---\n..                                                                       [100%]\n2 passed in 0.01s\n\n--- head ---\nw', delete=False) as f:\n            temp_path = f.name\n        try:\n            write_fn = get_write_function(temp_path)\n>           write_fn('hello world')\n\ntests/test_verdict_probe_p1.py:10: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n\ns = 'hello world'\n\n    def write(s):\n>       with open(output_path, 'a') as output_file:\n                  ^^^^^^^^^^^\nE       NameError: name 'output_path' is not defined\n\npysnooper/pysnooper.py:26: NameError\n=========================== short test summary info ============================\nFAILED tests/test_verdict_probe_p1.py::test_write_to_file - NameError: name 'output_path' is not defined\n1 failed, 1 passed in 0.03s\n",
+   "output_sha256": "7208295218d105c72082b90adff132b1d4e9454866185a2fe93f8d4a0bbe9b52",
+   "duration_s": 0.8,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T07:00:03Z"
+  },
+  {
+   "evidence_id": "E8",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "8d7a928a711e8accb2ad269ae35fe427d8d2369e",
+    "head": "01f20da9ae919903bc5fbb7ce187c5a6f818e021",
+    "source": "attack council",
+    "rejected": [
+     "pysnooper.get_write_function('test.log'): only module-level functions defined in this repository can be called",
+     "pysnooper.get_write_function(None): only module-level functions defined in this repository can be called"
+    ],
+    "contracts": [
+     {
+      "call": "get_write_function('output.txt')",
+      "expect": "same_as_base",
+      "module": "pysnooper.pysnooper"
+     },
+     {
+      "call": "get_write_function(b'output.txt')",
+      "expect": "same_as_base",
+      "module": "pysnooper.pysnooper"
+     },
+     {
+      "call": "get_write_function(None)",
+      "expect": "same_as_base",
+      "module": "pysnooper.pysnooper"
+     },
+     {
+      "call": "get_write_function(0)",
+      "expect": "same_as_base",
+      "module": "pysnooper.pysnooper"
+     },
+     {
+      "call": "get_write_function([])",
+      "expect": "same_as_base",
+      "module": "pysnooper.pysnooper"
+     },
+     {
+      "call": "get_write_function(True)",
+      "expect": "same_as_base",
+      "module": "pysnooper.pysnooper"
+     }
+    ],
+    "proposed_by": {
+     "get_write_function('output.txt')": [
+      "nvidia_nim/minimaxai/minimax-m3.1-flash"
+     ],
+     "get_write_function(b'output.txt')": [
+      "nvidia_nim/minimaxai/minimax-m3.1-flash"
+     ],
+     "get_write_function(None)": [
+      "nvidia_nim/minimaxai/minimax-m3.1-flash"
+     ],
+     "get_write_function(0)": [
+      "nvidia_nim/minimaxai/minimax-m3.1-flash"
+     ],
+     "get_write_function([])": [
+      "nvidia_nim/minimaxai/minimax-m3.1-flash"
+     ],
+     "get_write_function(True)": [
+      "nvidia_nim/minimaxai/minimax-m3.1-flash"
+     ],
+     "pysnooper.get_write_function('test.log')": [
+      "openai/gpt-oss-120b"
+     ],
+     "pysnooper.get_write_function(None)": [
+      "openai/gpt-oss-120b"
+     ]
+    }
+   },
+   "command": null,
+   "result": {
+    "contracts": [
+     {
+      "call": "get_write_function('output.txt')",
+      "expect": "same_as_base",
+      "base": "returned <function get_write_function.<locals>.write at 0x704ccdf984a0>",
+      "head": "returned <function get_write_function.<locals>.write at 0x70087e1984a0>",
+      "ran": true,
+      "module": "pysnooper.pysnooper",
+      "func": "get_write_function",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "get_write_function(b'output.txt')",
+      "expect": "same_as_base",
+      "base": "raised AssertionError",
+      "head": "raised AssertionError",
+      "ran": true,
+      "module": "pysnooper.pysnooper",
+      "func": "get_write_function",
+      "head_error": "AssertionError",
+      "base_error": "AssertionError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "get_write_function(None)",
+      "expect": "same_as_base",
+      "base": "returned <function get_write_function.<locals>.write at 0x704ccd9f13a0>",
+      "head": "returned <function get_write_function.<locals>.write at 0x70087dbf13a0>",
+      "ran": true,
+      "module": "pysnooper.pysnooper",
+      "func": "get_write_function",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "get_write_function(0)",
+      "expect": "same_as_base",
+      "base": "raised AssertionError",
+      "head": "raised AssertionError",
+      "ran": true,
+      "module": "pysnooper.pysnooper",
+      "func": "get_write_function",
+      "head_error": "AssertionError",
+      "base_error": "AssertionError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "get_write_function([])",
+      "expect": "same_as_base",
+      "base": "raised AssertionError",
+      "head": "raised AssertionError",
+      "ran": true,
+      "module": "pysnooper.pysnooper",
+      "func": "get_write_function",
+      "head_error": "AssertionError",
+      "base_error": "AssertionError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "get_write_function(True)",
+      "expect": "same_as_base",
+      "base": "raised AssertionError",
+      "head": "raised AssertionError",
+      "ran": true,
+      "module": "pysnooper.pysnooper",
+      "func": "get_write_function",
+      "head_error": "AssertionError",
+      "base_error": "AssertionError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     }
+    ],
+    "broken_on_head": [],
+    "fixed_by_pr": [],
+    "changed": [],
+    "ran": 6,
+    "head_only": 0
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T07:07:41Z"
+  },
+  {
+   "evidence_id": "E9",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "8d7a928a711e8accb2ad269ae35fe427d8d2369e",
+    "head": "01f20da9ae919903bc5fbb7ce187c5a6f818e021",
+    "source": "agent",
+    "rejected": [
+     "call a function by name, e.g. total([1.0]) or calc.total([1.0])"
+    ],
+    "contracts": []
+   },
+   "command": null,
+   "result": {
+    "contracts": []
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no valid contract: call a function by name, e.g. total([1.0]) or calc.total([1.0])",
+   "created_at": "2026-11-30T07:08:05Z"
+  },
+  {
+   "evidence_id": "E10",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "8d7a928a711e8accb2ad269ae35fe427d8d2369e",
+    "head": "01f20da9ae919903bc5fbb7ce187c5a6f818e021",
+    "source": "agent",
+    "rejected": [
+     "call a function by name, e.g. total([1.0]) or calc.total([1.0])"
+    ],
+    "contracts": []
+   },
+   "command": null,
+   "result": {
+    "contracts": []
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no valid contract: call a function by name, e.g. total([1.0]) or calc.total([1.0])",
+   "created_at": "2026-11-30T07:08:09Z"
+  },
+  {
+   "evidence_id": "E11",
+   "kind": "compare_before_after",
+   "inputs": {
+    "test": "probe:P2",
+    "base": "8d7a928a711e8accb2ad269ae35fe427d8d2369e",
+    "head": "01f20da9ae919903bc5fbb7ce187c5a6f818e021",
+    "env": {}
+   },
+   "command": "python test probe:P2",
+   "result": {
+    "base": "pass",
+    "head": "fail",
+    "transition": "pass->fail",
+    "stable": true,
+    "stable_runs": 3,
+    "base_runs": [
+     "pass",
+     "pass",
+     "pass"
+    ],
+    "head_runs": [
+     "fail",
+     "fail",
+     "fail"
+    ],
+    "messages": {
+     "base": "",
+     "head": "NameError: name 'output_path' is not defined"
+    }
+   },
+   "output_excerpt": "--- base ---\n.                                                                        [100%]\n1 passed in 0.01s\n\n--- head ---\nt') as f:\n            temp_path = f.name\n    \n        try:\n            write_func = get_write_function(temp_path)\n>           write_func('hello world')\n\ntests/test_verdict_probe_p2.py:12: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n\ns = 'hello world'\n\n    def write(s):\n>       with open(output_path, 'a') as output_file:\n                  ^^^^^^^^^^^\nE       NameError: name 'output_path' is not defined\n\npysnooper/pysnooper.py:26: NameError\n=========================== short test summary info ============================\nFAILED tests/test_verdict_probe_p2.py::test_get_write_function_file_path - NameError: name 'output_path' is not defined\n1 failed in 0.03s\n",
+   "output_sha256": "88448cde736958f9411ef685875082cbdd512d9c77acedc463e6fa9c2fe72146",
+   "duration_s": 0.8,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T07:08:20Z"
+  },
+  {
+   "evidence_id": "E12",
+   "kind": "compare_before_after",
+   "inputs": {
+    "test": "probe:P3",
+    "base": "8d7a928a711e8accb2ad269ae35fe427d8d2369e",
+    "head": "01f20da9ae919903bc5fbb7ce187c5a6f818e021",
+    "env": {}
+   },
+   "command": "python test probe:P3",
+   "result": {
+    "base": "pass",
+    "head": "fail",
+    "transition": "pass->fail",
+    "stable": true,
+    "stable_runs": 3,
+    "base_runs": [
+     "pass",
+     "pass",
+     "pass"
+    ],
+    "head_runs": [
+     "fail",
+     "fail",
+     "fail"
+    ],
+    "messages": {
+     "base": "",
+     "head": "NameError: name 'output_path' is not defined"
+    }
+   },
+   "output_excerpt": "--- base ---\n.                                                                        [100%]\n1 passed in 0.01s\n\n--- head ---\n\n            temp_path = f.name\n    \n        try:\n            write_func = get_write_function(Path(temp_path))\n>           write_func('hello world')\n\ntests/test_verdict_probe_p3.py:13: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n\ns = 'hello world'\n\n    def write(s):\n>       with open(output_path, 'a') as output_file:\n                  ^^^^^^^^^^^\nE       NameError: name 'output_path' is not defined\n\npysnooper/pysnooper.py:26: NameError\n=========================== short test summary info ============================\nFAILED tests/test_verdict_probe_p3.py::test_get_write_function_pathlib_path - NameError: name 'output_path' is not defined\n1 failed in 0.03s\n",
+   "output_sha256": "61ce952b86aac4ac8485905b5172c2b8fc2fa6b774d02e0eb9cf1dd242d09df3",
+   "duration_s": 0.78,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T07:08:33Z"
+  },
+  {
+   "evidence_id": "E13",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "8d7a928a711e8accb2ad269ae35fe427d8d2369e",
+    "head": "01f20da9ae919903bc5fbb7ce187c5a6f818e021",
+    "source": "shadow replay",
+    "rejected": [],
+    "contracts": [
+     {
+      "call": "get_write_function(None)",
+      "expect": "same_as_base",
+      "module": "pysnooper.pysnooper"
+     }
+    ]
+   },
+   "command": null,
+   "result": {
+    "contracts": [
+     {
+      "call": "get_write_function(None)",
+      "expect": "same_as_base",
+      "base": "returned <function get_write_function.<locals>.write at 0x7a6506b984a0>",
+      "head": "returned <function get_write_function.<locals>.write at 0x77fbb89984a0>",
+      "ran": true,
+      "module": "pysnooper.pysnooper",
+      "func": "get_write_function",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     }
+    ],
+    "broken_on_head": [],
+    "fixed_by_pr": [],
+    "changed": [],
+    "ran": 1,
+    "head_only": 0
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T07:08:42Z"
+  },
+  {
+   "evidence_id": "E14",
+   "kind": "shadow_replay",
+   "inputs": {
+    "base": "8d7a928a711e8accb2ad269ae35fe427d8d2369e",
+    "head": "01f20da9ae919903bc5fbb7ce187c5a6f818e021",
+    "targets": [
+     "pysnooper.pysnooper.get_write_function"
+    ]
+   },
+   "command": null,
+   "result": {
+    "recorded": {
+     "pysnooper.pysnooper.get_write_function": 1
+    },
+    "suite": "pass",
+    "untested": [],
+    "replayed": 1,
+    "changed": 0,
+    "rules": {
+     "pysnooper.pysnooper.get_write_function": []
+    },
+    "differences": [],
+    "contracts_evidence": "E13"
+   },
+   "output_excerpt": "....                                                                     [100%]\n4 passed in 0.07s\n",
+   "output_sha256": "cf0c2cc2867610db68ff0a051d55d0e206ddaa505c66c6ee68075be937872047",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T07:08:42Z"
+  }
+ ]
+}

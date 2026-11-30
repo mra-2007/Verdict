@@ -1,0 +1,5 @@
+Reviewing /home/runner/work/Verdict/Verdict/bench/realbugs/work/PySnooper-2: 6ab529b412..5add448bfa "refactor: simplify pysnooper/tracer.py" (local run: your own repository)
+[verdict] no VERDICT_MODEL_* set; using free defaults for your keys: ['nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b', 'groq/openai/gpt-oss-120b']
+- [PROVEN] claim_verified: No behaviour change - only blank line and comment added
+
+Status: complete  findings: 1  report: /home/runner/work/Verdict/Verdict/bench/realbugs/runs/real-PySnooper-2-control-ai/outbox/real-PySnooper-2-control-ai/01-comment.md

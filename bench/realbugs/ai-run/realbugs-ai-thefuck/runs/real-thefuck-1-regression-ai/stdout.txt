@@ -1,0 +1,7 @@
+Reviewing /home/runner/work/Verdict/Verdict/bench/realbugs/work/thefuck-1: 4f8b9ce587..bf3f9468e3 "refactor: simplify thefuck/rules/pip_unknown_command.py" (local run: your own repository)
+[verdict] no VERDICT_MODEL_* set; using free defaults for your keys: ['nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b', 'groq/openai/gpt-oss-120b']
+- [INCONCLUSIVE] claim_false: PR claim 'No behaviour change' is false
+- [PROVEN] undeclared_behaviour_change: Regex restriction breaks non-lowercase pip commands
+- [PROVEN] undeclared_behaviour_change: Regex change breaks matching for valid pip command characters (uppercase, numbers, underscores, hyphens)
+
+Status: complete  findings: 3  report: /home/runner/work/Verdict/Verdict/bench/realbugs/runs/real-thefuck-1-regression-ai/outbox/real-thefuck-1-regression-ai/01-comment.md

@@ -1,0 +1,675 @@
+{
+ "case_id": "real-cookiecutter-3-regression-ai",
+ "format": "verdict-evidence/1",
+ "case": {
+  "case_id": "real-cookiecutter-3-regression-ai",
+  "type": "pr",
+  "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/cookiecutter-3",
+  "source": "local",
+  "base_ref": "94f31736ca7315c4a4298436f294b07c16a8c53c",
+  "head_ref": "f9dff2ceda5a9d913338ede1165dbc1a1d698edc",
+  "pr_number": 0,
+  "issue_number": null,
+  "run_id": null,
+  "alert": null,
+  "title": "refactor: simplify cookiecutter/prompt.py",
+  "body": "Small cleanup. No behaviour change.",
+  "ci_log": null,
+  "language": null,
+  "depth": "deep",
+  "budget": {
+   "max_calls": 35,
+   "max_tokens": 220000,
+   "max_seconds": 1200,
+   "skeptic_rounds": 2
+  },
+  "created_at": "2026-11-30T07:25:27Z",
+  "meta": {
+   "author": "local",
+   "source": "verdict review"
+  }
+ },
+ "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/cookiecutter-3",
+ "language": "python",
+ "probes": {
+  "P1": "import pytest\nfrom unittest.mock import patch, MagicMock\nfrom cookiecutter.prompt import read_user_choice\n\n\ndef test_read_user_choice_show_choices_false_base_behavior():\n    \"\"\"Test that read_user_choice does not show duplicate choices (base behavior with show_choices=False).\"\"\"\n    with patch('cookiecutter.prompt.click.prompt') as mock_prompt:\n        mock_prompt.return_value = '1'\n        \n        result = read_user_choice('test_var', ['option1', 'option2'])\n        \n        # Verify the prompt was called\n        mock_prompt.assert_called_once()\n        call_args = mock_prompt.call_args\n        \n        # The prompt text should contain the choices\n        prompt_text = call_args[0][0]\n        assert '1 - option1' in prompt_text\n        assert '2 - option2' in prompt_text\n        \n        # The key test: show_choices should be False in base\n        # This prevents Click from adding '(1, 2)' to the prompt\n        kwargs = call_args[1]\n        assert kwargs.get('show_choices') is False, f\"Expected show_choices=False, got {kwargs.get('show_choices')}\"\n        \n        assert result == 'option1'\n",
+  "P2": "import pytest\nfrom unittest.mock import patch, MagicMock\nfrom cookiecutter.prompt import read_user_choice\n\n\ndef test_read_user_choice_single_option():\n    \"\"\"Test read_user_choice with a single option.\"\"\"\n    with patch('cookiecutter.prompt.click.prompt') as mock_prompt:\n        mock_prompt.return_value = '1'\n        \n        result = read_user_choice('test_var', ['only_option'])\n        \n        # Verify the prompt was called\n        mock_prompt.assert_called_once()\n        call_kwargs = mock_prompt.call_args[1]\n        \n        # In base, show_choices should be False\n        assert call_kwargs.get('show_choices') is False\n        \n        # Verify the prompt text includes the option\n        prompt_text = mock_prompt.call_args[0][0]\n        assert 'only_option' in prompt_text\n        assert '1 - only_option' in prompt_text\n        \n        assert result == 'only_option'\n\n\ndef test_read_user_choice_empty_options():\n    \"\"\"Test read_user_choice with empty options list.\"\"\"\n    with patch('cookiecutter.prompt.click.prompt') as mock_prompt:\n        mock_prompt.return_value = '1'\n        \n        # This should raise an error or handle gracefully\n        try:\n            result = read_user_choice('test_var', [])\n        except Exception as e:\n            # Expected behavior - empty options should fail\n            pass\n\n\ndef test_read_user_choice_default_selection():\n    \"\"\"Test read_user_choice respects default parameter.\"\"\"\n    with patch('cookiecutter.prompt.click.prompt') as mock_prompt:\n        mock_prompt.return_value = '2'\n        \n        result = read_user_choice('test_var', ['option1', 'option2', 'option3'])\n        \n        mock_prompt.assert_called_once()\n        call_kwargs = mock_prompt.call_args[1]\n        \n        # Default should be '1' (first option)\n        assert call_kwargs.get('default') == '1'\n        \n        assert result == 'option2'\n\n\ndef test_read_user_choice_unicode_options():\n    \"\"\"Test read_user_choice with unicode options.\"\"\"\n    with patch('cookiecutter.prompt.click.prompt') as mock_prompt:\n        mock_prompt.return_value = '1'\n        \n        result = read_user_choice('test_var', ['\u00e9l\u00e9phant', '\u00fcnicorn'])\n        \n        mock_prompt.assert_called_once()\n        call_kwargs = mock_prompt.call_args[1]\n        \n        assert call_kwargs.get('show_choices') is False\n        \n        prompt_text = mock_prompt.call_args[0][0]\n        assert '\u00e9l\u00e9phant' in prompt_text\n        assert '\u00fcnicorn' in prompt_text\n        \n        assert result == '\u00e9l\u00e9phant'",
+  "P3": "import pytest\nfrom unittest.mock import patch, MagicMock\nfrom cookiecutter.prompt import read_user_choice\n\n\ndef test_read_user_choice_default_selection():\n    \"\"\"Test read_user_choice with default selection.\"\"\"\n    with patch('cookiecutter.prompt.click.prompt') as mock_prompt:\n        mock_prompt.return_value = '2'\n        \n        result = read_user_choice('test_var', ['option1', 'option2'], default='option2')\n        \n        # Verify the prompt was called\n        mock_prompt.assert_called_once()\n        call_kwargs = mock_prompt.call_args[1]\n        \n        # Base behavior: show_choices=False should be passed\n        assert call_kwargs.get('show_choices') is False, f\"Expected show_choices=False, got {call_kwargs.get('show_choices')}\"\n        assert call_kwargs.get('default') == '2'\n        assert result == 'option2'\n\n\ndef test_read_user_choice_empty_options():\n    \"\"\"Test read_user_choice with empty options list.\"\"\"\n    with patch('cookiecutter.prompt.click.prompt') as mock_prompt:\n        mock_prompt.return_value = '1'\n        \n        # This should raise an error or handle gracefully\n        try:\n            result = read_user_choice('test_var', [])\n        except Exception as e:\n            # Expected behavior - empty options should fail\n            pass\n\n\ndef test_read_user_choice_duplicate_options():\n    \"\"\"Test read_user_choice with duplicate options.\"\"\"\n    with patch('cookiecutter.prompt.click.prompt') as mock_prompt:\n        mock_prompt.return_value = '1'\n        \n        result = read_user_choice('test_var', ['option1', 'option1', 'option2'])\n        \n        # Verify the prompt was called\n        mock_prompt.assert_called_once()\n        call_kwargs = mock_prompt.call_args[1]\n        \n        # Base behavior: show_choices=False should be passed\n        assert call_kwargs.get('show_choices') is False, f\"Expected show_choices=False, got {call_kwargs.get('show_choices')}\"\n        assert result == 'option1'",
+  "P4": "import pytest\nfrom unittest.mock import patch, MagicMock\nfrom cookiecutter.prompt import read_user_choice\n\n\ndef test_read_user_choice_default_behavior():\n    \"\"\"Test read_user_choice default selection behavior (always first option).\"\"\"\n    with patch('cookiecutter.prompt.click.prompt') as mock_prompt:\n        mock_prompt.return_value = '1'  # Default is always '1'\n        \n        result = read_user_choice('test_var', ['option1', 'option2'])\n        \n        # Verify the prompt was called\n        mock_prompt.assert_called_once()\n        call_kwargs = mock_prompt.call_args[1]\n        \n        # Base behavior: show_choices=False should be passed\n        assert call_kwargs.get('show_choices') is False, f\"Expected show_choices=False, got {call_kwargs.get('show_choices')}\"\n        \n        # Verify default is '1'\n        assert call_kwargs.get('default') == '1'\n        \n        # Verify result\n        assert result == 'option1'\n\n\ndef test_read_user_choice_empty_options():\n    \"\"\"Test read_user_choice with empty options list.\"\"\"\n    with pytest.raises(ValueError):\n        read_user_choice('test_var', [])\n\n\ndef test_read_user_choice_non_list_options():\n    \"\"\"Test read_user_choice with non-list options.\"\"\"\n    with pytest.raises(TypeError):\n        read_user_choice('test_var', 'not_a_list')\n\n\ndef test_read_user_choice_duplicate_options():\n    \"\"\"Test read_user_choice with duplicate options.\"\"\"\n    with patch('cookiecutter.prompt.click.prompt') as mock_prompt:\n        mock_prompt.return_value = '1'\n        \n        result = read_user_choice('test_var', ['option1', 'option1', 'option2'])\n        \n        # Verify the prompt was called\n        mock_prompt.assert_called_once()\n        call_kwargs = mock_prompt.call_args[1]\n        \n        # Base behavior: show_choices=False should be passed\n        assert call_kwargs.get('show_choices') is False, f\"Expected show_choices=False, got {call_kwargs.get('show_choices')}\"\n        \n        # With duplicates, OrderedDict will keep last value for each key\n        # But since keys are '1', '2', '3', all three will be present\n        assert result == 'option1'\n"
+ },
+ "evidence": [
+  {
+   "evidence_id": "E1",
+   "kind": "static_diff_check",
+   "inputs": {
+    "diff_sha256": "7aa436d2bc6cad524dbbe8fa0997f01f9dc757ec227df312f3e19ba31f4b2f35"
+   },
+   "command": null,
+   "result": {
+    "flags": [],
+    "risky": false
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T07:25:47Z"
+  },
+  {
+   "evidence_id": "E2",
+   "kind": "api_diff",
+   "inputs": {
+    "base": "94f31736ca7315c4a4298436f294b07c16a8c53c",
+    "head": "f9dff2ceda5a9d913338ede1165dbc1a1d698edc"
+   },
+   "command": null,
+   "result": {
+    "removed": [],
+    "changed": {},
+    "added": [],
+    "breaking": false
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T07:25:48Z"
+  },
+  {
+   "evidence_id": "E3",
+   "kind": "run_old_tests_on_new",
+   "inputs": {
+    "base": "94f31736ca7315c4a4298436f294b07c16a8c53c",
+    "head": "f9dff2ceda5a9d913338ede1165dbc1a1d698edc"
+   },
+   "command": "/home/runner/work/Verdict/Verdict/bench/realbugs/venv_cookiecutter/bin/python -m pytest -q -p no:cacheprovider -o junit_family=xunit2 --junitxml=/tmp/verdict-reports-t9ssxcyb/r924110556038.xml --rootdir=. tests/test_prompt.py tests/test_read_user_choice.py",
+   "result": {
+    "status": "pass",
+    "ran": 30,
+    "failing": [],
+    "already_failing_on_base": [],
+    "suite_scope": "affected test files (2 of 44, chosen by the code graph)",
+    "messages": {}
+   },
+   "output_excerpt": "est.org/en/stable/deprecations.html#parametrize-iterators\n    metafunc.parametrize(*marker.args, **marker.kwargs, _param_mark=marker)\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n================================ tests coverage ================================\n_______________ coverage: platform linux, python 3.11.18-final-0 _______________\n\nName                          Stmts   Miss  Cover\n-------------------------------------------------\ncookiecutter/__init__.py          1      0   100%\ncookiecutter/__main__.py          2      2     0%\ncookiecutter/cli.py              50     50     0%\ncookiecutter/config.py           51     51     0%\ncookiecutter/environment.py      20      3    85%\ncookiecutter/exceptions.py       23      1    96%\ncookiecutter/extensions.py        8      1    88%\ncookiecutter/find.py             17     17     0%\ncookiecutter/generate.py        165    165     0%\ncookiecutter/hooks.py            60     60     0%\ncookiecutter/log.py              21     21     0%\ncookiecutter/main.py             30     30     0%\ncookiecutter/prompt.py           89     17    81%\ncookiecutter/replay.py           29     29     0%\ncookiecutter/repository.py       38     38     0%\ncookiecutter/utils.py            49     32    35%\ncookiecutter/vcs.py              53     53     0%\ncookiecutter/zipfile.py          61     61     0%\n-------------------------------------------------\nTOTAL                           767    631    18%\n30 passed, 1 warning in 0.34s\n",
+   "output_sha256": "179cc7f9fc4600e1b7bc03dcdee939a2eb6fc405c010b757c8df4bffc1b4a58b",
+   "duration_s": 0.93,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T07:25:49Z"
+  },
+  {
+   "evidence_id": "E4",
+   "kind": "mutate",
+   "inputs": {
+    "ref": "f9dff2ceda5a9d913338ede1165dbc1a1d698edc",
+    "files_lines": {
+     "cookiecutter/prompt.py": [
+      91
+     ]
+    },
+    "test": null
+   },
+   "command": null,
+   "result": {
+    "mutants": [],
+    "killed": 0,
+    "survived": 0,
+    "invalid": 0,
+    "survivors": []
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no mutable lines found",
+   "created_at": "2026-11-30T07:25:50Z"
+  },
+  {
+   "evidence_id": "E5",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "94f31736ca7315c4a4298436f294b07c16a8c53c",
+    "head": "f9dff2ceda5a9d913338ede1165dbc1a1d698edc",
+    "source": "agent",
+    "rejected": [],
+    "contracts": [
+     {
+      "call": "read_user_choice('test_var', ['option1', 'option2'])",
+      "expect": "no_error"
+     }
+    ]
+   },
+   "command": null,
+   "result": {
+    "contracts": []
+   },
+   "output_excerpt": "[base] Select test_var:\n1 - option1\n2 - option2\nChoose from 1, 2 [1]: @@VERDICT-CONTRACTS@@[{\"status\": \"raised\", \"value\": \"Abort\", \"message\": \"\"}]\n\n[head] Select test_var:\n1 - option1\n2 - option2\nChoose from 1, 2 (1, 2) [1]: @@VERDICT-CONTRACTS@@[{\"status\": \"raised\", \"value\": \"Abort\", \"message\": \"\"}]\n",
+   "output_sha256": "ab8beb6e8bb0ad81deaacd76e2d0b991516a0acbc45de91920e7d908e357238a",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "contracts did not finish (crash, timeout or stop)",
+   "created_at": "2026-11-30T07:26:25Z"
+  },
+  {
+   "evidence_id": "E6",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "94f31736ca7315c4a4298436f294b07c16a8c53c",
+    "head": "f9dff2ceda5a9d913338ede1165dbc1a1d698edc",
+    "source": "attack council",
+    "rejected": [],
+    "contracts": [
+     {
+      "call": "read_user_choice('color', ['red', 'green', 'blue'])",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "read_user_choice('color', ['red'])",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "read_user_choice('color', [])",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "read_user_choice('color', ['red', 'green'], default='red')",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "read_user_choice('color', ['red', 'green'], default='green')",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "read_user_choice('color', ['red', 'green'], default=None)",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "read_user_choice('color', ['red', 'green'], default='invalid')",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "read_user_choice('color', ['red', 'green'], default=0)",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "read_user_choice('test', ['a', 'b', 'c'])",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "read_user_choice('test', ['single'])",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "read_user_choice('test', ['option1', 'option2'])",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "read_user_choice('test', [])",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "read_user_choice('test', ['A', 'B', 'C'])",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "read_user_choice('test', ['yes', 'no', 'maybe'])",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "read_user_choice(\"color\", [(\"red\",\"r\"),(\"blue\",\"b\")])",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "read_user_choice(\"empty\", [])",
+      "expect": "same_as_base"
+     }
+    ],
+    "proposed_by": {
+     "read_user_choice('color', ['red', 'green', 'blue'])": [
+      "nvidia_nim/minimaxai/minimax-m3.1-flash"
+     ],
+     "read_user_choice('color', ['red'])": [
+      "nvidia_nim/minimaxai/minimax-m3.1-flash"
+     ],
+     "read_user_choice('color', [])": [
+      "nvidia_nim/minimaxai/minimax-m3.1-flash"
+     ],
+     "read_user_choice('color', ['red', 'green'], default='red')": [
+      "nvidia_nim/minimaxai/minimax-m3.1-flash"
+     ],
+     "read_user_choice('color', ['red', 'green'], default='green')": [
+      "nvidia_nim/minimaxai/minimax-m3.1-flash"
+     ],
+     "read_user_choice('color', ['red', 'green'], default=None)": [
+      "nvidia_nim/minimaxai/minimax-m3.1-flash"
+     ],
+     "read_user_choice('color', ['red', 'green'], default='invalid')": [
+      "nvidia_nim/minimaxai/minimax-m3.1-flash"
+     ],
+     "read_user_choice('color', ['red', 'green'], default=0)": [
+      "nvidia_nim/minimaxai/minimax-m3.1-flash"
+     ],
+     "read_user_choice('test', ['a', 'b', 'c'])": [
+      "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "read_user_choice('test', ['single'])": [
+      "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "read_user_choice('test', ['option1', 'option2'])": [
+      "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "read_user_choice('test', [])": [
+      "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "read_user_choice('test', ['A', 'B', 'C'])": [
+      "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "read_user_choice('test', ['yes', 'no', 'maybe'])": [
+      "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "read_user_choice(\"color\", [(\"red\",\"r\"),(\"blue\",\"b\")])": [
+      "openai/gpt-oss-120b"
+     ],
+     "read_user_choice(\"empty\", [])": [
+      "openai/gpt-oss-120b"
+     ]
+    }
+   },
+   "command": null,
+   "result": {
+    "contracts": []
+   },
+   "output_excerpt": "[base] yword argument 'default'\"}, {\"status\": \"raised\", \"value\": \"TypeError\", \"message\": \"read_user_choice() got an unexpected keyword argument 'default'\"}, {\"status\": \"raised\", \"value\": \"Abort\", \"message\": \"\"}, {\"status\": \"raised\", \"value\": \"Abort\", \"message\": \"\"}, {\"status\": \"raised\", \"value\": \"Abort\", \"message\": \"\"}, {\"status\": \"raised\", \"value\": \"ValueError\", \"message\": \"\"}, {\"status\": \"raised\", \"value\": \"Abort\", \"message\": \"\"}, {\"status\": \"raised\", \"value\": \"Abort\", \"message\": \"\"}, {\"status\": \"raised\", \"value\": \"Abort\", \"message\": \"\"}, {\"status\": \"raised\", \"value\": \"ValueError\", \"message\": \"\"}]\n\n[head] yword argument 'default'\"}, {\"status\": \"raised\", \"value\": \"TypeError\", \"message\": \"read_user_choice() got an unexpected keyword argument 'default'\"}, {\"status\": \"raised\", \"value\": \"Abort\", \"message\": \"\"}, {\"status\": \"raised\", \"value\": \"Abort\", \"message\": \"\"}, {\"status\": \"raised\", \"value\": \"Abort\", \"message\": \"\"}, {\"status\": \"raised\", \"value\": \"ValueError\", \"message\": \"\"}, {\"status\": \"raised\", \"value\": \"Abort\", \"message\": \"\"}, {\"status\": \"raised\", \"value\": \"Abort\", \"message\": \"\"}, {\"status\": \"raised\", \"value\": \"Abort\", \"message\": \"\"}, {\"status\": \"raised\", \"value\": \"ValueError\", \"message\": \"\"}]\n",
+   "output_sha256": "16b797c54bbd32adea9b315b69c7108c57c55808fb211f238b54cab35192d4e4",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "contracts did not finish (crash, timeout or stop)",
+   "created_at": "2026-11-30T07:33:43Z"
+  },
+  {
+   "evidence_id": "E7",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "94f31736ca7315c4a4298436f294b07c16a8c53c",
+    "head": "f9dff2ceda5a9d913338ede1165dbc1a1d698edc",
+    "source": "agent",
+    "rejected": [],
+    "contracts": [
+     {
+      "call": "read_user_choice('test_var', ['option1', 'option2'])",
+      "expect": "same_as_base"
+     }
+    ]
+   },
+   "command": null,
+   "result": {
+    "contracts": []
+   },
+   "output_excerpt": "[base] Select test_var:\n1 - option1\n2 - option2\nChoose from 1, 2 [1]: @@VERDICT-CONTRACTS@@[{\"status\": \"raised\", \"value\": \"Abort\", \"message\": \"\"}]\n\n[head] Select test_var:\n1 - option1\n2 - option2\nChoose from 1, 2 (1, 2) [1]: @@VERDICT-CONTRACTS@@[{\"status\": \"raised\", \"value\": \"Abort\", \"message\": \"\"}]\n",
+   "output_sha256": "ab8beb6e8bb0ad81deaacd76e2d0b991516a0acbc45de91920e7d908e357238a",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "contracts did not finish (crash, timeout or stop)",
+   "created_at": "2026-11-30T07:34:13Z"
+  },
+  {
+   "evidence_id": "E8",
+   "kind": "compare_before_after",
+   "inputs": {
+    "test": "probe:P1",
+    "base": "94f31736ca7315c4a4298436f294b07c16a8c53c",
+    "head": "f9dff2ceda5a9d913338ede1165dbc1a1d698edc",
+    "env": {}
+   },
+   "command": "python test probe:P1",
+   "result": {
+    "base": "pass",
+    "head": "fail",
+    "transition": "pass->fail",
+    "stable": true,
+    "stable_runs": 3,
+    "base_runs": [
+     "pass",
+     "pass",
+     "pass"
+    ],
+    "head_runs": [
+     "fail",
+     "fail",
+     "fail"
+    ],
+    "messages": {
+     "base": "",
+     "head": "AssertionError: Expected show_choices=False, got None\nassert None is False\n +  where None = <built-in method get of dict object at 0x75f12b9fc100>('show_choices')\n +    where <built-in method get of dict object at 0x75f12b9fc100> = {'type': Choice(['1', '2']), 'default': '1'}.get"
+    }
+   },
+   "output_excerpt": "--- base ---\nsions.py        8      8     0%\ncookiecutter/find.py             17     17     0%\ncookiecutter/generate.py        165    165     0%\ncookiecutter/hooks.py            60     60     0%\ncookiecutter/log.py              21     21     0%\ncookiecutter/main.py             30     30     0%\ncookiecutter/prompt.py           89     63    29%\ncookiecutter/replay.py           29     29     0%\ncookiecutter/repository.py       38     38     0%\ncookiecutter/utils.py            49     32    35%\ncookiecutter/vcs.py              53     53     0%\ncookiecutter/zipfile.py          61     61     0%\n-------------------------------------------------\nTOTAL                           767    697     9%\n1 passed in 0.17s\n\n--- head ---\n       49     32    35%\ncookiecutter/vcs.py              53     53     0%\ncookiecutter/zipfile.py          61     61     0%\n-------------------------------------------------\nTOTAL                           767    697     9%\n=========================== short test summary info ============================\nFAILED tests/test_verdict_probe_p1.py::test_read_user_choice_show_choices_false_base_behavior - AssertionError: Expected show_choices=False, got None\nassert None is False\n +  where None = <built-in method get of dict object at 0x75f12b9fc100>('show_choices')\n +    where <built-in method get of dict object at 0x75f12b9fc100> = {'type': Choice(['1', '2']), 'default': '1'}.get\n1 failed in 0.19s\n",
+   "output_sha256": "e7a078a6c2c762e577ee512ef0429a4a58bd9b9efb3ccefb712c3e9aeb34a11d",
+   "duration_s": 1.65,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T07:34:44Z"
+  },
+  {
+   "evidence_id": "E9",
+   "kind": "compare_before_after",
+   "inputs": {
+    "test": "probe:P2",
+    "base": "94f31736ca7315c4a4298436f294b07c16a8c53c",
+    "head": "f9dff2ceda5a9d913338ede1165dbc1a1d698edc",
+    "env": {}
+   },
+   "command": "python test probe:P2",
+   "result": {
+    "base": "pass",
+    "head": "fail",
+    "transition": "pass->fail",
+    "stable": true,
+    "stable_runs": 3,
+    "base_runs": [
+     "pass",
+     "pass",
+     "pass"
+    ],
+    "head_runs": [
+     "fail",
+     "fail",
+     "fail"
+    ],
+    "messages": {
+     "base": "",
+     "head": "AssertionError: assert None is False\n +  where None = <built-in method get of dict object at 0x7f5e97355c40>('show_choices')\n +    where <built-in method get of dict object at 0x7f5e97355c40> = {'type': Choice(['1']), 'default': '1'}.get"
+    }
+   },
+   "output_excerpt": "--- base ---\nsions.py        8      8     0%\ncookiecutter/find.py             17     17     0%\ncookiecutter/generate.py        165    165     0%\ncookiecutter/hooks.py            60     60     0%\ncookiecutter/log.py              21     21     0%\ncookiecutter/main.py             30     30     0%\ncookiecutter/prompt.py           89     62    30%\ncookiecutter/replay.py           29     29     0%\ncookiecutter/repository.py       38     38     0%\ncookiecutter/utils.py            49     32    35%\ncookiecutter/vcs.py              53     53     0%\ncookiecutter/zipfile.py          61     61     0%\n-------------------------------------------------\nTOTAL                           767    696     9%\n4 passed in 0.19s\n\n--- head ---\n info ============================\nFAILED tests/test_verdict_probe_p2.py::test_read_user_choice_single_option - AssertionError: assert None is False\n +  where None = <built-in method get of dict object at 0x7f5e97355c40>('show_choices')\n +    where <built-in method get of dict object at 0x7f5e97355c40> = {'type': Choice(['1']), 'default': '1'}.get\nFAILED tests/test_verdict_probe_p2.py::test_read_user_choice_unicode_options - AssertionError: assert None is False\n +  where None = <built-in method get of dict object at 0x7f5e97392580>('show_choices')\n +    where <built-in method get of dict object at 0x7f5e97392580> = {'type': Choice(['1', '2']), 'default': '1'}.get\n2 failed, 2 passed in 0.21s\n",
+   "output_sha256": "4449d6be360c5a837d197151d8f405929b856f987203d4bf3635cf13b422ba1e",
+   "duration_s": 1.66,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T07:35:04Z"
+  },
+  {
+   "evidence_id": "E10",
+   "kind": "compare_before_after",
+   "inputs": {
+    "test": "probe:P3",
+    "base": "94f31736ca7315c4a4298436f294b07c16a8c53c",
+    "head": "f9dff2ceda5a9d913338ede1165dbc1a1d698edc",
+    "env": {}
+   },
+   "command": "python test probe:P3",
+   "result": {
+    "base": "fail",
+    "head": "fail",
+    "transition": "fail->fail",
+    "stable": true,
+    "stable_runs": 1,
+    "base_runs": [
+     "fail"
+    ],
+    "head_runs": [
+     "fail"
+    ],
+    "messages": {
+     "base": "TypeError: read_user_choice() got an unexpected keyword argument 'default'",
+     "head": "TypeError: read_user_choice() got an unexpected keyword argument 'default'"
+    }
+   },
+   "output_excerpt": "--- base ---\nin.py             30     30     0%\ncookiecutter/prompt.py           89     62    30%\ncookiecutter/replay.py           29     29     0%\ncookiecutter/repository.py       38     38     0%\ncookiecutter/utils.py            49     32    35%\ncookiecutter/vcs.py              53     53     0%\ncookiecutter/zipfile.py          61     61     0%\n-------------------------------------------------\nTOTAL                           767    696     9%\n=========================== short test summary info ============================\nFAILED tests/test_verdict_probe_p3.py::test_read_user_choice_default_selection - TypeError: read_user_choice() got an unexpected keyword argument 'default'\n1 failed, 2 passed in 0.19s\n\n--- head ---\n-----------------\nTOTAL                           767    696     9%\n=========================== short test summary info ============================\nFAILED tests/test_verdict_probe_p3.py::test_read_user_choice_default_selection - TypeError: read_user_choice() got an unexpected keyword argument 'default'\nFAILED tests/test_verdict_probe_p3.py::test_read_user_choice_duplicate_options - AssertionError: Expected show_choices=False, got None\nassert None is False\n +  where None = <built-in method get of dict object at 0x78e98362d1c0>('show_choices')\n +    where <built-in method get of dict object at 0x78e98362d1c0> = {'type': Choice(['1', '2', '3']), 'default': '1'}.get\n2 failed, 1 passed in 0.19s\n",
+   "output_sha256": "dc25e55abe809bce42d9c0bfd700d66e557a78479ab9c6b5b6b72a82693c2726",
+   "duration_s": 1.56,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T07:35:28Z"
+  },
+  {
+   "evidence_id": "E11",
+   "kind": "compare_before_after",
+   "inputs": {
+    "test": "probe:P4",
+    "base": "94f31736ca7315c4a4298436f294b07c16a8c53c",
+    "head": "f9dff2ceda5a9d913338ede1165dbc1a1d698edc",
+    "env": {}
+   },
+   "command": "python test probe:P4",
+   "result": {
+    "base": "pass",
+    "head": "fail",
+    "transition": "pass->fail",
+    "stable": true,
+    "stable_runs": 3,
+    "base_runs": [
+     "pass",
+     "pass",
+     "pass"
+    ],
+    "head_runs": [
+     "fail",
+     "fail",
+     "fail"
+    ],
+    "messages": {
+     "base": "",
+     "head": "AssertionError: Expected show_choices=False, got None\nassert None is False\n +  where None = <built-in method get of dict object at 0x7814c23ddcc0>('show_choices')\n +    where <built-in method get of dict object at 0x7814c23ddcc0> = {'type': Choice(['1', '2']), 'default': '1'}.get"
+    }
+   },
+   "output_excerpt": "--- base ---\nsions.py        8      8     0%\ncookiecutter/find.py             17     17     0%\ncookiecutter/generate.py        165    165     0%\ncookiecutter/hooks.py            60     60     0%\ncookiecutter/log.py              21     21     0%\ncookiecutter/main.py             30     30     0%\ncookiecutter/prompt.py           89     61    31%\ncookiecutter/replay.py           29     29     0%\ncookiecutter/repository.py       38     38     0%\ncookiecutter/utils.py            49     32    35%\ncookiecutter/vcs.py              53     53     0%\ncookiecutter/zipfile.py          61     61     0%\n-------------------------------------------------\nTOTAL                           767    695     9%\n4 passed in 0.18s\n\n--- head ---\noice_default_behavior - AssertionError: Expected show_choices=False, got None\nassert None is False\n +  where None = <built-in method get of dict object at 0x7814c23ddcc0>('show_choices')\n +    where <built-in method get of dict object at 0x7814c23ddcc0> = {'type': Choice(['1', '2']), 'default': '1'}.get\nFAILED tests/test_verdict_probe_p4.py::test_read_user_choice_duplicate_options - AssertionError: Expected show_choices=False, got None\nassert None is False\n +  where None = <built-in method get of dict object at 0x7814c2394a40>('show_choices')\n +    where <built-in method get of dict object at 0x7814c2394a40> = {'type': Choice(['1', '2', '3']), 'default': '1'}.get\n2 failed, 2 passed in 0.20s\n",
+   "output_sha256": "edeb5ed81ad9fe99e4640fcc4ed4cc8d0ab1da5ab5d3f9efc2224849221b7aef",
+   "duration_s": 1.61,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T07:35:48Z"
+  },
+  {
+   "evidence_id": "E12",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "94f31736ca7315c4a4298436f294b07c16a8c53c",
+    "head": "f9dff2ceda5a9d913338ede1165dbc1a1d698edc",
+    "source": "shadow replay",
+    "rejected": [],
+    "contracts": [
+     {
+      "call": "read_user_choice('varname', ['hello', 'world', 'foo', 'bar'])",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "read_user_choice('foo', 'NOT A LIST')",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "read_user_choice('foo', [])",
+      "expect": "same_as_base"
+     }
+    ]
+   },
+   "command": null,
+   "result": {
+    "contracts": []
+   },
+   "output_excerpt": "[base] Select varname:\n1 - hello\n2 - world\n3 - foo\n4 - bar\nChoose from 1, 2, 3, 4 [1]: @@VERDICT-CONTRACTS@@[{\"status\": \"raised\", \"value\": \"Abort\", \"message\": \"\"}, {\"status\": \"raised\", \"value\": \"TypeError\", \"message\": \"\"}, {\"status\": \"raised\", \"value\": \"ValueError\", \"message\": \"\"}]\n\n[head] Select varname:\n1 - hello\n2 - world\n3 - foo\n4 - bar\nChoose from 1, 2, 3, 4 (1, 2, 3, 4) [1]: @@VERDICT-CONTRACTS@@[{\"status\": \"raised\", \"value\": \"Abort\", \"message\": \"\"}, {\"status\": \"raised\", \"value\": \"TypeError\", \"message\": \"\"}, {\"status\": \"raised\", \"value\": \"ValueError\", \"message\": \"\"}]\n",
+   "output_sha256": "28ed6618d31ebadcc0b82f59a3f29c048b5f05e7e24d051f1458f5e02fb80f26",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "contracts did not finish (crash, timeout or stop)",
+   "created_at": "2026-11-30T07:36:36Z"
+  },
+  {
+   "evidence_id": "E13",
+   "kind": "shadow_replay",
+   "inputs": {
+    "base": "94f31736ca7315c4a4298436f294b07c16a8c53c",
+    "head": "f9dff2ceda5a9d913338ede1165dbc1a1d698edc",
+    "targets": [
+     "cookiecutter.prompt.read_user_choice"
+    ]
+   },
+   "command": null,
+   "result": {
+    "recorded": {
+     "cookiecutter.prompt.read_user_choice": 3
+    },
+    "suite": "fail",
+    "untested": [],
+    "replayed": 0,
+    "changed": 0,
+    "rules": {
+     "cookiecutter.prompt.read_user_choice": []
+    },
+    "differences": [],
+    "contracts_evidence": "E12"
+   },
+   "output_excerpt": "t varname:\\n1 - hello\\n2 - world\\n3 - foo\\n4 - bar\\nChoose from 1, 2, 3, 4', type=<MagicMock name='Choice()' id='127790674586896'>, default='1', show_choices=False)\n\npytest introspection follows:\n\nKwargs:\nassert {'type': <Mag...oices': False} == {'type': <Mag...default': '1'}\n  \n  Omitting 2 identical items, use -vv to show\n  Left contains 1 more item:\n  {'show_choices': False}\n  \n  Full diff: (-: missing in left side, +: extra in left side)\n    {\n        'type': <MagicMock name='Choice()' id='127790674586896'>,\n        'default': '1',\n  +     'show_choices': False,\n    }\nFAILED tests/test_read_user_choice.py::test_click_invocation[4-bar] - AssertionError: expected call not found.\nExpected: prompt('Select varname:\\n1 - hello\\n2 - world\\n3 - foo\\n4 - bar\\nChoose from 1, 2, 3, 4', type=<MagicMock name='Choice()' id='127790665589136'>, default='1')\n  Actual: prompt('Select varname:\\n1 - hello\\n2 - world\\n3 - foo\\n4 - bar\\nChoose from 1, 2, 3, 4', type=<MagicMock name='Choice()' id='127790665589136'>, default='1', show_choices=False)\n\npytest introspection follows:\n\nKwargs:\nassert {'type': <Mag...oices': False} == {'type': <Mag...default': '1'}\n  \n  Omitting 2 identical items, use -vv to show\n  Left contains 1 more item:\n  {'show_choices': False}\n  \n  Full diff: (-: missing in left side, +: extra in left side)\n    {\n        'type': <MagicMock name='Choice()' id='127790665589136'>,\n        'default': '1',\n  +     'show_choices': False,\n    }\n4 failed, 26 passed, 1 warning in 0.54s\n",
+   "output_sha256": "3e6b7f9d630468e24fc868821dfb298b2e00bd86956c2eb523aab319660895e4",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T07:36:36Z"
+  },
+  {
+   "evidence_id": "E14",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "94f31736ca7315c4a4298436f294b07c16a8c53c",
+    "head": "f9dff2ceda5a9d913338ede1165dbc1a1d698edc",
+    "source": "fallback (code, no AI)",
+    "rejected": [],
+    "contracts": [
+     {
+      "call": "cookiecutter.prompt.read_user_choice([], [])",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "cookiecutter.prompt.read_user_choice([], [1.006])",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "cookiecutter.prompt.read_user_choice([], [50])",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "cookiecutter.prompt.read_user_choice([], [60])",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "cookiecutter.prompt.read_user_choice([], 0)",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "cookiecutter.prompt.read_user_choice([], 1)",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "cookiecutter.prompt.read_user_choice([], 1.005)",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "cookiecutter.prompt.read_user_choice([], None)",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "cookiecutter.prompt.read_user_choice([], '')",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "cookiecutter.prompt.read_user_choice([1.006], [])",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "cookiecutter.prompt.read_user_choice([1.006], [1.006])",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "cookiecutter.prompt.read_user_choice([1.006], [50])",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "cookiecutter.prompt.read_user_choice([1.006], [60])",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "cookiecutter.prompt.read_user_choice([1.006], 0)",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "cookiecutter.prompt.read_user_choice([1.006], 1)",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "cookiecutter.prompt.read_user_choice([1.006], 1.005)",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "cookiecutter.prompt.read_user_choice([1.006], None)",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "cookiecutter.prompt.read_user_choice([1.006], '')",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "cookiecutter.prompt.read_user_choice([50], [])",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "cookiecutter.prompt.read_user_choice([50], [1.006])",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "cookiecutter.prompt.read_user_choice([50], [50])",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "cookiecutter.prompt.read_user_choice([50], [60])",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "cookiecutter.prompt.read_user_choice([50], 0)",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "cookiecutter.prompt.read_user_choice([50], 1)",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "cookiecutter.prompt.read_user_choice([50], 1.005)",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "cookiecutter.prompt.read_user_choice([50], None)",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "cookiecutter.prompt.read_user_choice([50], '')",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "cookiecutter.prompt.read_user_choice([60], [])",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "cookiecutter.prompt.read_user_choice([60], [1.006])",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "cookiecutter.prompt.read_user_choice([60], [50])",
+      "expect": "same_as_base"
+     }
+    ]
+   },
+   "command": null,
+   "result": {
+    "contracts": []
+   },
+   "output_excerpt": "[base] \"Abort\", \"message\": \"\"}, {\"status\": \"raised\", \"value\": \"Abort\", \"message\": \"\"}, {\"status\": \"raised\", \"value\": \"Abort\", \"message\": \"\"}, {\"status\": \"raised\", \"value\": \"TypeError\", \"message\": \"\"}, {\"status\": \"raised\", \"value\": \"TypeError\", \"message\": \"\"}, {\"status\": \"raised\", \"value\": \"TypeError\", \"message\": \"\"}, {\"status\": \"raised\", \"value\": \"TypeError\", \"message\": \"\"}, {\"status\": \"raised\", \"value\": \"TypeError\", \"message\": \"\"}, {\"status\": \"raised\", \"value\": \"ValueError\", \"message\": \"\"}, {\"status\": \"raised\", \"value\": \"Abort\", \"message\": \"\"}, {\"status\": \"raised\", \"value\": \"Abort\", \"message\": \"\"}]\n\n[head] \"Abort\", \"message\": \"\"}, {\"status\": \"raised\", \"value\": \"Abort\", \"message\": \"\"}, {\"status\": \"raised\", \"value\": \"Abort\", \"message\": \"\"}, {\"status\": \"raised\", \"value\": \"TypeError\", \"message\": \"\"}, {\"status\": \"raised\", \"value\": \"TypeError\", \"message\": \"\"}, {\"status\": \"raised\", \"value\": \"TypeError\", \"message\": \"\"}, {\"status\": \"raised\", \"value\": \"TypeError\", \"message\": \"\"}, {\"status\": \"raised\", \"value\": \"TypeError\", \"message\": \"\"}, {\"status\": \"raised\", \"value\": \"ValueError\", \"message\": \"\"}, {\"status\": \"raised\", \"value\": \"Abort\", \"message\": \"\"}, {\"status\": \"raised\", \"value\": \"Abort\", \"message\": \"\"}]\n",
+   "output_sha256": "d8831b23b3451ea2dca7b68ed14ad3276c99aed31edc78e60d6f31ff1d726650",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "contracts did not finish (crash, timeout or stop)",
+   "created_at": "2026-11-30T07:36:37Z"
+  }
+ ]
+}

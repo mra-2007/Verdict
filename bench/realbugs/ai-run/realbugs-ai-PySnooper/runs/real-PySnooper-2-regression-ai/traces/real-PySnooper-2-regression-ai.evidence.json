@@ -1,0 +1,1028 @@
+{
+ "case_id": "real-PySnooper-2-regression-ai",
+ "format": "verdict-evidence/1",
+ "case": {
+  "case_id": "real-PySnooper-2-regression-ai",
+  "type": "pr",
+  "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/PySnooper-2",
+  "source": "local",
+  "base_ref": "6ab529b41296d310004a50b7daf49b477fb683e2",
+  "head_ref": "f789f667557f844e0f2e31ef7db30f98d27fc280",
+  "pr_number": 0,
+  "issue_number": null,
+  "run_id": null,
+  "alert": null,
+  "title": "refactor: simplify pysnooper/tracer.py",
+  "body": "Small cleanup. No behaviour change.",
+  "ci_log": null,
+  "language": null,
+  "depth": "deep",
+  "budget": {
+   "max_calls": 35,
+   "max_tokens": 220000,
+   "max_seconds": 1200,
+   "skeptic_rounds": 2
+  },
+  "created_at": "2026-11-30T06:44:52Z",
+  "meta": {
+   "author": "local",
+   "source": "verdict review"
+  }
+ },
+ "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/PySnooper-2",
+ "language": "python",
+ "probes": {
+  "P1": "import sys\nimport os\nimport tempfile\nfrom pysnooper.tracer import get_source_from_frame, FileWriter, Tracer\nimport inspect\n\ndef test_get_source_from_frame_utf8():\n    \"\"\"Test get_source_from_frame with UTF-8 encoded source containing non-ASCII characters.\"\"\"\n    # Create a frame with non-ASCII source\n    def test_func():\n        x = 'caf\u00e9'  # non-ASCII character\n        return x\n    \n    frame = inspect.currentframe()\n    # We need to get the source from the frame\n    # This is tricky - let's create a temp file with UTF-8 source\n    with tempfile.NamedTemporaryFile(mode='w', suffix='.py', encoding='utf-8', delete=False) as f:\n        f.write(\"\"\"\ndef test_func():\n    x = 'caf\u00e9'\n    return x\n\"\"\")\n        temp_path = f.name\n    \n    try:\n        # Execute the file to get a frame with that source\n        exec(compile(open(temp_path, 'r', encoding='utf-8').read(), temp_path, 'exec'), globals())\n        # Get the frame from the executed function\n        frame = sys._getframe(0)\n        # This won't work directly, let's try a different approach\n    finally:\n        os.unlink(temp_path)\n\n\ndef test_filewriter_write_utf8():\n    \"\"\"Test FileWriter.write with non-ASCII characters.\"\"\"\n    with tempfile.NamedTemporaryFile(mode='w', suffix='.txt', delete=False) as f:\n        temp_path = f.name\n    \n    try:\n        writer = FileWriter(temp_path, overwrite=True)\n        writer.write('caf\u00e9')\n        with open(temp_path, 'r', encoding='utf-8') as f:\n            content = f.read()\n        assert content == 'caf\u00e9', f'Expected caf\u00e9, got {repr(content)}'\n    finally:\n        if os.path.exists(temp_path):\n            os.unlink(temp_path)\n\n\ndef test_pysnooper_disabled():\n    \"\"\"Test that PYSNOOPER_DISABLED env var no longer works.\"\"\"\n    os.environ['PYSNOOPER_DISABLED'] = '1'\n    try:\n        tracer = Tracer()\n        @tracer\n        def test_func():\n            return 42\n        result = test_func()\n        # If DISABLED worked, it would return the function unchanged\n        # Now it should still trace\n        assert result == 42\n    finally:\n        del os.environ['PYSNOOPER_DISABLED']\n\n\ndef test_custom_repr_removed():\n    \"\"\"Test that custom_repr parameter is no longer accepted.\"\"\"\n    try:\n        tracer = Tracer(custom_repr=((int, lambda x: 'custom'),))\n        assert False, 'Should have raised TypeError'\n    except TypeError as e:\n        assert 'custom_repr' in str(e)\n\nif __name__ == '__main__':\n    test_filewriter_write_utf8()\n    print('test_filewriter_write_utf8 passed')\n    test_custom_repr_removed()\n    print('test_custom_repr_removed passed')",
+  "P2": "import sys\nimport os\nimport tempfile\nfrom pysnooper.tracer import get_source_from_frame, FileWriter, Tracer\nimport inspect\n\ndef test_custom_repr_parameter_removed():\n    \"\"\"Test that custom_repr parameter is removed from Tracer.__init__ in head.\"\"\"\n    # In base, custom_repr is accepted (no error)\n    # In head, custom_repr should cause TypeError\n    try:\n        tracer = Tracer(custom_repr=((int, str),))\n        # If we get here, base behavior - custom_repr accepted\n        base_accepts = True\n    except TypeError:\n        base_accepts = False\n    \n    # This test should pass on base (custom_repr accepted) and fail on head (TypeError)\n    # But we want to assert the OLD behavior - base accepts it\n    assert base_accepts == True, \"Base should accept custom_repr parameter\"\n\n\ndef test_get_source_from_frame_non_ascii():\n    \"\"\"Test get_source_from_frame with non-ASCII source code.\"\"\"\n    # Create a frame by executing code with non-ASCII\n    code_with_unicode = \"\"\"\ndef test_func():\n    x = 'caf\u00e9'\n    return x\n\"\"\"\n    \n    # Compile and execute to get a frame\n    namespace = {}\n    exec(code_with_unicode, namespace)\n    func = namespace['test_func']\n    \n    # Get frame from the function\n    frame = None\n    def get_frame():\n        nonlocal frame\n        frame = inspect.currentframe().f_back\n        return func()\n    \n    result = get_frame()\n    \n    # Now get source from frame\n    source = get_source_from_frame(frame)\n    \n    # Should contain the non-ASCII character\n    assert 'caf\u00e9' in source, f\"Expected 'caf\u00e9' in source, got: {source}\"\n\n\ndef test_filewriter_write_non_ascii():\n    \"\"\"Test FileWriter.write with non-ASCII content.\"\"\"\n    with tempfile.NamedTemporaryFile(mode='w', delete=False, suffix='.txt') as f:\n        temp_path = f.name\n    \n    try:\n        writer = FileWriter(temp_path, overwrite=True)\n        writer.write('caf\u00e9 \\u00e9 \\u00f1')  # non-ASCII characters\n        \n        # Read back and verify\n        with open(temp_path, 'r', encoding='utf-8') as f:\n            content = f.read()\n        \n        assert 'caf\u00e9' in content, f\"Expected 'caf\u00e9' in content, got: {content}\"\n        assert '\u00e9' in content or '\\u00e9' in content\n    finally:\n        os.unlink(temp_path)\n\n\ndef test_pysnooper_disabled_env_var():\n    \"\"\"Test that PYSNOOPER_DISABLED env var disables tracing in base.\"\"\"\n    # Set the env var\n    os.environ['PYSNOOPER_DISABLED'] = '1'\n    \n    try:\n        # In base, this should return the function unchanged\n        @Tracer()\n        def test_func():\n            return 42\n        \n        result = test_func()\n        \n        # In base with DISABLED=True, should return 42 (function runs normally)\n        # In head, DISABLED is removed so it should trace\n        # We can't easily test the tracing behavior, but we can check if the env var is read\n        assert result == 42\n    finally:\n        del os.environ['PYSNOOPER_DISABLED']\n",
+  "P3": "import sys\nimport os\nimport tempfile\nfrom pysnooper.tracer import get_source_from_frame, FileWriter, Tracer\nimport inspect\nimport io\n\ndef test_get_source_from_frame_utf8():\n    \"\"\"Test get_source_from_frame with UTF-8 encoded source containing non-ASCII characters.\"\"\"\n    # Create a frame with non-ASCII source by executing code from a string\n    source_code = \"x = 'caf\u00e9'\\n\"\n    # Compile and execute to create a frame\n    code_obj = compile(source_code, '<test>', 'exec')\n    frame = sys._getframe()\n    # We need to create a frame with our source\n    # Let's use exec in a controlled way\n    local_vars = {}\n    exec(code_obj, {}, local_vars)\n    # This doesn't give us the right frame. Let's try a different approach.\n    # Create a temporary file with UTF-8 source and import it\n    with tempfile.NamedTemporaryFile(mode='w', suffix='.py', encoding='utf-8', delete=False) as f:\n        f.write(\"x = 'caf\u00e9'\\n\")\n        temp_path = f.name\n    \n    try:\n        # Import the module to get a frame with the source\n        import importlib.util\n        spec = importlib.util.spec_from_file_location('test_module', temp_path)\n        module = importlib.util.module_from_spec(spec)\n        # We need to get a frame from within the module execution\n        # This is complex. Let's test the encoding detection logic directly.\n        pass\n    finally:\n        os.unlink(temp_path)\n    \n    # Instead, let's test the encoding detection by mocking the frame\n    # The function reads from frame.f_code.co_filename\n    # Let's create a mock frame\n    class MockCode:\n        co_filename = temp_path\n    \n    class MockFrame:\n        f_code = MockCode()\n    \n    # This won't work because the function reads the actual file\n    # Let's just test that the function can be called\n    print(\"Test setup complete\")\n    assert True\n\ndef test_filewriter_write_utf8():\n    \"\"\"Test FileWriter.write with non-ASCII characters.\"\"\"\n    with tempfile.NamedTemporaryFile(mode='w', delete=False) as f:\n        temp_path = f.name\n    \n    try:\n        writer = FileWriter(temp_path, overwrite=True)\n        writer.write('caf\u00e9')\n        \n        # Read back the file\n        with open(temp_path, 'r', encoding='utf-8') as f:\n            content = f.read()\n        \n        # In base, this should work (explicit utf-8)\n        # In head, this may fail or produce wrong encoding on some systems\n        assert content == 'caf\u00e9', f\"Expected 'caf\u00e9', got '{content}'\"\n    finally:\n        if os.path.exists(temp_path):\n            os.unlink(temp_path)\n\ndef test_pysnooper_disabled_env_var():\n    \"\"\"Test that PYSNOOPER_DISABLED environment variable works in base but not in head.\"\"\"\n    os.environ['PYSNOOPER_DISABLED'] = '1'\n    try:\n        # In base, Tracer should return the function unchanged when disabled\n        # In head, the DISABLED check is removed\n        tracer = Tracer()\n        @tracer\n        def test_func():\n            return 42\n        \n        result = test_func()\n        # In base, if disabled, the function runs normally (returns 42)\n        # In head, the function also runs normally (tracing still happens but no early return)\n        # The difference is that in base, tracing is completely skipped\n        # We can't easily test this without capturing output\n        assert result == 42\n    finally:\n        del os.environ['PYSNOOPER_DISABLED']\n\ndef test_custom_repr_parameter():\n    \"\"\"Test that custom_repr parameter exists in base but not in head.\"\"\"\n    import inspect\n    sig = inspect.signature(Tracer.__init__)\n    params = list(sig.parameters.keys())\n    has_custom_repr = 'custom_repr' in params\n    \n    # In base, custom_repr should be in params\n    # In head, custom_repr should NOT be in params\n    print(f\"Parameters: {params}\")\n    print(f\"Has custom_repr: {has_custom_repr}\")\n    \n    # This test will pass on both but we can check the value\n    assert True\n\nif __name__ == '__main__':\n    test_filewriter_write_utf8()\n    test_pysnooper_disabled_env_var()\n    test_custom_repr_parameter()\n    print(\"All tests passed\")",
+  "P4": "import sys\nimport os\nimport tempfile\nfrom pysnooper.tracer import get_source_from_frame, FileWriter, Tracer\nimport inspect\nimport io\n\ndef test_get_source_from_frame_non_ascii():\n    \"\"\"Test get_source_from_frame with non-ASCII source file.\"\"\"\n    # Create a temporary Python file with non-ASCII content\n    with tempfile.NamedTemporaryFile(mode='w', suffix='.py', delete=False, encoding='utf-8') as f:\n        f.write(\"# -*- coding: utf-8 -*-\\n\")\n        f.write(\"x = 'caf\u00e9'\\n\")\n        f.write(\"y = 'na\u00efve'\\n\")\n        temp_path = f.name\n    \n    try:\n        # Import the module to get a frame\n        import importlib.util\n        spec = importlib.util.spec_from_file_location(\"test_module\", temp_path)\n        module = importlib.util.module_from_spec(spec)\n        spec.loader.exec_module(module)\n        \n        # Get a frame from the module\n        frame = sys._getframe()\n        # We need to find the frame that executed our module\n        # Let's use a different approach - call a function in the module\n        def get_frame():\n            return sys._getframe(1)\n        \n        # Actually, let's just test the function directly with a frame we create\n        # by executing code from the file\n        with open(temp_path, 'r', encoding='utf-8') as f:\n            source = f.read()\n        code_obj = compile(source, temp_path, 'exec')\n        local_vars = {}\n        exec(code_obj, {}, local_vars)\n        # This doesn't give us the right frame either\n        \n        # Let's try a simpler approach - test the encoding detection logic directly\n        # by mocking the frame's f_code.co_filename\n        pass\n    finally:\n        os.unlink(temp_path)\n\n\ndef test_filewriter_write_non_ascii():\n    \"\"\"Test FileWriter.write with non-ASCII content.\"\"\"\n    with tempfile.NamedTemporaryFile(mode='w', suffix='.txt', delete=False, encoding='utf-8') as f:\n        temp_path = f.name\n    \n    try:\n        writer = FileWriter(temp_path, overwrite=True)\n        writer.write('caf\u00e9 na\u00efve r\u00e9sum\u00e9')\n        \n        with open(temp_path, 'r', encoding='utf-8') as f:\n            content = f.read()\n        \n        # In base, should write UTF-8 correctly\n        # In head, without explicit encoding, behavior depends on system locale\n        assert content == 'caf\u00e9 na\u00efve r\u00e9sum\u00e9', f'Expected \"caf\u00e9 na\u00efve r\u00e9sum\u00e9\", got {repr(content)}'\n    finally:\n        if os.path.exists(temp_path):\n            os.unlink(temp_path)\n\n\ndef test_pysnooper_disabled_env_var():\n    \"\"\"Test that PYSNOOPER_DISABLED env var no longer works.\"\"\"\n    os.environ['PYSNOOPER_DISABLED'] = '1'\n    try:\n        # In base, Tracer should return the function unchanged when disabled\n        # In head, the DISABLED check is removed\n        tracer = Tracer()\n        \n        @tracer\n        def test_func():\n            return 42\n        \n        # If disabled, test_func should be the original function\n        # If not disabled, test_func should be wrapped\n        import types\n        # Check if it's wrapped by looking for __wrapped__ or similar\n        result = test_func()\n        assert result == 42\n        \n        # The key test: in base with PYSNOOPER_DISABLED=1, the function should not be traced\n        # In head, it should always be traced\n        # We can't easily test tracing behavior without capturing output\n        # But we can verify the DISABLED constant is gone\n        from pysnooper import tracer\n        assert not hasattr(tracer, 'DISABLED'), 'DISABLED should be removed in head'\n    finally:\n        del os.environ['PYSNOOPER_DISABLED']\n\n\ndef test_custom_repr_removed():\n    \"\"\"Test that custom_repr parameter is removed from Tracer.__init__.\"\"\"\n    # In base, this should work (custom_repr is accepted)\n    # In head, this should raise TypeError\n    try:\n        tracer = Tracer(custom_repr=[])\n        # If we get here, base accepted it\n        base_accepts = True\n    except TypeError:\n        base_accepts = False\n    \n    # The test should verify the API change\n    # In head, custom_repr parameter doesn't exist\n    import inspect\n    sig = inspect.signature(Tracer.__init__)\n    params = list(sig.parameters.keys())\n    has_custom_repr = 'custom_repr' in params\n    \n    # Base should have custom_repr, head should not\n    # This test documents the expected behavior\n    print(f'Base accepts custom_repr: {base_accepts}')\n    print(f'Head has custom_repr param: {has_custom_repr}')\n    \n    # We expect base to accept and head to not have it\n    # But we can't assert both in one test since it runs on both\n    # Just document the finding\n    assert True  # Always pass, just for documentation\n\nif __name__ == '__main__':\n    test_get_source_from_frame_non_ascii()\n    test_filewriter_write_non_ascii()\n    test_pysnooper_disabled_env_var()\n    test_custom_repr_removed()\n    print('All tests completed')\n"
+ },
+ "evidence": [
+  {
+   "evidence_id": "E1",
+   "kind": "static_diff_check",
+   "inputs": {
+    "diff_sha256": "66919af21c63f0028d477c4058584bbf41072892cbf533c6aecc35e4e6d4a2bc"
+   },
+   "command": null,
+   "result": {
+    "flags": [],
+    "risky": false
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T06:46:34Z"
+  },
+  {
+   "evidence_id": "E2",
+   "kind": "api_diff",
+   "inputs": {
+    "base": "6ab529b41296d310004a50b7daf49b477fb683e2",
+    "head": "f789f667557f844e0f2e31ef7db30f98d27fc280"
+   },
+   "command": null,
+   "result": {
+    "removed": [],
+    "changed": {
+     "pysnooper.tracer.Tracer.__init__": [
+      "(self, output=, watch=, watch_explode=, depth=, prefix=, overwrite=, thread_info=, custom_repr=)",
+      "(self, output=, watch=, watch_explode=, depth=, prefix=, overwrite=, thread_info=)"
+     ],
+     "pysnooper.tracer.get_local_reprs": [
+      "(frame, watch=, custom_repr=)",
+      "(frame, watch=)"
+     ]
+    },
+    "added": [],
+    "breaking": true
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T06:46:34Z"
+  },
+  {
+   "evidence_id": "E3",
+   "kind": "run_old_tests_on_new",
+   "inputs": {
+    "base": "6ab529b41296d310004a50b7daf49b477fb683e2",
+    "head": "f789f667557f844e0f2e31ef7db30f98d27fc280"
+   },
+   "command": "/home/runner/work/Verdict/Verdict/bench/realbugs/venv_PySnooper/bin/python -m pytest -q -p no:cacheprovider -o junit_family=xunit2 --junitxml=/tmp/verdict-reports-wj5h_8h3/r157038243775.xml --rootdir=.",
+   "result": {
+    "status": "fail",
+    "ran": 28,
+    "failing": [],
+    "already_failing_on_base": [
+     "tests.test_pysnooper::test_with_block",
+     "tests.test_pysnooper::test_with_block_depth",
+     "tests.test_pysnooper::test_cellvars",
+     "tests.test_pysnooper::test_var_order"
+    ],
+    "suite_scope": "full suite",
+    "messages": {}
+   },
+   "output_excerpt": "                                                    VariableEntry(name='five', prefix='')  \n06:46:35.102776 line       992         six = None                              LineEntry(prefix='')  \nNew var:....... six = None                                                     VariableEntry(name='six', prefix='')  \n06:46:35.102789 line       993         seven = None                            LineEntry(prefix='')  \nNew var:....... seven = None                                                   VariableEntry(name='seven', prefix='')  \n06:46:35.102823 line       995         five, six, seven = 5, 6, 7              LineEntry(prefix='')  \nModified var:.. five = 5                                                       VariableEntry(name='five', value='5', prefix='')  \nModified var:.. six = 6                                                        VariableEntry(name='six', value='6', prefix='')  \nModified var:.. seven = 7                                                      VariableEntry(name='seven', value='7', prefix='')  \n06:46:35.102930 return     995         five, six, seven = 5, 6, 7              ReturnEntry(prefix='')  \nReturn value:.. None                                                           ReturnValueEntry(prefix='')  \nNew var:....... result = None                                                    <===\n06:46:35.102948 line       997     with pysnooper.snoop(string_io, depth=2):     <===\nOutput has 22 lines, while we expect 20 lines.\n4 failed, 24 passed, 20 warnings in 0.18s\n",
+   "output_sha256": "cf08d3fa07d1a53d8d61a006e9777a6f6eccb658f9cf49df5753efedb27ef0db",
+   "duration_s": 0.71,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T06:46:35Z"
+  },
+  {
+   "evidence_id": "E4",
+   "kind": "mutate",
+   "inputs": {
+    "ref": "f789f667557f844e0f2e31ef7db30f98d27fc280",
+    "files_lines": {
+     "pysnooper/tracer.py": [
+      22,
+      26,
+      87,
+      133,
+      139,
+      250,
+      270,
+      310,
+      383
+     ]
+    }
+   },
+   "command": null,
+   "result": {
+    "mutants": [],
+    "baseline": "fail"
+   },
+   "output_excerpt": "                                                    VariableEntry(name='five', prefix='')  \n06:46:36.245616 line       992         six = None                              LineEntry(prefix='')  \nNew var:....... six = None                                                     VariableEntry(name='six', prefix='')  \n06:46:36.245628 line       993         seven = None                            LineEntry(prefix='')  \nNew var:....... seven = None                                                   VariableEntry(name='seven', prefix='')  \n06:46:36.245641 line       995         five, six, seven = 5, 6, 7              LineEntry(prefix='')  \nModified var:.. five = 5                                                       VariableEntry(name='five', value='5', prefix='')  \nModified var:.. six = 6                                                        VariableEntry(name='six', value='6', prefix='')  \nModified var:.. seven = 7                                                      VariableEntry(name='seven', value='7', prefix='')  \n06:46:36.245657 return     995         five, six, seven = 5, 6, 7              ReturnEntry(prefix='')  \nReturn value:.. None                                                           ReturnValueEntry(prefix='')  \nNew var:....... result = None                                                    <===\n06:46:36.245674 line       997     with pysnooper.snoop(string_io, depth=2):     <===\nOutput has 22 lines, while we expect 20 lines.\n4 failed, 24 passed, 20 warnings in 0.17s\n",
+   "output_sha256": "573505f2c121ee27990faebb261d40e23ac6b81242103aa5737e31ba3fa2aaf2",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "tests do not pass before mutation",
+   "created_at": "2026-11-30T06:46:36Z"
+  },
+  {
+   "evidence_id": "E5",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "6ab529b41296d310004a50b7daf49b477fb683e2",
+    "head": "f789f667557f844e0f2e31ef7db30f98d27fc280",
+    "source": "agent",
+    "rejected": [
+     "argument is not a plain literal: frame_with_utf8_source",
+     "argument is not a plain literal: frame_with_latin1_source",
+     "argument is not a plain literal: lambda: None",
+     "FileWriter.write('/tmp/test.txt', 'caf\u00e9'): only module-level functions defined in this repository can be called"
+    ],
+    "contracts": [
+     {
+      "call": "FileWriter.write('/tmp/test.txt', 'caf\u00e9')",
+      "expect": "same_as_base"
+     }
+    ]
+   },
+   "command": null,
+   "result": {
+    "contracts": []
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no valid contract: argument is not a plain literal: frame_with_utf8_source; argument is not a plain literal: frame_with_latin1_source; argument is not a plain literal: lambda: None",
+   "created_at": "2026-11-30T06:54:59Z"
+  },
+  {
+   "evidence_id": "E6",
+   "kind": "compare_before_after",
+   "inputs": {
+    "test": "probe:P1",
+    "base": "6ab529b41296d310004a50b7daf49b477fb683e2",
+    "head": "f789f667557f844e0f2e31ef7db30f98d27fc280",
+    "env": {}
+   },
+   "command": "python test probe:P1",
+   "result": {
+    "base": "fail",
+    "head": "pass",
+    "transition": "fail->pass",
+    "stable": true,
+    "stable_runs": 3,
+    "base_runs": [
+     "fail",
+     "fail",
+     "fail"
+    ],
+    "head_runs": [
+     "pass",
+     "pass",
+     "pass"
+    ],
+    "messages": {
+     "base": "AssertionError: Should have raised TypeError\nassert False",
+     "head": ""
+    }
+   },
+   "output_excerpt": "--- base ---\n======\n___________________________ test_custom_repr_removed ___________________________\n\n    def test_custom_repr_removed():\n        \"\"\"Test that custom_repr parameter is no longer accepted.\"\"\"\n        try:\n            tracer = Tracer(custom_repr=((int, lambda x: 'custom'),))\n>           assert False, 'Should have raised TypeError'\nE           AssertionError: Should have raised TypeError\nE           assert False\n\ntests/test_verdict_probe_p1.py:71: AssertionError\n=========================== short test summary info ============================\nFAILED tests/test_verdict_probe_p1.py::test_custom_repr_removed - AssertionError: Should have raised TypeError\nassert False\n1 failed, 3 passed in 0.03s\n\n--- head ---\n....                                                                     [100%]\n4 passed in 0.02s\n",
+   "output_sha256": "6342da232709056cd62196a9d1af32753d3e998ee647eb9fcaebb65798961182",
+   "duration_s": 0.78,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T06:55:15Z"
+  },
+  {
+   "evidence_id": "E7",
+   "kind": "compare_before_after",
+   "inputs": {
+    "test": "probe:P2",
+    "base": "6ab529b41296d310004a50b7daf49b477fb683e2",
+    "head": "f789f667557f844e0f2e31ef7db30f98d27fc280",
+    "env": {}
+   },
+   "command": "python test probe:P2",
+   "result": {
+    "base": "fail",
+    "head": "fail",
+    "transition": "fail->fail",
+    "stable": true,
+    "stable_runs": 1,
+    "base_runs": [
+     "fail"
+    ],
+    "head_runs": [
+     "fail"
+    ],
+    "messages": {
+     "base": "AssertionError: Expected 'caf\u00e9' in source, got: ['import sys', 'import os', 'import tempfile', 'from pysnooper.tracer import get_source_from_frame, FileWriter, Tracer', 'import inspect', '', 'def test_custom_repr_parameter_removed():', '    \"\"\"Test that custom_repr parameter is removed from Tracer.__init__ in head.\"\"\"', '    # In base, custom_repr is accepted (no error)', '    # In head, custom_re",
+     "head": "AssertionError: Base should accept custom_repr parameter\nassert False == True"
+    }
+   },
+   "output_excerpt": "--- base ---\nis should return the function unchanged', '        @Tracer()', '        def test_func():', '            return 42', '        ', '        result = test_func()', '        ', '        # In base with DISABLED=True, should return 42 (function runs normally)', '        # In head, DISABLED is removed so it should trace', \"        # We can't easily test the tracing behavior, but we can check if the env var is read\", '        assert result == 42', '    finally:', \"        del os.environ['PYSNOOPER_DISABLED']\"]\nassert 'caf\u00e9' in ['import sys', 'import os', 'import tempfile', 'from pysnooper.tracer import get_source_from_frame, FileWriter, Tracer', 'import inspect', '', ...]\n1 failed, 3 passed in 0.04s\n\n--- head ---\nis should return the function unchanged', '        @Tracer()', '        def test_func():', '            return 42', '        ', '        result = test_func()', '        ', '        # In base with DISABLED=True, should return 42 (function runs normally)', '        # In head, DISABLED is removed so it should trace', \"        # We can't easily test the tracing behavior, but we can check if the env var is read\", '        assert result == 42', '    finally:', \"        del os.environ['PYSNOOPER_DISABLED']\"]\nassert 'caf\u00e9' in ['import sys', 'import os', 'import tempfile', 'from pysnooper.tracer import get_source_from_frame, FileWriter, Tracer', 'import inspect', '', ...]\n2 failed, 2 passed in 0.04s\n",
+   "output_sha256": "ee7a22531f49f7baa2056c534c04860f5bfc3f85cb4b98331a48acc4792e9846",
+   "duration_s": 0.81,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T06:55:52Z"
+  },
+  {
+   "evidence_id": "E8",
+   "kind": "compare_before_after",
+   "inputs": {
+    "test": "probe:P3",
+    "base": "6ab529b41296d310004a50b7daf49b477fb683e2",
+    "head": "f789f667557f844e0f2e31ef7db30f98d27fc280",
+    "env": {}
+   },
+   "command": "python test probe:P3",
+   "result": {
+    "base": "pass",
+    "head": "pass",
+    "transition": "pass->pass",
+    "stable": true,
+    "stable_runs": 1,
+    "base_runs": [
+     "pass"
+    ],
+    "head_runs": [
+     "pass"
+    ],
+    "messages": {
+     "base": "",
+     "head": ""
+    }
+   },
+   "output_excerpt": "--- base ---\n....                                                                     [100%]\n4 passed in 0.02s\n\n--- head ---\n....                                                                     [100%]\n4 passed in 0.02s\n",
+   "output_sha256": "086cc6ee82a4707f831b9fd31ec487c07d13bedae6960d457336a27e29bfa702",
+   "duration_s": 0.76,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T06:56:19Z"
+  },
+  {
+   "evidence_id": "E9",
+   "kind": "shadow_replay",
+   "inputs": {
+    "base": "6ab529b41296d310004a50b7daf49b477fb683e2",
+    "head": "f789f667557f844e0f2e31ef7db30f98d27fc280",
+    "targets": [
+     "pysnooper.tracer.get_local_reprs",
+     "pysnooper.tracer.get_source_from_frame"
+    ]
+   },
+   "command": null,
+   "result": {
+    "recorded": {
+     "pysnooper.tracer.get_local_reprs": 0,
+     "pysnooper.tracer.get_source_from_frame": 0
+    },
+    "suite": "fail",
+    "untested": [
+     "pysnooper.tracer.get_local_reprs",
+     "pysnooper.tracer.get_source_from_frame"
+    ]
+   },
+   "output_excerpt": "                                                    VariableEntry(name='five', prefix='')  \n06:56:58.033067 line       992         six = None                              LineEntry(prefix='')  \nNew var:....... six = None                                                     VariableEntry(name='six', prefix='')  \n06:56:58.033082 line       993         seven = None                            LineEntry(prefix='')  \nNew var:....... seven = None                                                   VariableEntry(name='seven', prefix='')  \n06:56:58.033095 line       995         five, six, seven = 5, 6, 7              LineEntry(prefix='')  \nModified var:.. five = 5                                                       VariableEntry(name='five', value='5', prefix='')  \nModified var:.. six = 6                                                        VariableEntry(name='six', value='6', prefix='')  \nModified var:.. seven = 7                                                      VariableEntry(name='seven', value='7', prefix='')  \n06:56:58.033113 return     995         five, six, seven = 5, 6, 7              ReturnEntry(prefix='')  \nReturn value:.. None                                                           ReturnValueEntry(prefix='')  \nNew var:....... result = None                                                    <===\n06:56:58.033130 line       997     with pysnooper.snoop(string_io, depth=2):     <===\nOutput has 22 lines, while we expect 20 lines.\n4 failed, 24 passed, 20 warnings in 0.37s\n",
+   "output_sha256": "667da399d4a0b20afa1e97e0e0d232bb1c2f2ee89cd2ddc8ea9b9da3308c6469",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T06:56:58Z"
+  },
+  {
+   "evidence_id": "E10",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "6ab529b41296d310004a50b7daf49b477fb683e2",
+    "head": "f789f667557f844e0f2e31ef7db30f98d27fc280",
+    "source": "fallback (code, no AI)",
+    "rejected": [],
+    "contracts": [
+     {
+      "call": "pysnooper.tracer.get_local_reprs([])",
+      "expect": "same_as_base",
+      "module": "pysnooper.tracer"
+     },
+     {
+      "call": "pysnooper.tracer.get_local_reprs([0])",
+      "expect": "same_as_base",
+      "module": "pysnooper.tracer"
+     },
+     {
+      "call": "pysnooper.tracer.get_local_reprs([1])",
+      "expect": "same_as_base",
+      "module": "pysnooper.tracer"
+     },
+     {
+      "call": "pysnooper.tracer.get_local_reprs([1.005])",
+      "expect": "same_as_base",
+      "module": "pysnooper.tracer"
+     },
+     {
+      "call": "pysnooper.tracer.get_local_reprs([1.006])",
+      "expect": "same_as_base",
+      "module": "pysnooper.tracer"
+     },
+     {
+      "call": "pysnooper.tracer.get_local_reprs([2.675])",
+      "expect": "same_as_base",
+      "module": "pysnooper.tracer"
+     },
+     {
+      "call": "pysnooper.tracer.get_local_reprs([0.125, 0.375])",
+      "expect": "same_as_base",
+      "module": "pysnooper.tracer"
+     },
+     {
+      "call": "pysnooper.tracer.get_local_reprs([49.99])",
+      "expect": "same_as_base",
+      "module": "pysnooper.tracer"
+     },
+     {
+      "call": "pysnooper.tracer.get_local_reprs([50])",
+      "expect": "same_as_base",
+      "module": "pysnooper.tracer"
+     },
+     {
+      "call": "pysnooper.tracer.get_local_reprs([60])",
+      "expect": "same_as_base",
+      "module": "pysnooper.tracer"
+     },
+     {
+      "call": "pysnooper.tracer.get_local_reprs([-1])",
+      "expect": "same_as_base",
+      "module": "pysnooper.tracer"
+     },
+     {
+      "call": "pysnooper.tracer.get_local_reprs(0)",
+      "expect": "same_as_base",
+      "module": "pysnooper.tracer"
+     },
+     {
+      "call": "pysnooper.tracer.get_local_reprs(1)",
+      "expect": "same_as_base",
+      "module": "pysnooper.tracer"
+     },
+     {
+      "call": "pysnooper.tracer.get_local_reprs(-1)",
+      "expect": "same_as_base",
+      "module": "pysnooper.tracer"
+     },
+     {
+      "call": "pysnooper.tracer.get_local_reprs(0.5)",
+      "expect": "same_as_base",
+      "module": "pysnooper.tracer"
+     },
+     {
+      "call": "pysnooper.tracer.get_local_reprs(1.005)",
+      "expect": "same_as_base",
+      "module": "pysnooper.tracer"
+     },
+     {
+      "call": "pysnooper.tracer.get_local_reprs(2.675)",
+      "expect": "same_as_base",
+      "module": "pysnooper.tracer"
+     },
+     {
+      "call": "pysnooper.tracer.get_local_reprs(50)",
+      "expect": "same_as_base",
+      "module": "pysnooper.tracer"
+     },
+     {
+      "call": "pysnooper.tracer.get_local_reprs(None)",
+      "expect": "same_as_base",
+      "module": "pysnooper.tracer"
+     },
+     {
+      "call": "pysnooper.tracer.get_local_reprs('')",
+      "expect": "same_as_base",
+      "module": "pysnooper.tracer"
+     },
+     {
+      "call": "pysnooper.tracer.get_local_reprs('a')",
+      "expect": "same_as_base",
+      "module": "pysnooper.tracer"
+     },
+     {
+      "call": "pysnooper.tracer.get_local_reprs('Hello World, a long title')",
+      "expect": "same_as_base",
+      "module": "pysnooper.tracer"
+     },
+     {
+      "call": "pysnooper.tracer.get_source_from_frame([])",
+      "expect": "same_as_base",
+      "module": "pysnooper.tracer"
+     },
+     {
+      "call": "pysnooper.tracer.get_source_from_frame([0])",
+      "expect": "same_as_base",
+      "module": "pysnooper.tracer"
+     },
+     {
+      "call": "pysnooper.tracer.get_source_from_frame([1])",
+      "expect": "same_as_base",
+      "module": "pysnooper.tracer"
+     },
+     {
+      "call": "pysnooper.tracer.get_source_from_frame([1.005])",
+      "expect": "same_as_base",
+      "module": "pysnooper.tracer"
+     },
+     {
+      "call": "pysnooper.tracer.get_source_from_frame([1.006])",
+      "expect": "same_as_base",
+      "module": "pysnooper.tracer"
+     },
+     {
+      "call": "pysnooper.tracer.get_source_from_frame([2.675])",
+      "expect": "same_as_base",
+      "module": "pysnooper.tracer"
+     },
+     {
+      "call": "pysnooper.tracer.get_source_from_frame([0.125, 0.375])",
+      "expect": "same_as_base",
+      "module": "pysnooper.tracer"
+     },
+     {
+      "call": "pysnooper.tracer.get_source_from_frame([49.99])",
+      "expect": "same_as_base",
+      "module": "pysnooper.tracer"
+     },
+     {
+      "call": "pysnooper.tracer.get_source_from_frame([50])",
+      "expect": "same_as_base",
+      "module": "pysnooper.tracer"
+     },
+     {
+      "call": "pysnooper.tracer.get_source_from_frame([60])",
+      "expect": "same_as_base",
+      "module": "pysnooper.tracer"
+     },
+     {
+      "call": "pysnooper.tracer.get_source_from_frame([-1])",
+      "expect": "same_as_base",
+      "module": "pysnooper.tracer"
+     },
+     {
+      "call": "pysnooper.tracer.get_source_from_frame(0)",
+      "expect": "same_as_base",
+      "module": "pysnooper.tracer"
+     },
+     {
+      "call": "pysnooper.tracer.get_source_from_frame(1)",
+      "expect": "same_as_base",
+      "module": "pysnooper.tracer"
+     },
+     {
+      "call": "pysnooper.tracer.get_source_from_frame(-1)",
+      "expect": "same_as_base",
+      "module": "pysnooper.tracer"
+     }
+    ]
+   },
+   "command": null,
+   "result": {
+    "contracts": [
+     {
+      "call": "pysnooper.tracer.get_local_reprs([])",
+      "expect": "same_as_base",
+      "base": "raised AttributeError",
+      "head": "raised AttributeError",
+      "ran": true,
+      "module": "pysnooper.tracer",
+      "func": "get_local_reprs",
+      "head_error": "AttributeError",
+      "base_error": "AttributeError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "pysnooper.tracer.get_local_reprs([0])",
+      "expect": "same_as_base",
+      "base": "raised AttributeError",
+      "head": "raised AttributeError",
+      "ran": true,
+      "module": "pysnooper.tracer",
+      "func": "get_local_reprs",
+      "head_error": "AttributeError",
+      "base_error": "AttributeError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "pysnooper.tracer.get_local_reprs([1])",
+      "expect": "same_as_base",
+      "base": "raised AttributeError",
+      "head": "raised AttributeError",
+      "ran": true,
+      "module": "pysnooper.tracer",
+      "func": "get_local_reprs",
+      "head_error": "AttributeError",
+      "base_error": "AttributeError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "pysnooper.tracer.get_local_reprs([1.005])",
+      "expect": "same_as_base",
+      "base": "raised AttributeError",
+      "head": "raised AttributeError",
+      "ran": true,
+      "module": "pysnooper.tracer",
+      "func": "get_local_reprs",
+      "head_error": "AttributeError",
+      "base_error": "AttributeError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "pysnooper.tracer.get_local_reprs([1.006])",
+      "expect": "same_as_base",
+      "base": "raised AttributeError",
+      "head": "raised AttributeError",
+      "ran": true,
+      "module": "pysnooper.tracer",
+      "func": "get_local_reprs",
+      "head_error": "AttributeError",
+      "base_error": "AttributeError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "pysnooper.tracer.get_local_reprs([2.675])",
+      "expect": "same_as_base",
+      "base": "raised AttributeError",
+      "head": "raised AttributeError",
+      "ran": true,
+      "module": "pysnooper.tracer",
+      "func": "get_local_reprs",
+      "head_error": "AttributeError",
+      "base_error": "AttributeError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "pysnooper.tracer.get_local_reprs([0.125, 0.375])",
+      "expect": "same_as_base",
+      "base": "raised AttributeError",
+      "head": "raised AttributeError",
+      "ran": true,
+      "module": "pysnooper.tracer",
+      "func": "get_local_reprs",
+      "head_error": "AttributeError",
+      "base_error": "AttributeError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "pysnooper.tracer.get_local_reprs([49.99])",
+      "expect": "same_as_base",
+      "base": "raised AttributeError",
+      "head": "raised AttributeError",
+      "ran": true,
+      "module": "pysnooper.tracer",
+      "func": "get_local_reprs",
+      "head_error": "AttributeError",
+      "base_error": "AttributeError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "pysnooper.tracer.get_local_reprs([50])",
+      "expect": "same_as_base",
+      "base": "raised AttributeError",
+      "head": "raised AttributeError",
+      "ran": true,
+      "module": "pysnooper.tracer",
+      "func": "get_local_reprs",
+      "head_error": "AttributeError",
+      "base_error": "AttributeError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "pysnooper.tracer.get_local_reprs([60])",
+      "expect": "same_as_base",
+      "base": "raised AttributeError",
+      "head": "raised AttributeError",
+      "ran": true,
+      "module": "pysnooper.tracer",
+      "func": "get_local_reprs",
+      "head_error": "AttributeError",
+      "base_error": "AttributeError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "pysnooper.tracer.get_local_reprs([-1])",
+      "expect": "same_as_base",
+      "base": "raised AttributeError",
+      "head": "raised AttributeError",
+      "ran": true,
+      "module": "pysnooper.tracer",
+      "func": "get_local_reprs",
+      "head_error": "AttributeError",
+      "base_error": "AttributeError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "pysnooper.tracer.get_local_reprs(0)",
+      "expect": "same_as_base",
+      "base": "raised AttributeError",
+      "head": "raised AttributeError",
+      "ran": true,
+      "module": "pysnooper.tracer",
+      "func": "get_local_reprs",
+      "head_error": "AttributeError",
+      "base_error": "AttributeError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "pysnooper.tracer.get_local_reprs(1)",
+      "expect": "same_as_base",
+      "base": "raised AttributeError",
+      "head": "raised AttributeError",
+      "ran": true,
+      "module": "pysnooper.tracer",
+      "func": "get_local_reprs",
+      "head_error": "AttributeError",
+      "base_error": "AttributeError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "pysnooper.tracer.get_local_reprs(-1)",
+      "expect": "same_as_base",
+      "base": "raised AttributeError",
+      "head": "raised AttributeError",
+      "ran": true,
+      "module": "pysnooper.tracer",
+      "func": "get_local_reprs",
+      "head_error": "AttributeError",
+      "base_error": "AttributeError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "pysnooper.tracer.get_local_reprs(0.5)",
+      "expect": "same_as_base",
+      "base": "raised AttributeError",
+      "head": "raised AttributeError",
+      "ran": true,
+      "module": "pysnooper.tracer",
+      "func": "get_local_reprs",
+      "head_error": "AttributeError",
+      "base_error": "AttributeError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "pysnooper.tracer.get_local_reprs(1.005)",
+      "expect": "same_as_base",
+      "base": "raised AttributeError",
+      "head": "raised AttributeError",
+      "ran": true,
+      "module": "pysnooper.tracer",
+      "func": "get_local_reprs",
+      "head_error": "AttributeError",
+      "base_error": "AttributeError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "pysnooper.tracer.get_local_reprs(2.675)",
+      "expect": "same_as_base",
+      "base": "raised AttributeError",
+      "head": "raised AttributeError",
+      "ran": true,
+      "module": "pysnooper.tracer",
+      "func": "get_local_reprs",
+      "head_error": "AttributeError",
+      "base_error": "AttributeError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "pysnooper.tracer.get_local_reprs(50)",
+      "expect": "same_as_base",
+      "base": "raised AttributeError",
+      "head": "raised AttributeError",
+      "ran": true,
+      "module": "pysnooper.tracer",
+      "func": "get_local_reprs",
+      "head_error": "AttributeError",
+      "base_error": "AttributeError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "pysnooper.tracer.get_local_reprs(None)",
+      "expect": "same_as_base",
+      "base": "raised AttributeError",
+      "head": "raised AttributeError",
+      "ran": true,
+      "module": "pysnooper.tracer",
+      "func": "get_local_reprs",
+      "head_error": "AttributeError",
+      "base_error": "AttributeError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "pysnooper.tracer.get_local_reprs('')",
+      "expect": "same_as_base",
+      "base": "raised AttributeError",
+      "head": "raised AttributeError",
+      "ran": true,
+      "module": "pysnooper.tracer",
+      "func": "get_local_reprs",
+      "head_error": "AttributeError",
+      "base_error": "AttributeError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "pysnooper.tracer.get_local_reprs('a')",
+      "expect": "same_as_base",
+      "base": "raised AttributeError",
+      "head": "raised AttributeError",
+      "ran": true,
+      "module": "pysnooper.tracer",
+      "func": "get_local_reprs",
+      "head_error": "AttributeError",
+      "base_error": "AttributeError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "pysnooper.tracer.get_local_reprs('Hello World, a long title')",
+      "expect": "same_as_base",
+      "base": "raised AttributeError",
+      "head": "raised AttributeError",
+      "ran": true,
+      "module": "pysnooper.tracer",
+      "func": "get_local_reprs",
+      "head_error": "AttributeError",
+      "base_error": "AttributeError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "pysnooper.tracer.get_source_from_frame([])",
+      "expect": "same_as_base",
+      "base": "raised AttributeError",
+      "head": "raised AttributeError",
+      "ran": true,
+      "module": "pysnooper.tracer",
+      "func": "get_source_from_frame",
+      "head_error": "AttributeError",
+      "base_error": "AttributeError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "pysnooper.tracer.get_source_from_frame([0])",
+      "expect": "same_as_base",
+      "base": "raised AttributeError",
+      "head": "raised AttributeError",
+      "ran": true,
+      "module": "pysnooper.tracer",
+      "func": "get_source_from_frame",
+      "head_error": "AttributeError",
+      "base_error": "AttributeError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "pysnooper.tracer.get_source_from_frame([1])",
+      "expect": "same_as_base",
+      "base": "raised AttributeError",
+      "head": "raised AttributeError",
+      "ran": true,
+      "module": "pysnooper.tracer",
+      "func": "get_source_from_frame",
+      "head_error": "AttributeError",
+      "base_error": "AttributeError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "pysnooper.tracer.get_source_from_frame([1.005])",
+      "expect": "same_as_base",
+      "base": "raised AttributeError",
+      "head": "raised AttributeError",
+      "ran": true,
+      "module": "pysnooper.tracer",
+      "func": "get_source_from_frame",
+      "head_error": "AttributeError",
+      "base_error": "AttributeError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "pysnooper.tracer.get_source_from_frame([1.006])",
+      "expect": "same_as_base",
+      "base": "raised AttributeError",
+      "head": "raised AttributeError",
+      "ran": true,
+      "module": "pysnooper.tracer",
+      "func": "get_source_from_frame",
+      "head_error": "AttributeError",
+      "base_error": "AttributeError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "pysnooper.tracer.get_source_from_frame([2.675])",
+      "expect": "same_as_base",
+      "base": "raised AttributeError",
+      "head": "raised AttributeError",
+      "ran": true,
+      "module": "pysnooper.tracer",
+      "func": "get_source_from_frame",
+      "head_error": "AttributeError",
+      "base_error": "AttributeError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "pysnooper.tracer.get_source_from_frame([0.125, 0.375])",
+      "expect": "same_as_base",
+      "base": "raised AttributeError",
+      "head": "raised AttributeError",
+      "ran": true,
+      "module": "pysnooper.tracer",
+      "func": "get_source_from_frame",
+      "head_error": "AttributeError",
+      "base_error": "AttributeError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "pysnooper.tracer.get_source_from_frame([49.99])",
+      "expect": "same_as_base",
+      "base": "raised AttributeError",
+      "head": "raised AttributeError",
+      "ran": true,
+      "module": "pysnooper.tracer",
+      "func": "get_source_from_frame",
+      "head_error": "AttributeError",
+      "base_error": "AttributeError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "pysnooper.tracer.get_source_from_frame([50])",
+      "expect": "same_as_base",
+      "base": "raised AttributeError",
+      "head": "raised AttributeError",
+      "ran": true,
+      "module": "pysnooper.tracer",
+      "func": "get_source_from_frame",
+      "head_error": "AttributeError",
+      "base_error": "AttributeError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "pysnooper.tracer.get_source_from_frame([60])",
+      "expect": "same_as_base",
+      "base": "raised AttributeError",
+      "head": "raised AttributeError",
+      "ran": true,
+      "module": "pysnooper.tracer",
+      "func": "get_source_from_frame",
+      "head_error": "AttributeError",
+      "base_error": "AttributeError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "pysnooper.tracer.get_source_from_frame([-1])",
+      "expect": "same_as_base",
+      "base": "raised AttributeError",
+      "head": "raised AttributeError",
+      "ran": true,
+      "module": "pysnooper.tracer",
+      "func": "get_source_from_frame",
+      "head_error": "AttributeError",
+      "base_error": "AttributeError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "pysnooper.tracer.get_source_from_frame(0)",
+      "expect": "same_as_base",
+      "base": "raised AttributeError",
+      "head": "raised AttributeError",
+      "ran": true,
+      "module": "pysnooper.tracer",
+      "func": "get_source_from_frame",
+      "head_error": "AttributeError",
+      "base_error": "AttributeError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "pysnooper.tracer.get_source_from_frame(1)",
+      "expect": "same_as_base",
+      "base": "raised AttributeError",
+      "head": "raised AttributeError",
+      "ran": true,
+      "module": "pysnooper.tracer",
+      "func": "get_source_from_frame",
+      "head_error": "AttributeError",
+      "base_error": "AttributeError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "pysnooper.tracer.get_source_from_frame(-1)",
+      "expect": "same_as_base",
+      "base": "raised AttributeError",
+      "head": "raised AttributeError",
+      "ran": true,
+      "module": "pysnooper.tracer",
+      "func": "get_source_from_frame",
+      "head_error": "AttributeError",
+      "base_error": "AttributeError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     }
+    ],
+    "broken_on_head": [],
+    "fixed_by_pr": [],
+    "changed": [],
+    "ran": 36,
+    "head_only": 0
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T06:56:58Z"
+  }
+ ]
+}

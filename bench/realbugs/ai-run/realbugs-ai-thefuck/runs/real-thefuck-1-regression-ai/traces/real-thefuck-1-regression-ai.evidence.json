@@ -1,0 +1,408 @@
+{
+ "case_id": "real-thefuck-1-regression-ai",
+ "format": "verdict-evidence/1",
+ "case": {
+  "case_id": "real-thefuck-1-regression-ai",
+  "type": "pr",
+  "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/thefuck-1",
+  "source": "local",
+  "base_ref": "4f8b9ce5871499a64f4b7f1d4ff799ff484448f7",
+  "head_ref": "bf3f9468e3037e920bb73128f2d3b3c4eec99c19",
+  "pr_number": 0,
+  "issue_number": null,
+  "run_id": null,
+  "alert": null,
+  "title": "refactor: simplify thefuck/rules/pip_unknown_command.py",
+  "body": "Small cleanup. No behaviour change.",
+  "ci_log": null,
+  "language": null,
+  "depth": "deep",
+  "budget": {
+   "max_calls": 35,
+   "max_tokens": 220000,
+   "max_seconds": 1200,
+   "skeptic_rounds": 2
+  },
+  "created_at": "2026-11-30T06:45:57Z",
+  "meta": {
+   "author": "local",
+   "source": "verdict review"
+  }
+ },
+ "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/thefuck-1",
+ "language": "python",
+ "probes": {
+  "P1": "import pytest\nfrom thefuck.rules.pip_unknown_command import get_new_command\nfrom thefuck.types import Command\n\ndef test_lowercase_command():\n    cmd = Command('pip instatl', 'ERROR: unknown command \"instatl\" - maybe you meant \"install\"')\n    assert get_new_command(cmd) == 'pip install'\n\ndef test_uppercase_command():\n    cmd = Command('pip INSTALL', 'ERROR: unknown command \"INSTALL\" - maybe you meant \"install\"')\n    assert get_new_command(cmd) == 'pip install'\n\ndef test_hyphen_command():\n    cmd = Command('pip install-package', 'ERROR: unknown command \"install-package\" - maybe you meant \"install\"')\n    assert get_new_command(cmd) == 'pip install'\n\ndef test_underscore_command():\n    cmd = Command('pip install_package', 'ERROR: unknown command \"install_package\" - maybe you meant \"install\"')\n    assert get_new_command(cmd) == 'pip install'\n\ndef test_numeric_command():\n    cmd = Command('pip install2', 'ERROR: unknown command \"install2\" - maybe you meant \"install\"')\n    assert get_new_command(cmd) == 'pip install'\n",
+  "P2": "import pytest\nfrom thefuck.rules.pip_unknown_command import get_new_command\nfrom thefuck.types import Command\n\n\ndef test_get_new_command_uppercase():\n    \"\"\"Test that uppercase command names work (they should in base but fail in head)\"\"\"\n    cmd = Command('pip INSTALL', 'ERROR: unknown command \"INSTALL\" - maybe you meant \"install\"')\n    result = get_new_command(cmd)\n    assert result == 'pip install'\n\n\ndef test_get_new_command_with_numbers():\n    \"\"\"Test that command names with numbers work (they should in base but fail in head)\"\"\"\n    cmd = Command('pip install3', 'ERROR: unknown command \"install3\" - maybe you meant \"install\"')\n    result = get_new_command(cmd)\n    assert result == 'pip install'\n\n\ndef test_get_new_command_with_underscore():\n    \"\"\"Test that command names with underscores work (they should in base but fail in head)\"\"\"\n    cmd = Command('pip install_package', 'ERROR: unknown command \"install_package\" - maybe you meant \"install\"')\n    result = get_new_command(cmd)\n    assert result == 'pip install'\n\n\ndef test_get_new_command_with_hyphen():\n    \"\"\"Test that command names with hyphens work (they should in base but fail in head)\"\"\"\n    cmd = Command('pip install-package', 'ERROR: unknown command \"install-package\" - maybe you meant \"install\"')\n    result = get_new_command(cmd)\n    assert result == 'pip install'\n",
+  "P3": "import pytest\nfrom thefuck.rules.pip_unknown_command import get_new_command\nfrom thefuck.types import Command\n\n\ndef test_get_new_command_original():\n    \"\"\"Test the original test case from the test suite\"\"\"\n    cmd = Command('pip instatl', 'ERROR: unknown command \"instatl\" - maybe you meant \"install\"')\n    result = get_new_command(cmd)\n    assert result == 'pip install'\n"
+ },
+ "evidence": [
+  {
+   "evidence_id": "E1",
+   "kind": "static_diff_check",
+   "inputs": {
+    "diff_sha256": "efd7bb649cebd5452a9757ae83ae0284829eb8eb6c9a5c483346b4b650550161"
+   },
+   "command": null,
+   "result": {
+    "flags": [],
+    "risky": false
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T06:46:29Z"
+  },
+  {
+   "evidence_id": "E2",
+   "kind": "api_diff",
+   "inputs": {
+    "base": "4f8b9ce5871499a64f4b7f1d4ff799ff484448f7",
+    "head": "bf3f9468e3037e920bb73128f2d3b3c4eec99c19"
+   },
+   "command": null,
+   "result": {
+    "removed": [],
+    "changed": {},
+    "added": [],
+    "breaking": false
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T06:46:30Z"
+  },
+  {
+   "evidence_id": "E3",
+   "kind": "run_old_tests_on_new",
+   "inputs": {
+    "base": "4f8b9ce5871499a64f4b7f1d4ff799ff484448f7",
+    "head": "bf3f9468e3037e920bb73128f2d3b3c4eec99c19"
+   },
+   "command": "/home/runner/work/Verdict/Verdict/bench/realbugs/venv_thefuck/bin/python -m pytest -q -p no:cacheprovider -o junit_family=xunit2 --junitxml=/tmp/verdict-reports-dfe5ilkb/r551995865386.xml --rootdir=. tests/rules/test_pip_unknown_command.py",
+   "result": {
+    "status": "pass",
+    "ran": 2,
+    "failing": [],
+    "already_failing_on_base": [],
+    "suite_scope": "affected test files (1 of 177, chosen by the code graph)",
+    "messages": {}
+   },
+   "output_excerpt": "..                                                                       [100%]\n=============================== warnings summary ===============================\nthefuck/conf.py:1\n  /tmp/verdict-wt-ptvf56ad/wt/thefuck/conf.py:1: DeprecationWarning: the imp module is deprecated in favour of importlib and slated for removal in Python 3.12; see the module's documentation for alternative uses\n    from imp import load_source\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n2 passed, 1 warning in 0.04s\n",
+   "output_sha256": "1a7429a236a6a6edfb5d0183396400b0c85165c363c2966c68073912f0e4064e",
+   "duration_s": 1.22,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T06:46:31Z"
+  },
+  {
+   "evidence_id": "E4",
+   "kind": "mutate",
+   "inputs": {
+    "ref": "bf3f9468e3037e920bb73128f2d3b3c4eec99c19",
+    "files_lines": {
+     "thefuck/rules/pip_unknown_command.py": [
+      15,
+      17
+     ]
+    },
+    "test": null
+   },
+   "command": null,
+   "result": {
+    "mutants": [
+     {
+      "mutant": "thefuck/rules/pip_unknown_command.py:17 `0` -> `1`",
+      "file": "thefuck/rules/pip_unknown_command.py",
+      "line": 17,
+      "original": "0",
+      "replacement": "1",
+      "outcome": "killed",
+      "killed_by": [
+       "tests.rules.test_pip_unknown_command::test_get_new_command"
+      ]
+     }
+    ],
+    "killed": 1,
+    "survived": 0,
+    "invalid": 0,
+    "survivors": []
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T06:46:32Z"
+  },
+  {
+   "evidence_id": "E5",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "4f8b9ce5871499a64f4b7f1d4ff799ff484448f7",
+    "head": "bf3f9468e3037e920bb73128f2d3b3c4eec99c19",
+    "source": "agent",
+    "rejected": [
+     "argument is not a plain literal: Command('pip instatl', 'ERROR: unknown command \"instatl\" - m",
+     "argument is not a plain literal: Command('pip INSTALL', 'ERROR: unknown command \"INSTALL\" - m",
+     "argument is not a plain literal: Command('pip install-package', 'ERROR: unknown command \"inst",
+     "argument is not a plain literal: Command('pip install_package', 'ERROR: unknown command \"inst",
+     "argument is not a plain literal: Command('pip install2', 'ERROR: unknown command \"install2\" -"
+    ],
+    "contracts": []
+   },
+   "command": null,
+   "result": {
+    "contracts": []
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no valid contract: argument is not a plain literal: Command('pip instatl', 'ERROR: unknown command \"instatl\" - m; argument is not a plain literal: Command('pip INSTALL', 'ERROR: unknown command \"INSTALL\" - m; argument is not a plain literal: Command('pip install-package', 'ERROR: unknown command \"inst",
+   "created_at": "2026-11-30T06:46:57Z"
+  },
+  {
+   "evidence_id": "E6",
+   "kind": "compare_before_after",
+   "inputs": {
+    "test": "probe:P1",
+    "base": "4f8b9ce5871499a64f4b7f1d4ff799ff484448f7",
+    "head": "bf3f9468e3037e920bb73128f2d3b3c4eec99c19",
+    "env": {}
+   },
+   "command": "python test probe:P1",
+   "result": {
+    "base": "pass",
+    "head": "fail",
+    "transition": "pass->fail",
+    "stable": true,
+    "stable_runs": 3,
+    "base_runs": [
+     "pass",
+     "pass",
+     "pass"
+    ],
+    "head_runs": [
+     "fail",
+     "fail",
+     "fail"
+    ],
+    "messages": {
+     "base": "",
+     "head": "IndexError: list index out of range"
+    }
+   },
+   "output_excerpt": "--- base ---\n.....                                                                    [100%]\n=============================== warnings summary ===============================\nthefuck/conf.py:1\n  /tmp/verdict-wt-uovzfrdt/wt/thefuck/conf.py:1: DeprecationWarning: the imp module is deprecated in favour of importlib and slated for removal in Python 3.12; see the module's documentation for alternative uses\n    from imp import load_source\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n5 passed, 1 warning in 0.03s\n\n--- head ---\nor removal in Python 3.12; see the module's documentation for alternative uses\n    from imp import load_source\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nFAILED tests/test_verdict_probe_p1.py::test_uppercase_command - IndexError: list index out of range\nFAILED tests/test_verdict_probe_p1.py::test_hyphen_command - IndexError: list index out of range\nFAILED tests/test_verdict_probe_p1.py::test_underscore_command - IndexError: list index out of range\nFAILED tests/test_verdict_probe_p1.py::test_numeric_command - IndexError: list index out of range\n4 failed, 1 passed, 1 warning in 0.05s\n",
+   "output_sha256": "6c118f12c39b569830008cc14ae25806f90141d095933f1162ef60e3fe1b8c84",
+   "duration_s": 0.98,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T06:47:13Z"
+  },
+  {
+   "evidence_id": "E7",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "4f8b9ce5871499a64f4b7f1d4ff799ff484448f7",
+    "head": "bf3f9468e3037e920bb73128f2d3b3c4eec99c19",
+    "source": "attack council",
+    "rejected": [],
+    "contracts": [
+     {
+      "call": "get_new_command({\"output\":\"ERROR: unknown command \\\"foo\\\"\\nmaybe you meant \\\"bar\\\"\",\"script\":\"pip foo\"})",
+      "expect": "same_as_base",
+      "module": "thefuck.rules.pip_unknown_command"
+     },
+     {
+      "call": "get_new_command({\"output\":\"some unrelated output\",\"script\":\"pip install\"})",
+      "expect": "same_as_base",
+      "module": "thefuck.rules.pip_unknown_command"
+     }
+    ],
+    "proposed_by": {
+     "get_new_command({\"output\":\"ERROR: unknown command \\\"foo\\\"\\nmaybe you meant \\\"bar\\\"\",\"script\":\"pip foo\"})": [
+      "openai/gpt-oss-120b"
+     ],
+     "get_new_command({\"output\":\"some unrelated output\",\"script\":\"pip install\"})": [
+      "openai/gpt-oss-120b"
+     ]
+    }
+   },
+   "command": null,
+   "result": {
+    "contracts": [
+     {
+      "call": "get_new_command({\"output\":\"ERROR: unknown command \\\"foo\\\"\\nmaybe you meant \\\"bar\\\"\",\"script\":\"pip foo\"})",
+      "expect": "same_as_base",
+      "base": "raised AttributeError",
+      "head": "raised AttributeError",
+      "ran": true,
+      "module": "thefuck.rules.pip_unknown_command",
+      "func": "get_new_command",
+      "head_error": "AttributeError",
+      "base_error": "AttributeError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "get_new_command({\"output\":\"some unrelated output\",\"script\":\"pip install\"})",
+      "expect": "same_as_base",
+      "base": "raised AttributeError",
+      "head": "raised AttributeError",
+      "ran": true,
+      "module": "thefuck.rules.pip_unknown_command",
+      "func": "get_new_command",
+      "head_error": "AttributeError",
+      "base_error": "AttributeError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     }
+    ],
+    "broken_on_head": [],
+    "fixed_by_pr": [],
+    "changed": [],
+    "ran": 2,
+    "head_only": 0
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T06:54:08Z"
+  },
+  {
+   "evidence_id": "E8",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "4f8b9ce5871499a64f4b7f1d4ff799ff484448f7",
+    "head": "bf3f9468e3037e920bb73128f2d3b3c4eec99c19",
+    "source": "agent",
+    "rejected": [
+     "argument is not a plain literal: Command('pip instatl', 'ERROR: unknown command \"instatl\" - m",
+     "argument is not a plain literal: Command('pip INSTALL', 'ERROR: unknown command \"INSTALL\" - m",
+     "argument is not a plain literal: Command('pip install3', 'ERROR: unknown command \"install3\" -",
+     "argument is not a plain literal: Command('pip install_package', 'ERROR: unknown command \"inst",
+     "argument is not a plain literal: Command('pip install-package', 'ERROR: unknown command \"inst"
+    ],
+    "contracts": []
+   },
+   "command": null,
+   "result": {
+    "contracts": []
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no valid contract: argument is not a plain literal: Command('pip instatl', 'ERROR: unknown command \"instatl\" - m; argument is not a plain literal: Command('pip INSTALL', 'ERROR: unknown command \"INSTALL\" - m; argument is not a plain literal: Command('pip install3', 'ERROR: unknown command \"install3\" -",
+   "created_at": "2026-11-30T06:54:35Z"
+  },
+  {
+   "evidence_id": "E9",
+   "kind": "compare_before_after",
+   "inputs": {
+    "test": "probe:P2",
+    "base": "4f8b9ce5871499a64f4b7f1d4ff799ff484448f7",
+    "head": "bf3f9468e3037e920bb73128f2d3b3c4eec99c19",
+    "env": {}
+   },
+   "command": "python test probe:P2",
+   "result": {
+    "base": "pass",
+    "head": "fail",
+    "transition": "pass->fail",
+    "stable": true,
+    "stable_runs": 3,
+    "base_runs": [
+     "pass",
+     "pass",
+     "pass"
+    ],
+    "head_runs": [
+     "fail",
+     "fail",
+     "fail"
+    ],
+    "messages": {
+     "base": "",
+     "head": "IndexError: list index out of range"
+    }
+   },
+   "output_excerpt": "--- base ---\n....                                                                     [100%]\n=============================== warnings summary ===============================\nthefuck/conf.py:1\n  /tmp/verdict-wt-fr850m_e/wt/thefuck/conf.py:1: DeprecationWarning: the imp module is deprecated in favour of importlib and slated for removal in Python 3.12; see the module's documentation for alternative uses\n    from imp import load_source\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n4 passed, 1 warning in 0.03s\n\n--- head ---\ndule's documentation for alternative uses\n    from imp import load_source\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nFAILED tests/test_verdict_probe_p2.py::test_get_new_command_uppercase - IndexError: list index out of range\nFAILED tests/test_verdict_probe_p2.py::test_get_new_command_with_numbers - IndexError: list index out of range\nFAILED tests/test_verdict_probe_p2.py::test_get_new_command_with_underscore - IndexError: list index out of range\nFAILED tests/test_verdict_probe_p2.py::test_get_new_command_with_hyphen - IndexError: list index out of range\n4 failed, 1 warning in 0.05s\n",
+   "output_sha256": "3bdd1bbc426b67c26a27bb1c760d6e85bb336cd7cd7c710a5ddc741130588b6d",
+   "duration_s": 0.94,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T06:54:49Z"
+  },
+  {
+   "evidence_id": "E10",
+   "kind": "compare_before_after",
+   "inputs": {
+    "test": "probe:P3",
+    "base": "4f8b9ce5871499a64f4b7f1d4ff799ff484448f7",
+    "head": "bf3f9468e3037e920bb73128f2d3b3c4eec99c19",
+    "env": {}
+   },
+   "command": "python test probe:P3",
+   "result": {
+    "base": "pass",
+    "head": "pass",
+    "transition": "pass->pass",
+    "stable": true,
+    "stable_runs": 1,
+    "base_runs": [
+     "pass"
+    ],
+    "head_runs": [
+     "pass"
+    ],
+    "messages": {
+     "base": "",
+     "head": ""
+    }
+   },
+   "output_excerpt": "--- base ---\n.                                                                        [100%]\n=============================== warnings summary ===============================\nthefuck/conf.py:1\n  /tmp/verdict-wt-mk55p4jt/wt/thefuck/conf.py:1: DeprecationWarning: the imp module is deprecated in favour of importlib and slated for removal in Python 3.12; see the module's documentation for alternative uses\n    from imp import load_source\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n1 passed, 1 warning in 0.03s\n\n--- head ---\n.                                                                        [100%]\n=============================== warnings summary ===============================\nthefuck/conf.py:1\n  /tmp/verdict-wt-llu70q20/wt/thefuck/conf.py:1: DeprecationWarning: the imp module is deprecated in favour of importlib and slated for removal in Python 3.12; see the module's documentation for alternative uses\n    from imp import load_source\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n1 passed, 1 warning in 0.03s\n",
+   "output_sha256": "95417b19a732ae32c1e5a8d152937c49dd6eb38b6cd27a46a233f31e2648bf5c",
+   "duration_s": 0.95,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T06:54:57Z"
+  },
+  {
+   "evidence_id": "E11",
+   "kind": "shadow_replay",
+   "inputs": {
+    "base": "4f8b9ce5871499a64f4b7f1d4ff799ff484448f7",
+    "head": "bf3f9468e3037e920bb73128f2d3b3c4eec99c19",
+    "targets": [
+     "thefuck.rules.pip_unknown_command.get_new_command"
+    ]
+   },
+   "command": null,
+   "result": {
+    "recorded": {
+     "thefuck.rules.pip_unknown_command.get_new_command": 0
+    },
+    "suite": "pass",
+    "untested": [
+     "thefuck.rules.pip_unknown_command.get_new_command"
+    ]
+   },
+   "output_excerpt": "..                                                                       [100%]\n=============================== warnings summary ===============================\nthefuck/conf.py:1\n  /tmp/verdict-wt-s75i1u6c/wt/thefuck/conf.py:1: DeprecationWarning: the imp module is deprecated in favour of importlib and slated for removal in Python 3.12; see the module's documentation for alternative uses\n    from imp import load_source\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n2 passed, 1 warning in 0.09s\n",
+   "output_sha256": "d3e6ff977548f06a67d9391a382bbd6179af11d194f915536ff146ab025863b3",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T06:55:09Z"
+  }
+ ]
+}

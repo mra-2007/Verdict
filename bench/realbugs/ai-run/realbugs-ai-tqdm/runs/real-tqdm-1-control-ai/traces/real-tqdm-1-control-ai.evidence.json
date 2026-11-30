@@ -1,0 +1,200 @@
+{
+ "case_id": "real-tqdm-1-control-ai",
+ "format": "verdict-evidence/1",
+ "case": {
+  "case_id": "real-tqdm-1-control-ai",
+  "type": "pr",
+  "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/tqdm-1",
+  "source": "local",
+  "base_ref": "baf7523f5ca9102ec1b524242c80f8dc415494b9",
+  "head_ref": "9286fa0b1e0db6f2190c3f9140d54725a4c659bb",
+  "pr_number": 0,
+  "issue_number": null,
+  "run_id": null,
+  "alert": null,
+  "title": "refactor: simplify tqdm/contrib/__init__.py",
+  "body": "Small cleanup. No behaviour change.",
+  "ci_log": null,
+  "language": null,
+  "depth": "deep",
+  "budget": {
+   "max_calls": 35,
+   "max_tokens": 220000,
+   "max_seconds": 1200,
+   "skeptic_rounds": 2
+  },
+  "created_at": "2026-11-30T07:23:43Z",
+  "meta": {
+   "author": "local",
+   "source": "verdict review"
+  }
+ },
+ "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/tqdm-1",
+ "language": "python",
+ "probes": {},
+ "evidence": [
+  {
+   "evidence_id": "E1",
+   "kind": "static_diff_check",
+   "inputs": {
+    "diff_sha256": "7f0b04d6607a73a1f1b2eace3ac62340778fba80d3cb015593315c2767c80d47"
+   },
+   "command": null,
+   "result": {
+    "flags": [],
+    "risky": false
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T07:24:07Z"
+  },
+  {
+   "evidence_id": "E2",
+   "kind": "api_diff",
+   "inputs": {
+    "base": "baf7523f5ca9102ec1b524242c80f8dc415494b9",
+    "head": "9286fa0b1e0db6f2190c3f9140d54725a4c659bb"
+   },
+   "command": null,
+   "result": {
+    "removed": [],
+    "changed": {},
+    "added": [],
+    "breaking": false
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T07:24:07Z"
+  },
+  {
+   "evidence_id": "E3",
+   "kind": "run_old_tests_on_new",
+   "inputs": {
+    "base": "baf7523f5ca9102ec1b524242c80f8dc415494b9",
+    "head": "9286fa0b1e0db6f2190c3f9140d54725a4c659bb"
+   },
+   "command": "/home/runner/work/Verdict/Verdict/bench/realbugs/venv_tqdm/bin/python -m pytest -q -p no:cacheprovider -o junit_family=xunit2 --junitxml=/tmp/verdict-reports-jb02p0nl/r689680858066.xml --rootdir=.",
+   "result": {
+    "status": "error",
+    "ran": 0,
+    "failing": [],
+    "already_failing_on_base": [],
+    "suite_scope": "full suite",
+    "messages": {}
+   },
+   "output_excerpt": "\nno tests ran in 0.00s\n",
+   "output_sha256": "a6fc53a5cef0fe8278c459c532a5e372bbe2dd65e4c365a7d7757a210299799f",
+   "duration_s": 0.32,
+   "valid": false,
+   "invalid_reason": "old tests could not run",
+   "created_at": "2026-11-30T07:24:08Z"
+  },
+  {
+   "evidence_id": "E4",
+   "kind": "mutate",
+   "inputs": {
+    "ref": "9286fa0b1e0db6f2190c3f9140d54725a4c659bb",
+    "files_lines": {
+     "tqdm/contrib/__init__.py": [
+      81,
+      82
+     ]
+    }
+   },
+   "command": null,
+   "result": {
+    "mutants": [],
+    "baseline": "error"
+   },
+   "output_excerpt": "\nno tests ran in 0.00s\n",
+   "output_sha256": "a6fc53a5cef0fe8278c459c532a5e372bbe2dd65e4c365a7d7757a210299799f",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "tests do not pass before mutation",
+   "created_at": "2026-11-30T07:24:08Z"
+  },
+  {
+   "evidence_id": "E5",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "baf7523f5ca9102ec1b524242c80f8dc415494b9",
+    "head": "9286fa0b1e0db6f2190c3f9140d54725a4c659bb",
+    "source": "agent",
+    "rejected": [
+     "argument is not a plain literal: lambda x: x*2",
+     "tzip([1,2], [3,4]): only module-level functions defined in this repository can be called"
+    ],
+    "contracts": [
+     {
+      "call": "tenumerate([1,2,3])",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "tzip([1,2], [3,4])",
+      "expect": "same_as_base"
+     }
+    ]
+   },
+   "command": null,
+   "result": {
+    "contracts": []
+   },
+   "output_excerpt": "[base] \n  0%|          | 0/3 [00:00<?, ?it/s]@@VERDICT-CONTRACTS@@[{\"status\": \"ok\", \"value\": \"<enumerate object at 0x7e7ba648d120>\"}]\n\n  0%|          | 0/3 [00:00<?, ?it/s]\n\n[head] \n  0%|          | 0/3 [00:00<?, ?it/s]@@VERDICT-CONTRACTS@@[{\"status\": \"ok\", \"value\": \"<enumerate object at 0x7453acc8d030>\"}]\n\n  0%|          | 0/3 [00:00<?, ?it/s]\n",
+   "output_sha256": "88f0503efa027b7ee997be9438744b9413ee8974678399de2ee98e9832a2b6b6",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "contracts did not finish (crash, timeout or stop)",
+   "created_at": "2026-11-30T07:24:57Z"
+  },
+  {
+   "evidence_id": "E6",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "baf7523f5ca9102ec1b524242c80f8dc415494b9",
+    "head": "9286fa0b1e0db6f2190c3f9140d54725a4c659bb",
+    "source": "agent",
+    "rejected": [
+     "argument is not a plain literal: tenumerate([1,2,3])",
+     "argument is not a plain literal: tzip([1,2], [3,4])",
+     "argument is not a plain literal: tmap(lambda x: x*2, [1,2,3])"
+    ],
+    "contracts": []
+   },
+   "command": null,
+   "result": {
+    "contracts": []
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no valid contract: argument is not a plain literal: tenumerate([1,2,3]); argument is not a plain literal: tzip([1,2], [3,4]); argument is not a plain literal: tmap(lambda x: x*2, [1,2,3])",
+   "created_at": "2026-11-30T07:25:05Z"
+  },
+  {
+   "evidence_id": "E7",
+   "kind": "shadow_replay",
+   "inputs": {
+    "base": "baf7523f5ca9102ec1b524242c80f8dc415494b9",
+    "head": "9286fa0b1e0db6f2190c3f9140d54725a4c659bb",
+    "targets": []
+   },
+   "command": null,
+   "result": {
+    "recorded": {}
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no changed module-level Python function",
+   "created_at": "2026-11-30T07:25:54Z"
+  }
+ ]
+}

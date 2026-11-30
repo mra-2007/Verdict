@@ -1,0 +1,47 @@
+{
+ "bug": "2",
+ "base": "6ab529b41296d310004a50b7daf49b477fb683e2",
+ "head": "f789f667557f844e0f2e31ef7db30f98d27fc280",
+ "control": "5add448bfa18c00a562dc4cce9b5b93c18b52c2d",
+ "src": [
+  "pysnooper/tracer.py"
+ ],
+ "removed_tests": [
+  "tests/mini_toolbox/__init__.py",
+  "tests/mini_toolbox/contextlib.py",
+  "tests/mini_toolbox/pathlib.py",
+  "tests/test_chinese.py",
+  "tests/test_pysnooper.py",
+  "tests/test_utils/__init__.py",
+  "tests/test_utils/test_ensure_tuple.py",
+  "tests/utils.py"
+ ],
+ "fixed": "814abc34a098c1b98cb327105ac396f985d2413e",
+ "buggy": "e21a31162f4c54be693d8ca8260e42393b39abd3",
+ "ai": true,
+ "regression": {
+  "case": "real-PySnooper-2-regression-ai",
+  "exit": 0,
+  "seconds": 727.2,
+  "status": "complete",
+  "flagged": true,
+  "proven": [
+   "claim_false"
+  ],
+  "findings": [
+   "[PROVEN] claim_false: PR claim 'No behaviour change' is false - custom_repr parameter removed from public API",
+   "[INCONCLUSIVE] weak_tests: No tests cover the removed custom_repr functionality"
+  ]
+ },
+ "control_run": {
+  "case": "real-PySnooper-2-control-ai",
+  "exit": 0,
+  "seconds": 118.3,
+  "status": "complete",
+  "flagged": false,
+  "proven": [],
+  "findings": [
+   "[PROVEN] claim_verified: No behaviour change - only blank line and comment added"
+  ]
+ }
+}

@@ -1,0 +1,8 @@
+Reviewing /home/runner/work/Verdict/Verdict/bench/realbugs/work/tqdm-2: eb73945ea9..b2929ea13c "refactor: simplify tqdm/std.py, tqdm/utils.py" (local run: your own repository)
+[verdict] no VERDICT_MODEL_* set; using free defaults for your keys: ['nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b', 'groq/openai/gpt-oss-120b']
+- [PROVEN] claim_false: PR claim 'No behaviour change' is false - disp_trim ANSI reset handling changed
+- [CANNOT_VERIFY] claim_verified: format_meter refactoring is behavior-preserving (style change only)
+- [PROVEN] undeclared_behaviour_change: disp_trim adds duplicate ANSI reset codes
+- [CANNOT_VERIFY] weak_tests: No tests cover format_meter or disp_trim
+
+Status: complete  findings: 4  report: /home/runner/work/Verdict/Verdict/bench/realbugs/runs/real-tqdm-2-regression-ai/outbox/real-tqdm-2-regression-ai/01-comment.md

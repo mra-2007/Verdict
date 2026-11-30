@@ -1,0 +1,41 @@
+{
+ "bug": "1",
+ "base": "baf7523f5ca9102ec1b524242c80f8dc415494b9",
+ "head": "b1567da6d3b094c6bcb7ae58c74c684a72472589",
+ "control": "9286fa0b1e0db6f2190c3f9140d54725a4c659bb",
+ "src": [
+  "tqdm/contrib/__init__.py"
+ ],
+ "removed_tests": [
+  "tqdm/tests/tests_contrib.py"
+ ],
+ "fixed": "c0dcf39b046d1b4ff6de14ac99ad9a1b10487512",
+ "buggy": "8cc777fe8401a05d07f2c97e65d15e4460feab88",
+ "ai": true,
+ "regression": {
+  "case": "real-tqdm-1-regression-ai",
+  "exit": 0,
+  "seconds": 606.9,
+  "status": "complete",
+  "flagged": true,
+  "proven": [
+   "claim_false",
+   "undeclared_behaviour_change"
+  ],
+  "findings": [
+   "[PROVEN] claim_false: PR claim 'No behaviour change' is false",
+   "[PROVEN] undeclared_behaviour_change: tenumerate() start parameter behavior changed"
+  ]
+ },
+ "control_run": {
+  "case": "real-tqdm-1-control-ai",
+  "exit": 0,
+  "seconds": 147.8,
+  "status": "complete",
+  "flagged": false,
+  "proven": [],
+  "findings": [
+   "[PROVEN] claim_verified: Small cleanup. No behaviour change."
+  ]
+ }
+}

@@ -1,0 +1,416 @@
+{
+ "case_id": "real-thefuck-2-control-ai",
+ "format": "verdict-evidence/1",
+ "case": {
+  "case_id": "real-thefuck-2-control-ai",
+  "type": "pr",
+  "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/thefuck-2",
+  "source": "local",
+  "base_ref": "e5e2b68f00ae9285b275e730fe9cabdc163ac753",
+  "head_ref": "23f23e06e7794666d1be294bc6ffd37b7dc89e6c",
+  "pr_number": 0,
+  "issue_number": null,
+  "run_id": null,
+  "alert": null,
+  "title": "refactor: simplify thefuck/utils.py",
+  "body": "Small cleanup. No behaviour change.",
+  "ci_log": null,
+  "language": null,
+  "depth": "deep",
+  "budget": {
+   "max_calls": 35,
+   "max_tokens": 220000,
+   "max_seconds": 1200,
+   "skeptic_rounds": 2
+  },
+  "created_at": "2026-11-30T07:10:40Z",
+  "meta": {
+   "author": "local",
+   "source": "verdict review"
+  }
+ },
+ "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/thefuck-2",
+ "language": "python",
+ "probes": {},
+ "evidence": [
+  {
+   "evidence_id": "E1",
+   "kind": "static_diff_check",
+   "inputs": {
+    "diff_sha256": "371796f603c4a1d5ecd0950ed5f64b9cd09f5ce4dd2b489afaee6ff4a678099e"
+   },
+   "command": null,
+   "result": {
+    "flags": [],
+    "risky": false
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T07:11:11Z"
+  },
+  {
+   "evidence_id": "E2",
+   "kind": "api_diff",
+   "inputs": {
+    "base": "e5e2b68f00ae9285b275e730fe9cabdc163ac753",
+    "head": "23f23e06e7794666d1be294bc6ffd37b7dc89e6c"
+   },
+   "command": null,
+   "result": {
+    "removed": [],
+    "changed": {},
+    "added": [],
+    "breaking": false
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T07:11:11Z"
+  },
+  {
+   "evidence_id": "E3",
+   "kind": "run_old_tests_on_new",
+   "inputs": {
+    "base": "e5e2b68f00ae9285b275e730fe9cabdc163ac753",
+    "head": "23f23e06e7794666d1be294bc6ffd37b7dc89e6c"
+   },
+   "command": "/home/runner/work/Verdict/Verdict/bench/realbugs/venv_thefuck/bin/python -m pytest -q -p no:cacheprovider -o junit_family=xunit2 --junitxml=/tmp/verdict-reports-exu7sjaw/r2033387050669.xml --rootdir=.",
+   "result": {
+    "status": "error",
+    "ran": 1,
+    "failing": [],
+    "already_failing_on_base": [
+     "::tests.shells"
+    ],
+    "suite_scope": "full suite",
+    "messages": {}
+   },
+   "output_excerpt": "nown pytest.mark.functional - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html\n    @pytest.mark.functional\n\ntests/functional/test_zsh.py:72\n  /tmp/verdict-wt-3dmrhy3u/wt/tests/functional/test_zsh.py:72: PytestUnknownMarkWarning: Unknown pytest.mark.functional - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html\n    @pytest.mark.functional\n\ntests/test_conf.py:46\n  /tmp/verdict-wt-3dmrhy3u/wt/tests/test_conf.py:46: PytestUnknownMarkWarning: Unknown pytest.mark.usefixture - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html\n    @pytest.mark.usefixture('load_source')\n\ntests/test_utils.py:202\n  /tmp/verdict-wt-3dmrhy3u/wt/tests/test_utils.py:202: PytestRemovedIn10Warning: @pytest.yield_fixture is deprecated.\n  Use @pytest.fixture instead; they are the same.\n    @pytest.yield_fixture(autouse=True)\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nERROR tests/shells - Failed: Marks cannot be applied to fixtures.\nSee docs: https://docs.pytest.org/en/stable/deprecations.html#applying-a-mark-to-a-fixture-function\n!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!\n21 warnings, 1 error in 0.68s\n",
+   "output_sha256": "2ac7ab55bb67e5429be0b7cf4cf173d5c7ffa3ef38d8fe722bd97c2a9ba2b797",
+   "duration_s": 1.18,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T07:11:13Z"
+  },
+  {
+   "evidence_id": "E4",
+   "kind": "mutate",
+   "inputs": {
+    "ref": "23f23e06e7794666d1be294bc6ffd37b7dc89e6c",
+    "files_lines": {
+     "thefuck/utils.py": [
+      338,
+      339
+     ]
+    }
+   },
+   "command": null,
+   "result": {
+    "mutants": [],
+    "baseline": "error"
+   },
+   "output_excerpt": "nown pytest.mark.functional - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html\n    @pytest.mark.functional\n\ntests/functional/test_zsh.py:72\n  /tmp/verdict-wt-f969_x3c/wt/tests/functional/test_zsh.py:72: PytestUnknownMarkWarning: Unknown pytest.mark.functional - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html\n    @pytest.mark.functional\n\ntests/test_conf.py:46\n  /tmp/verdict-wt-f969_x3c/wt/tests/test_conf.py:46: PytestUnknownMarkWarning: Unknown pytest.mark.usefixture - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html\n    @pytest.mark.usefixture('load_source')\n\ntests/test_utils.py:202\n  /tmp/verdict-wt-f969_x3c/wt/tests/test_utils.py:202: PytestRemovedIn10Warning: @pytest.yield_fixture is deprecated.\n  Use @pytest.fixture instead; they are the same.\n    @pytest.yield_fixture(autouse=True)\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nERROR tests/shells - Failed: Marks cannot be applied to fixtures.\nSee docs: https://docs.pytest.org/en/stable/deprecations.html#applying-a-mark-to-a-fixture-function\n!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!\n21 warnings, 1 error in 0.69s\n",
+   "output_sha256": "b7930a1dd732acb2a0c0ad7f0391b355083dae47373cbd102265db8cc6cc4187",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "tests do not pass before mutation",
+   "created_at": "2026-11-30T07:11:15Z"
+  },
+  {
+   "evidence_id": "E5",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "e5e2b68f00ae9285b275e730fe9cabdc163ac753",
+    "head": "23f23e06e7794666d1be294bc6ffd37b7dc89e6c",
+    "source": "agent",
+    "rejected": [
+     "not a valid call: format_raw_script(['\t', '\n'])",
+     "argument is not a plain literal: ['a'] * 100"
+    ],
+    "contracts": [
+     {
+      "call": "format_raw_script([])",
+      "expect": "same_as_base",
+      "module": "thefuck.utils"
+     },
+     {
+      "call": "format_raw_script(['ls'])",
+      "expect": "same_as_base",
+      "module": "thefuck.utils"
+     },
+     {
+      "call": "format_raw_script(['ls', '-la'])",
+      "expect": "same_as_base",
+      "module": "thefuck.utils"
+     },
+     {
+      "call": "format_raw_script(['  ls  ', '  -la  '])",
+      "expect": "same_as_base",
+      "module": "thefuck.utils"
+     },
+     {
+      "call": "format_raw_script(['echo', 'hello world'])",
+      "expect": "same_as_base",
+      "module": "thefuck.utils"
+     },
+     {
+      "call": "format_raw_script(['cmd', 'arg with spaces'])",
+      "expect": "same_as_base",
+      "module": "thefuck.utils"
+     },
+     {
+      "call": "format_raw_script([''])",
+      "expect": "same_as_base",
+      "module": "thefuck.utils"
+     },
+     {
+      "call": "format_raw_script(['', ''])",
+      "expect": "same_as_base",
+      "module": "thefuck.utils"
+     },
+     {
+      "call": "format_raw_script(['a', '', 'b'])",
+      "expect": "same_as_base",
+      "module": "thefuck.utils"
+     },
+     {
+      "call": "format_raw_script(['caf\u00e9', 'na\u00efve'])",
+      "expect": "same_as_base",
+      "module": "thefuck.utils"
+     }
+    ]
+   },
+   "command": null,
+   "result": {
+    "contracts": [
+     {
+      "call": "format_raw_script([])",
+      "expect": "same_as_base",
+      "base": "returned ''",
+      "head": "returned ''",
+      "ran": true,
+      "module": "thefuck.utils",
+      "func": "format_raw_script",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "format_raw_script(['ls'])",
+      "expect": "same_as_base",
+      "base": "returned 'ls'",
+      "head": "returned 'ls'",
+      "ran": true,
+      "module": "thefuck.utils",
+      "func": "format_raw_script",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "format_raw_script(['ls', '-la'])",
+      "expect": "same_as_base",
+      "base": "returned 'ls -la'",
+      "head": "returned 'ls -la'",
+      "ran": true,
+      "module": "thefuck.utils",
+      "func": "format_raw_script",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "format_raw_script(['  ls  ', '  -la  '])",
+      "expect": "same_as_base",
+      "base": "returned 'ls     -la'",
+      "head": "returned 'ls     -la'",
+      "ran": true,
+      "module": "thefuck.utils",
+      "func": "format_raw_script",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "format_raw_script(['echo', 'hello world'])",
+      "expect": "same_as_base",
+      "base": "returned 'echo hello world'",
+      "head": "returned 'echo hello world'",
+      "ran": true,
+      "module": "thefuck.utils",
+      "func": "format_raw_script",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "format_raw_script(['cmd', 'arg with spaces'])",
+      "expect": "same_as_base",
+      "base": "returned 'cmd arg with spaces'",
+      "head": "returned 'cmd arg with spaces'",
+      "ran": true,
+      "module": "thefuck.utils",
+      "func": "format_raw_script",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "format_raw_script([''])",
+      "expect": "same_as_base",
+      "base": "returned ''",
+      "head": "returned ''",
+      "ran": true,
+      "module": "thefuck.utils",
+      "func": "format_raw_script",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "format_raw_script(['', ''])",
+      "expect": "same_as_base",
+      "base": "returned ''",
+      "head": "returned ''",
+      "ran": true,
+      "module": "thefuck.utils",
+      "func": "format_raw_script",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "format_raw_script(['a', '', 'b'])",
+      "expect": "same_as_base",
+      "base": "returned 'a  b'",
+      "head": "returned 'a  b'",
+      "ran": true,
+      "module": "thefuck.utils",
+      "func": "format_raw_script",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "format_raw_script(['caf\u00e9', 'na\u00efve'])",
+      "expect": "same_as_base",
+      "base": "returned 'caf\u00e9 na\u00efve'",
+      "head": "returned 'caf\u00e9 na\u00efve'",
+      "ran": true,
+      "module": "thefuck.utils",
+      "func": "format_raw_script",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     }
+    ],
+    "broken_on_head": [],
+    "fixed_by_pr": [],
+    "changed": [],
+    "ran": 10,
+    "head_only": 0
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T07:12:10Z"
+  },
+  {
+   "evidence_id": "E6",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "e5e2b68f00ae9285b275e730fe9cabdc163ac753",
+    "head": "23f23e06e7794666d1be294bc6ffd37b7dc89e6c",
+    "source": "agent",
+    "rejected": [
+     "not a valid call: format_raw_script(['\t', '\n'])",
+     "argument is not a plain literal: ['a'] * 1000",
+     "not a valid call: format_raw_script(['  ', '\t', '\n'])"
+    ],
+    "contracts": [
+     {
+      "call": "format_raw_script(['\ud83c\udf89', '\ud83d\ude80'])",
+      "expect": "same_as_base",
+      "module": "thefuck.utils"
+     }
+    ]
+   },
+   "command": null,
+   "result": {
+    "contracts": [
+     {
+      "call": "format_raw_script(['\ud83c\udf89', '\ud83d\ude80'])",
+      "expect": "same_as_base",
+      "base": "returned '\ud83c\udf89 \ud83d\ude80'",
+      "head": "returned '\ud83c\udf89 \ud83d\ude80'",
+      "ran": true,
+      "module": "thefuck.utils",
+      "func": "format_raw_script",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     }
+    ],
+    "broken_on_head": [],
+    "fixed_by_pr": [],
+    "changed": [],
+    "ran": 1,
+    "head_only": 0
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T07:12:15Z"
+  },
+  {
+   "evidence_id": "E7",
+   "kind": "shadow_replay",
+   "inputs": {
+    "base": "e5e2b68f00ae9285b275e730fe9cabdc163ac753",
+    "head": "23f23e06e7794666d1be294bc6ffd37b7dc89e6c",
+    "targets": []
+   },
+   "command": null,
+   "result": {
+    "recorded": {}
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no changed module-level Python function",
+   "created_at": "2026-11-30T07:12:25Z"
+  }
+ ]
+}

@@ -1,0 +1,2096 @@
+{
+ "case_id": "real-cookiecutter-2-regression-ai",
+ "format": "verdict-evidence/1",
+ "case": {
+  "case_id": "real-cookiecutter-2-regression-ai",
+  "type": "pr",
+  "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/cookiecutter-2",
+  "source": "local",
+  "base_ref": "47b617f038dc33f3d3262fb6d7397757864fbe9f",
+  "head_ref": "f538987b0fdbd3a07cbe9aebb65b4f65a6c87515",
+  "pr_number": 0,
+  "issue_number": null,
+  "run_id": null,
+  "alert": null,
+  "title": "refactor: simplify cookiecutter/hooks.py",
+  "body": "Small cleanup. No behaviour change.",
+  "ci_log": null,
+  "language": null,
+  "depth": "deep",
+  "budget": {
+   "max_calls": 35,
+   "max_tokens": 220000,
+   "max_seconds": 1200,
+   "skeptic_rounds": 2
+  },
+  "created_at": "2026-11-30T07:12:25Z",
+  "meta": {
+   "author": "local",
+   "source": "verdict review"
+  }
+ },
+ "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/cookiecutter-2",
+ "language": "python",
+ "probes": {
+  "P1": "import os\nimport tempfile\nimport shutil\nfrom cookiecutter.hooks import find_hook, run_hook\n\n\ndef test_multiple_hooks_execution():\n    \"\"\"Test that multiple hooks are all found and executed (base behavior).\n    \n    This test exposes the behavior change where head only runs the first hook.\n    \"\"\"\n    # Create a temporary directory structure with hooks\n    with tempfile.TemporaryDirectory() as tmpdir:\n        hooks_dir = os.path.join(tmpdir, 'hooks')\n        os.makedirs(hooks_dir)\n        \n        # Create multiple pre_gen_project hooks\n        hook1_path = os.path.join(hooks_dir, 'pre_gen_project.py')\n        hook2_path = os.path.join(hooks_dir, 'pre_gen_project.sh')\n        \n        # Write hook files that create marker files when executed\n        marker1 = os.path.join(tmpdir, 'hook1_ran')\n        marker2 = os.path.join(tmpdir, 'hook2_ran')\n        \n        with open(hook1_path, 'w') as f:\n            f.write(f'# Python hook\nimport os\nopen(r\"{marker1}\", \"w\").close()\n')\n        \n        with open(hook2_path, 'w') as f:\n            f.write(f'#!/bin/bash\ntouch \"{marker2}\"\n')\n        \n        # Make shell script executable\n        os.chmod(hook2_path, 0o755)\n        \n        # Test find_hook - base returns list of both, head returns only first\n        found = find_hook('pre_gen_project', hooks_dir=hooks_dir)\n        \n        # On base: should return list with both hooks\n        # On head: should return only the first hook (depends on os.listdir order)\n        print(f\"Found hooks: {found}\")\n        \n        # Test run_hook - base runs both, head runs only first\n        context = {}\n        run_hook('pre_gen_project', tmpdir, context)\n        \n        # Check which hooks ran\n        hook1_ran = os.path.exists(marker1)\n        hook2_ran = os.path.exists(marker2)\n        \n        print(f\"Hook1 ran: {hook1_ran}, Hook2 ran: {hook2_ran}\")\n        \n        # Base behavior: both hooks should run\n        # Head behavior: only first hook runs\n        assert hook1_ran, \"First hook should run\"\n        assert hook2_ran, \"Second hook should run (base behavior)\"\n",
+  "P2": "import os\nimport tempfile\nimport shutil\nfrom cookiecutter.hooks import find_hook, run_hook\n\n\ndef test_multiple_hooks_execution():\n    \"\"\"Test that multiple hooks are all found and executed (base behavior).\n    \n    This test exposes the behavior change where head only runs the first hook.\n    \"\"\"\n    # Create a temporary directory structure with hooks\n    with tempfile.TemporaryDirectory() as tmpdir:\n        hooks_dir = os.path.join(tmpdir, 'hooks')\n        os.makedirs(hooks_dir)\n        \n        # Create multiple pre_gen_project hook files\n        hook1 = os.path.join(hooks_dir, 'pre_gen_project.py')\n        hook2 = os.path.join(hooks_dir, 'pre_gen_project.sh')\n        \n        with open(hook1, 'w') as f:\n            f.write('#!/usr/bin/env python\\nprint(\"hook1\")')\n        with open(hook2, 'w') as f:\n            f.write('#!/bin/bash\\necho \"hook2\"')\n        \n        # Make them executable\n        os.chmod(hook1, 0o755)\n        os.chmod(hook2, 0o755)\n        \n        # Test find_hook - base returns list of both, head returns only first\n        result = find_hook('pre_gen_project', hooks_dir=hooks_dir)\n        \n        # Base behavior: returns list of both hooks\n        # Head behavior: returns only the first hook found\n        print(f\"find_hook result: {result}\")\n        print(f\"Type: {type(result)}\")\n        \n        # This assertion will pass on base (list of 2) but fail on head (single string)\n        assert isinstance(result, list), f\"Expected list, got {type(result)}\"\n        assert len(result) == 2, f\"Expected 2 hooks, got {len(result) if isinstance(result, list) else 'N/A'}\"\n",
+  "P3": "import os\nimport tempfile\nfrom cookiecutter.hooks import run_hook\n\n\ndef test_run_hook_multiple_hooks():\n    \"\"\"Test that run_hook executes all hooks (base behavior).\n    \n    This test exposes the behavior change where head only runs the first hook.\n    \"\"\"\n    with tempfile.TemporaryDirectory() as tmpdir:\n        hooks_dir = os.path.join(tmpdir, 'hooks')\n        os.makedirs(hooks_dir)\n        project_dir = os.path.join(tmpdir, 'project')\n        os.makedirs(project_dir)\n        \n        # Create multiple pre_gen_project hook files that write to a log\n        log_file = os.path.join(tmpdir, 'hook_log.txt')\n        \n        hook1 = os.path.join(hooks_dir, 'pre_gen_project.py')\n        with open(hook1, 'w') as f:\n            f.write(f'import os\\nwith open(\\\"{log_file}\\\", \\\"a\\\") as log:\\n    log.write(\\\"hook1\\\\n\\\")\\n')\n        \n        hook2 = os.path.join(hooks_dir, 'pre_gen_project.sh')\n        with open(hook2, 'w') as f:\n            f.write(f'#!/bin/bash\\necho hook2 >> {log_file}\\n')\n        os.chmod(hook2, 0o755)\n        \n        # Run the hook\n        run_hook('pre_gen_project', project_dir, {})\n        \n        # Check log - base should have both hooks, head only first\n        with open(log_file, 'r') as f:\n            log_content = f.read()\n        \n        # Base behavior: both hooks should run\n        assert 'hook1' in log_content, f'hook1 not in log: {log_content}'\n        assert 'hook2' in log_content, f'hook2 not in log: {log_content}'\n"
+ },
+ "evidence": [
+  {
+   "evidence_id": "E1",
+   "kind": "static_diff_check",
+   "inputs": {
+    "diff_sha256": "7acd4390a2cfce0f1fab34b3c62c7bed79b68113c63b0a64ca64d7b2c72b482d"
+   },
+   "command": null,
+   "result": {
+    "flags": [],
+    "risky": false
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T07:12:38Z"
+  },
+  {
+   "evidence_id": "E2",
+   "kind": "api_diff",
+   "inputs": {
+    "base": "47b617f038dc33f3d3262fb6d7397757864fbe9f",
+    "head": "f538987b0fdbd3a07cbe9aebb65b4f65a6c87515"
+   },
+   "command": null,
+   "result": {
+    "removed": [],
+    "changed": {},
+    "added": [],
+    "breaking": false
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T07:12:38Z"
+  },
+  {
+   "evidence_id": "E3",
+   "kind": "run_old_tests_on_new",
+   "inputs": {
+    "base": "47b617f038dc33f3d3262fb6d7397757864fbe9f",
+    "head": "f538987b0fdbd3a07cbe9aebb65b4f65a6c87515"
+   },
+   "command": "/home/runner/work/Verdict/Verdict/bench/realbugs/venv_cookiecutter/bin/python -m pytest -q -p no:cacheprovider -o junit_family=xunit2 --junitxml=/tmp/verdict-reports-shuocdir/r134839724466.xml --rootdir=. tests/test_abort_generate_on_hook_error.py tests/test_generate_copy_without_render.py tests/test_generate_files.py tests/test_generate_hooks.py",
+   "result": {
+    "status": "pass",
+    "ran": 34,
+    "failing": [],
+    "already_failing_on_base": [],
+    "suite_scope": "affected test files (4 of 45, chosen by the code graph)",
+    "messages": {}
+   },
+   "output_excerpt": "verage: platform linux, python 3.11.18-final-0 _______________\n\nName                          Stmts   Miss  Cover   Missing\n-----------------------------------------------------------\ncookiecutter/__init__.py          1      0   100%\ncookiecutter/__main__.py          1      1     0%   2\ncookiecutter/cli.py              52     52     0%   2-170\ncookiecutter/config.py           53     53     0%   2-124\ncookiecutter/environment.py      20      3    85%   35-36, 49\ncookiecutter/exceptions.py       23      1    96%   126\ncookiecutter/extensions.py       26      6    77%   18, 31-35, 49\ncookiecutter/find.py             17      0   100%\ncookiecutter/generate.py        173     32    82%   50-67, 82-111, 143-144, 165-169\ncookiecutter/hooks.py            60      1    98%   61\ncookiecutter/log.py              21     21     0%   2-51\ncookiecutter/main.py             29     29     0%   7-109\ncookiecutter/prompt.py           90     75    17%   19, 32, 41, 54-78, 86-96, 107-119, 139-156, 164-168, 177-226\ncookiecutter/replay.py           27     27     0%   6-51\ncookiecutter/repository.py       39     39     0%   2-127\ncookiecutter/utils.py            48     18    62%   21-22, 42-44, 84-107\ncookiecutter/vcs.py              53     53     0%   2-120\ncookiecutter/zipfile.py          56     56     0%   2-112\n-----------------------------------------------------------\nTOTAL                           789    467    41%\n======================== 34 passed, 1 skipped in 0.86s =========================\n",
+   "output_sha256": "8ea3a8ae726d8715916edc98494d8f8e2fdfe6881e36946eafe20a25e89882f5",
+   "duration_s": 1.78,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T07:12:40Z"
+  },
+  {
+   "evidence_id": "E4",
+   "kind": "mutate",
+   "inputs": {
+    "ref": "f538987b0fdbd3a07cbe9aebb65b4f65a6c87515",
+    "files_lines": {
+     "cookiecutter/hooks.py": [
+      59,
+      61,
+      122,
+      123,
+      127
+     ]
+    },
+    "test": null
+   },
+   "command": null,
+   "result": {
+    "mutants": [
+     {
+      "mutant": "cookiecutter/hooks.py:123 `is` -> `is not`",
+      "file": "cookiecutter/hooks.py",
+      "line": 123,
+      "original": "is",
+      "replacement": "is not",
+      "outcome": "killed",
+      "killed_by": [
+       "tests.test_abort_generate_on_hook_error::test_hooks_raises_errors[pre_gen_hook_raises_error]",
+       "tests.test_abort_generate_on_hook_error::test_hooks_raises_errors[post_gen_hook_raises_error]",
+       "tests.test_generate_copy_without_render::test_generate_copy_without_render_extensions",
+       "tests.test_generate_files::test_generate_files",
+       "tests.test_generate_files::test_generate_files_with_linux_newline"
+      ]
+     }
+    ],
+    "killed": 1,
+    "survived": 0,
+    "invalid": 0,
+    "survivors": []
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T07:12:43Z"
+  },
+  {
+   "evidence_id": "E5",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "47b617f038dc33f3d3262fb6d7397757864fbe9f",
+    "head": "f538987b0fdbd3a07cbe9aebb65b4f65a6c87515",
+    "source": "agent",
+    "rejected": [],
+    "contracts": [
+     {
+      "call": "find_hook('pre_gen_project', 'tests/fixtures/hooks-project/hooks')",
+      "expect": "no_error",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "find_hook('post_gen_project', 'tests/fixtures/hooks-project/hooks')",
+      "expect": "no_error",
+      "module": "cookiecutter.hooks"
+     }
+    ]
+   },
+   "command": null,
+   "result": {
+    "contracts": [
+     {
+      "call": "find_hook('pre_gen_project', 'tests/fixtures/hooks-project/hooks')",
+      "expect": "no_error",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "find_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "find_hook('post_gen_project', 'tests/fixtures/hooks-project/hooks')",
+      "expect": "no_error",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "find_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     }
+    ],
+    "broken_on_head": [],
+    "fixed_by_pr": [],
+    "changed": [],
+    "ran": 2,
+    "head_only": 0
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T07:13:03Z"
+  },
+  {
+   "evidence_id": "E6",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "47b617f038dc33f3d3262fb6d7397757864fbe9f",
+    "head": "f538987b0fdbd3a07cbe9aebb65b4f65a6c87515",
+    "source": "attack council",
+    "rejected": [],
+    "contracts": [
+     {
+      "call": "find_hook('pre_gen_project', hooks_dir='hooks')",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "find_hook('post_gen_project', hooks_dir='hooks')",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "find_hook('nonexistent_hook', hooks_dir='hooks')",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "find_hook('pre_gen_project', hooks_dir='')",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "find_hook('pre_gen_project', hooks_dir='nonexistent_dir')",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "run_hook('pre_gen_project', 'project_dir', {})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "run_hook('post_gen_project', 'project_dir', {})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "run_hook('nonexistent_hook', 'project_dir', {})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook('pre_gen_project', hooks_dir='hooks')",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "cookiecutter.hooks.run_hook('pre_gen_project', 'project_dir', {})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook('post_gen_project', hooks_dir='hooks')",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "cookiecutter.hooks.run_hook('post_gen_project', 'project_dir', {})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook('pre_gen_project', hooks_dir='nonexistent_dir')",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "cookiecutter.hooks.run_hook('pre_gen_project', 'nonexistent_dir', {})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook(strings(max_size=20), hooks_dir=strings(max_size=20))",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "cookiecutter.hooks.run_hook(strings(max_size=20), strings(max_size=20), {})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     }
+    ],
+    "proposed_by": {
+     "find_hook('pre_gen_project', hooks_dir='hooks')": [
+      "nvidia_nim/minimaxai/minimax-m3.1-flash"
+     ],
+     "find_hook('post_gen_project', hooks_dir='hooks')": [
+      "nvidia_nim/minimaxai/minimax-m3.1-flash"
+     ],
+     "find_hook('nonexistent_hook', hooks_dir='hooks')": [
+      "nvidia_nim/minimaxai/minimax-m3.1-flash"
+     ],
+     "find_hook('pre_gen_project', hooks_dir='')": [
+      "nvidia_nim/minimaxai/minimax-m3.1-flash"
+     ],
+     "find_hook('pre_gen_project', hooks_dir='nonexistent_dir')": [
+      "nvidia_nim/minimaxai/minimax-m3.1-flash"
+     ],
+     "run_hook('pre_gen_project', 'project_dir', {})": [
+      "nvidia_nim/minimaxai/minimax-m3.1-flash"
+     ],
+     "run_hook('post_gen_project', 'project_dir', {})": [
+      "nvidia_nim/minimaxai/minimax-m3.1-flash"
+     ],
+     "run_hook('nonexistent_hook', 'project_dir', {})": [
+      "nvidia_nim/minimaxai/minimax-m3.1-flash"
+     ],
+     "cookiecutter.hooks.find_hook('pre_gen_project', hooks_dir='hooks')": [
+      "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "cookiecutter.hooks.run_hook('pre_gen_project', 'project_dir', {})": [
+      "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "cookiecutter.hooks.find_hook('post_gen_project', hooks_dir='hooks')": [
+      "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "cookiecutter.hooks.run_hook('post_gen_project', 'project_dir', {})": [
+      "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "cookiecutter.hooks.find_hook('pre_gen_project', hooks_dir='nonexistent_dir')": [
+      "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "cookiecutter.hooks.run_hook('pre_gen_project', 'nonexistent_dir', {})": [
+      "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "cookiecutter.hooks.find_hook(strings(max_size=20), hooks_dir=strings(max_size=20))": [
+      "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "cookiecutter.hooks.run_hook(strings(max_size=20), strings(max_size=20), {})": [
+      "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b"
+     ]
+    }
+   },
+   "command": null,
+   "result": {
+    "contracts": [
+     {
+      "call": "find_hook('pre_gen_project', hooks_dir='hooks')",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "find_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "find_hook('post_gen_project', hooks_dir='hooks')",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "find_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "find_hook('nonexistent_hook', hooks_dir='hooks')",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "find_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "find_hook('pre_gen_project', hooks_dir='')",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "find_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "find_hook('pre_gen_project', hooks_dir='nonexistent_dir')",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "find_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "run_hook('pre_gen_project', 'project_dir', {})",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "run_hook('post_gen_project', 'project_dir', {})",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "run_hook('nonexistent_hook', 'project_dir', {})",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook('pre_gen_project', hooks_dir='hooks')",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "find_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "cookiecutter.hooks.run_hook('pre_gen_project', 'project_dir', {})",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook('post_gen_project', hooks_dir='hooks')",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "find_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "cookiecutter.hooks.run_hook('post_gen_project', 'project_dir', {})",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook('pre_gen_project', hooks_dir='nonexistent_dir')",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "find_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "cookiecutter.hooks.run_hook('pre_gen_project', 'nonexistent_dir', {})",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook(strings(max_size=20), hooks_dir=strings(max_size=20))",
+      "expect": "same_as_base",
+      "ran": true,
+      "base": "200 generated inputs",
+      "head": "no difference on any input",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false,
+      "head_error": null,
+      "base_error": null,
+      "fuzz": {
+       "template": "cookiecutter.hooks.find_hook(strings(max_size=20), hooks_dir=strings(max_size=20))",
+       "runs": 200,
+       "differing": 0
+      }
+     },
+     {
+      "call": "cookiecutter.hooks.run_hook(strings(max_size=20), strings(max_size=20), {})",
+      "expect": "same_as_base",
+      "ran": true,
+      "base": "200 generated inputs",
+      "head": "no difference on any input",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false,
+      "head_error": null,
+      "base_error": null,
+      "fuzz": {
+       "template": "cookiecutter.hooks.run_hook(strings(max_size=20), strings(max_size=20), {})",
+       "runs": 200,
+       "differing": 0
+      }
+     }
+    ],
+    "broken_on_head": [],
+    "fixed_by_pr": [],
+    "changed": [],
+    "ran": 16,
+    "head_only": 0
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T07:21:03Z"
+  },
+  {
+   "evidence_id": "E7",
+   "kind": "compare_before_after",
+   "inputs": {
+    "test": "probe:P1",
+    "base": "47b617f038dc33f3d3262fb6d7397757864fbe9f",
+    "head": "f538987b0fdbd3a07cbe9aebb65b4f65a6c87515",
+    "env": {}
+   },
+   "command": "python test probe:P1",
+   "result": {
+    "base": "error",
+    "head": "error",
+    "transition": "error->error",
+    "stable": true,
+    "stable_runs": 1,
+    "base_runs": [
+     "error"
+    ],
+    "head_runs": [
+     "error"
+    ],
+    "messages": {
+     "base": "collection failure",
+     "head": "collection failure"
+    }
+   },
+   "output_excerpt": "--- base ---\n^^^^^^^^^^^^^^^\n/opt/hostedtoolcache/Python/3.11.18/x64/lib/python3.11/ast.py:50: in parse\n    return compile(source, filename, mode, flags,\nE     File \"/tmp/verdict-wt-hcsss_0c/wt/tests/test_verdict_probe_p1.py\", line 26\nE       f.write(f'# Python hook\nE               ^\nE   SyntaxError: unterminated string literal (detected at line 26)\n----- generated xml file: /tmp/verdict-reports-shuocdir/r689559184565.xml ------\n=========================== short test summary info ============================\nERROR tests/test_verdict_probe_p1.py\n!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!\n=============================== 1 error in 0.30s ===============================\n\n--- head ---\n^^^^^^^^^^^^^^^\n/opt/hostedtoolcache/Python/3.11.18/x64/lib/python3.11/ast.py:50: in parse\n    return compile(source, filename, mode, flags,\nE     File \"/tmp/verdict-wt-x0_dgs8o/wt/tests/test_verdict_probe_p1.py\", line 26\nE       f.write(f'# Python hook\nE               ^\nE   SyntaxError: unterminated string literal (detected at line 26)\n----- generated xml file: /tmp/verdict-reports-shuocdir/r690430790296.xml ------\n=========================== short test summary info ============================\nERROR tests/test_verdict_probe_p1.py\n!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!\n=============================== 1 error in 0.30s ===============================\n",
+   "output_sha256": "5366525c17bf1038c3a396c088901c97656714e94d2c30b176f10ec336e3db9b",
+   "duration_s": 1.77,
+   "valid": false,
+   "invalid_reason": "test errors on both versions (bad test)",
+   "created_at": "2026-11-30T07:21:55Z"
+  },
+  {
+   "evidence_id": "E8",
+   "kind": "compare_before_after",
+   "inputs": {
+    "test": "probe:P2",
+    "base": "47b617f038dc33f3d3262fb6d7397757864fbe9f",
+    "head": "f538987b0fdbd3a07cbe9aebb65b4f65a6c87515",
+    "env": {}
+   },
+   "command": "python test probe:P2",
+   "result": {
+    "base": "pass",
+    "head": "fail",
+    "transition": "pass->fail",
+    "stable": true,
+    "stable_runs": 3,
+    "base_runs": [
+     "pass",
+     "pass",
+     "pass"
+    ],
+    "head_runs": [
+     "fail",
+     "fail",
+     "fail"
+    ],
+    "messages": {
+     "base": "",
+     "head": "AssertionError: Expected list, got <class 'str'>\nassert False\n +  where False = isinstance('/tmp/tmp83_bj8xz/hooks/pre_gen_project.py', list)"
+    }
+   },
+   "output_excerpt": "--- base ---\n1     0%   2-51\ncookiecutter/main.py             29     29     0%   7-109\ncookiecutter/prompt.py           90     75    17%   19, 32, 41, 54-78, 86-96, 107-119, 139-156, 164-168, 177-226\ncookiecutter/replay.py           27     27     0%   6-51\ncookiecutter/repository.py       39     39     0%   2-127\ncookiecutter/utils.py            48     32    33%   21-22, 30, 38-45, 54-60, 68-69, 84-107\ncookiecutter/vcs.py              53     53     0%   2-120\ncookiecutter/zipfile.py          56     56     0%   2-112\n-----------------------------------------------------------\nTOTAL                           793    704    11%\n============================== 1 passed in 0.18s ===============================\n\n--- head ---\n  2-127\ncookiecutter/utils.py            48     32    33%   21-22, 30, 38-45, 54-60, 68-69, 84-107\ncookiecutter/vcs.py              53     53     0%   2-120\ncookiecutter/zipfile.py          56     56     0%   2-112\n-----------------------------------------------------------\nTOTAL                           789    703    11%\n=========================== short test summary info ============================\nFAILED tests/test_verdict_probe_p2.py::test_multiple_hooks_execution - AssertionError: Expected list, got <class 'str'>\nassert False\n +  where False = isinstance('/tmp/tmp83_bj8xz/hooks/pre_gen_project.py', list)\n============================== 1 failed in 0.19s ===============================\n",
+   "output_sha256": "1ecc8f2a161177cfe526b91b59d4f3196278c39bc6dd90de2cdceadcaf56e203",
+   "duration_s": 1.55,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T07:22:12Z"
+  },
+  {
+   "evidence_id": "E9",
+   "kind": "compare_before_after",
+   "inputs": {
+    "test": "probe:P3",
+    "base": "47b617f038dc33f3d3262fb6d7397757864fbe9f",
+    "head": "f538987b0fdbd3a07cbe9aebb65b4f65a6c87515",
+    "env": {}
+   },
+   "command": "python test probe:P3",
+   "result": {
+    "base": "fail",
+    "head": "fail",
+    "transition": "fail->fail",
+    "stable": true,
+    "stable_runs": 1,
+    "base_runs": [
+     "fail"
+    ],
+    "head_runs": [
+     "fail"
+    ],
+    "messages": {
+     "base": "FileNotFoundError: [Errno 2] No such file or directory: '/tmp/tmp548yxfzk/hook_log.txt'",
+     "head": "FileNotFoundError: [Errno 2] No such file or directory: '/tmp/tmpp9as5tc7/hook_log.txt'"
+    }
+   },
+   "output_excerpt": "--- base ---\n6-51\ncookiecutter/repository.py       39     39     0%   2-127\ncookiecutter/utils.py            48     32    33%   21-22, 30, 38-45, 54-60, 68-69, 84-107\ncookiecutter/vcs.py              53     53     0%   2-120\ncookiecutter/zipfile.py          56     56     0%   2-112\n-----------------------------------------------------------\nTOTAL                           793    710    10%\n=========================== short test summary info ============================\nFAILED tests/test_verdict_probe_p3.py::test_run_hook_multiple_hooks - FileNotFoundError: [Errno 2] No such file or directory: '/tmp/tmp548yxfzk/hook_log.txt'\n============================== 1 failed in 0.19s ===============================\n\n--- head ---\n6-51\ncookiecutter/repository.py       39     39     0%   2-127\ncookiecutter/utils.py            48     32    33%   21-22, 30, 38-45, 54-60, 68-69, 84-107\ncookiecutter/vcs.py              53     53     0%   2-120\ncookiecutter/zipfile.py          56     56     0%   2-112\n-----------------------------------------------------------\nTOTAL                           789    706    11%\n=========================== short test summary info ============================\nFAILED tests/test_verdict_probe_p3.py::test_run_hook_multiple_hooks - FileNotFoundError: [Errno 2] No such file or directory: '/tmp/tmpp9as5tc7/hook_log.txt'\n============================== 1 failed in 0.19s ===============================\n",
+   "output_sha256": "914548f0ef2179fd58252cddc7fdf6aca753e15dd8ee2074845ee9584f9c2a22",
+   "duration_s": 1.55,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T07:22:50Z"
+  },
+  {
+   "evidence_id": "E10",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "47b617f038dc33f3d3262fb6d7397757864fbe9f",
+    "head": "f538987b0fdbd3a07cbe9aebb65b4f65a6c87515",
+    "source": "shadow replay",
+    "rejected": [],
+    "contracts": [
+     {
+      "call": "run_hook('pre_gen_project', '/tmp/pytest-of-runner/pytest-3/test_hooks_raises_errors_pre_g0/foobar', {'cookiecutter': {'repo_dir': 'foobar', 'abort_pre_gen': 'yes', 'abort_post_gen': 'no'}})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "run_hook('pre_gen_project', '/tmp/pytest-of-runner/pytest-3/test_hooks_raises_errors_post_0/foobar', {'cookiecutter': {'repo_dir': 'foobar', 'abort_pre_gen': 'no', 'abort_post_gen': 'yes'}})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "run_hook('post_gen_project', '/tmp/pytest-of-runner/pytest-3/test_hooks_raises_errors_post_0/foobar', {'cookiecutter': {'repo_dir': 'foobar', 'abort_pre_gen': 'no', 'abort_post_gen': 'yes'}})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "run_hook('pre_gen_project', '/tmp/verdict-wt-306bib98/wt/test_copy_without_render', {'cookiecutter': {'repo_name': 'test_copy_without_render', 'render_test': 'I have been rendered!', '_copy_without_render': ['*not-rendered', 'rendered/not_rendered.yml', '*.txt', '{{cookiecutter.repo_name}}-rendered/README.md']}})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "run_hook('post_gen_project', '/tmp/verdict-wt-306bib98/wt/test_copy_without_render', {'cookiecutter': {'repo_name': 'test_copy_without_render', 'render_test': 'I have been rendered!', '_copy_without_render': ['*not-rendered', 'rendered/not_rendered.yml', '*.txt', '{{cookiecutter.repo_name}}-rendered/README.md']}})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "run_hook('pre_gen_project', '/tmp/pytest-of-runner/pytest-3/test_generate_files0/inputpizz\u00e4', {'cookiecutter': {'food': 'pizz\u00e4'}})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "run_hook('post_gen_project', '/tmp/pytest-of-runner/pytest-3/test_generate_files0/inputpizz\u00e4', {'cookiecutter': {'food': 'pizz\u00e4'}})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "run_hook('pre_gen_project', '/tmp/pytest-of-runner/pytest-3/test_generate_files_with_linux0/inputpizz\u00e4', {'cookiecutter': {'food': 'pizz\u00e4'}})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "run_hook('post_gen_project', '/tmp/pytest-of-runner/pytest-3/test_generate_files_with_linux0/inputpizz\u00e4', {'cookiecutter': {'food': 'pizz\u00e4'}})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "run_hook('pre_gen_project', '/tmp/pytest-of-runner/pytest-3/test_generate_files_with_trail0/inputpizz\u00e4', {'cookiecutter': {'food': 'pizz\u00e4', '_new_lines': '\\r\\n'}})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "run_hook('post_gen_project', '/tmp/pytest-of-runner/pytest-3/test_generate_files_with_trail0/inputpizz\u00e4', {'cookiecutter': {'food': 'pizz\u00e4', '_new_lines': '\\r\\n'}})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "run_hook('pre_gen_project', '/tmp/pytest-of-runner/pytest-3/test_generate_files_with_windo0/inputpizz\u00e4', {'cookiecutter': {'food': 'pizz\u00e4'}})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "run_hook('post_gen_project', '/tmp/pytest-of-runner/pytest-3/test_generate_files_with_windo0/inputpizz\u00e4', {'cookiecutter': {'food': 'pizz\u00e4'}})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "run_hook('pre_gen_project', '/tmp/pytest-of-runner/pytest-3/test_generate_files_with_windo1/inputpizz\u00e4', {'cookiecutter': {'food': 'pizz\u00e4', '_new_lines': '\\n'}})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "run_hook('post_gen_project', '/tmp/pytest-of-runner/pytest-3/test_generate_files_with_windo1/inputpizz\u00e4', {'cookiecutter': {'food': 'pizz\u00e4', '_new_lines': '\\n'}})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "run_hook('pre_gen_project', '/tmp/pytest-of-runner/pytest-3/test_generate_files_binaries0/inputbinary_files', {'cookiecutter': {'binary_test': 'binary_files'}})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "run_hook('post_gen_project', '/tmp/pytest-of-runner/pytest-3/test_generate_files_binaries0/inputbinary_files', {'cookiecutter': {'binary_test': 'binary_files'}})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "run_hook('pre_gen_project', '/tmp/pytest-of-runner/pytest-3/test_generate_files_absolute_p0/inputpizz\u00e4', {'cookiecutter': {'food': 'pizz\u00e4'}})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "run_hook('post_gen_project', '/tmp/pytest-of-runner/pytest-3/test_generate_files_absolute_p0/inputpizz\u00e4', {'cookiecutter': {'food': 'pizz\u00e4'}})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "run_hook('pre_gen_project', '/tmp/pytest-of-runner/pytest-3/test_generate_files_output_dir0/custom_output_dir/inputpizz\u00e4', {'cookiecutter': {'food': 'pizz\u00e4'}})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "run_hook('post_gen_project', '/tmp/pytest-of-runner/pytest-3/test_generate_files_output_dir0/custom_output_dir/inputpizz\u00e4', {'cookiecutter': {'food': 'pizz\u00e4'}})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "run_hook('pre_gen_project', '/tmp/pytest-of-runner/pytest-3/test_generate_files_permission0/inputpermissions', {'cookiecutter': {'permissions': 'permissions'}})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "run_hook('post_gen_project', '/tmp/pytest-of-runner/pytest-3/test_generate_files_permission0/inputpermissions', {'cookiecutter': {'permissions': 'permissions'}})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "run_hook('pre_gen_project', '/tmp/pytest-of-runner/pytest-3/test_generate_files_with_overw0/inputpizz\u00e4', {'cookiecutter': {'food': 'pizz\u00e4'}})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "run_hook('post_gen_project', '/tmp/pytest-of-runner/pytest-3/test_generate_files_with_overw0/inputpizz\u00e4', {'cookiecutter': {'food': 'pizz\u00e4'}})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "run_hook('pre_gen_project', '/tmp/pytest-of-runner/pytest-3/test_generate_files_with_overw1/inputpizz\u00e4', {'cookiecutter': {'food': 'pizz\u00e4'}})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "run_hook('post_gen_project', '/tmp/pytest-of-runner/pytest-3/test_generate_files_with_overw1/inputpizz\u00e4', {'cookiecutter': {'food': 'pizz\u00e4'}})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "run_hook('pre_gen_project', '/tmp/pytest-of-runner/pytest-3/test_raise_undefined_variable_0/output/testproject', {'cookiecutter': {'project_slug': 'testproject', 'github_username': 'hackebrot'}})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "run_hook('pre_gen_project', '/tmp/pytest-of-runner/pytest-3/test_raise_undefined_variable_1/output/testproject', {'cookiecutter': {'project_slug': 'testproject', 'github_username': 'hackebrot'}})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "run_hook('pre_gen_project', '/tmp/pytest-of-runner/pytest-3/test_raise_undefined_variable_2/output/testproject', {'cookiecutter': {'project_slug': 'testproject', 'github_username': 'hackebrot'}})",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "find_hook('pre_gen_project', 'hooks')",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "find_hook('post_gen_project', 'hooks')",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     }
+    ]
+   },
+   "command": null,
+   "result": {
+    "contracts": [
+     {
+      "call": "run_hook('pre_gen_project', '/tmp/pytest-of-runner/pytest-3/test_hooks_raises_errors_pre_g0/foobar', {'cookiecutter': {'repo_dir': 'foobar', 'abort_pre_gen': 'yes', 'abort_post_gen': 'no'}})",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "run_hook('pre_gen_project', '/tmp/pytest-of-runner/pytest-3/test_hooks_raises_errors_post_0/foobar', {'cookiecutter': {'repo_dir': 'foobar', 'abort_pre_gen': 'no', 'abort_post_gen': 'yes'}})",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "run_hook('post_gen_project', '/tmp/pytest-of-runner/pytest-3/test_hooks_raises_errors_post_0/foobar', {'cookiecutter': {'repo_dir': 'foobar', 'abort_pre_gen': 'no', 'abort_post_gen': 'yes'}})",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "run_hook('pre_gen_project', '/tmp/verdict-wt-306bib98/wt/test_copy_without_render', {'cookiecutter': {'repo_name': 'test_copy_without_render', 'render_test': 'I have been rendered!', '_copy_without_render': ['*not-rendered', 'rendered/not_rendered.yml', '*.txt', '{{cookiecutter.repo_name}}-rendered/README.md']}})",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "run_hook('post_gen_project', '/tmp/verdict-wt-306bib98/wt/test_copy_without_render', {'cookiecutter': {'repo_name': 'test_copy_without_render', 'render_test': 'I have been rendered!', '_copy_without_render': ['*not-rendered', 'rendered/not_rendered.yml', '*.txt', '{{cookiecutter.repo_name}}-rendered/README.md']}})",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "run_hook('pre_gen_project', '/tmp/pytest-of-runner/pytest-3/test_generate_files0/inputpizz\u00e4', {'cookiecutter': {'food': 'pizz\u00e4'}})",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "run_hook('post_gen_project', '/tmp/pytest-of-runner/pytest-3/test_generate_files0/inputpizz\u00e4', {'cookiecutter': {'food': 'pizz\u00e4'}})",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "run_hook('pre_gen_project', '/tmp/pytest-of-runner/pytest-3/test_generate_files_with_linux0/inputpizz\u00e4', {'cookiecutter': {'food': 'pizz\u00e4'}})",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "run_hook('post_gen_project', '/tmp/pytest-of-runner/pytest-3/test_generate_files_with_linux0/inputpizz\u00e4', {'cookiecutter': {'food': 'pizz\u00e4'}})",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "run_hook('pre_gen_project', '/tmp/pytest-of-runner/pytest-3/test_generate_files_with_trail0/inputpizz\u00e4', {'cookiecutter': {'food': 'pizz\u00e4', '_new_lines': '\\r\\n'}})",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "run_hook('post_gen_project', '/tmp/pytest-of-runner/pytest-3/test_generate_files_with_trail0/inputpizz\u00e4', {'cookiecutter': {'food': 'pizz\u00e4', '_new_lines': '\\r\\n'}})",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "run_hook('pre_gen_project', '/tmp/pytest-of-runner/pytest-3/test_generate_files_with_windo0/inputpizz\u00e4', {'cookiecutter': {'food': 'pizz\u00e4'}})",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "run_hook('post_gen_project', '/tmp/pytest-of-runner/pytest-3/test_generate_files_with_windo0/inputpizz\u00e4', {'cookiecutter': {'food': 'pizz\u00e4'}})",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "run_hook('pre_gen_project', '/tmp/pytest-of-runner/pytest-3/test_generate_files_with_windo1/inputpizz\u00e4', {'cookiecutter': {'food': 'pizz\u00e4', '_new_lines': '\\n'}})",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "run_hook('post_gen_project', '/tmp/pytest-of-runner/pytest-3/test_generate_files_with_windo1/inputpizz\u00e4', {'cookiecutter': {'food': 'pizz\u00e4', '_new_lines': '\\n'}})",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "run_hook('pre_gen_project', '/tmp/pytest-of-runner/pytest-3/test_generate_files_binaries0/inputbinary_files', {'cookiecutter': {'binary_test': 'binary_files'}})",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "run_hook('post_gen_project', '/tmp/pytest-of-runner/pytest-3/test_generate_files_binaries0/inputbinary_files', {'cookiecutter': {'binary_test': 'binary_files'}})",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "run_hook('pre_gen_project', '/tmp/pytest-of-runner/pytest-3/test_generate_files_absolute_p0/inputpizz\u00e4', {'cookiecutter': {'food': 'pizz\u00e4'}})",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "run_hook('post_gen_project', '/tmp/pytest-of-runner/pytest-3/test_generate_files_absolute_p0/inputpizz\u00e4', {'cookiecutter': {'food': 'pizz\u00e4'}})",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "run_hook('pre_gen_project', '/tmp/pytest-of-runner/pytest-3/test_generate_files_output_dir0/custom_output_dir/inputpizz\u00e4', {'cookiecutter': {'food': 'pizz\u00e4'}})",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "run_hook('post_gen_project', '/tmp/pytest-of-runner/pytest-3/test_generate_files_output_dir0/custom_output_dir/inputpizz\u00e4', {'cookiecutter': {'food': 'pizz\u00e4'}})",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "run_hook('pre_gen_project', '/tmp/pytest-of-runner/pytest-3/test_generate_files_permission0/inputpermissions', {'cookiecutter': {'permissions': 'permissions'}})",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "run_hook('post_gen_project', '/tmp/pytest-of-runner/pytest-3/test_generate_files_permission0/inputpermissions', {'cookiecutter': {'permissions': 'permissions'}})",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "run_hook('pre_gen_project', '/tmp/pytest-of-runner/pytest-3/test_generate_files_with_overw0/inputpizz\u00e4', {'cookiecutter': {'food': 'pizz\u00e4'}})",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "run_hook('post_gen_project', '/tmp/pytest-of-runner/pytest-3/test_generate_files_with_overw0/inputpizz\u00e4', {'cookiecutter': {'food': 'pizz\u00e4'}})",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "run_hook('pre_gen_project', '/tmp/pytest-of-runner/pytest-3/test_generate_files_with_overw1/inputpizz\u00e4', {'cookiecutter': {'food': 'pizz\u00e4'}})",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "run_hook('post_gen_project', '/tmp/pytest-of-runner/pytest-3/test_generate_files_with_overw1/inputpizz\u00e4', {'cookiecutter': {'food': 'pizz\u00e4'}})",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "run_hook('pre_gen_project', '/tmp/pytest-of-runner/pytest-3/test_raise_undefined_variable_0/output/testproject', {'cookiecutter': {'project_slug': 'testproject', 'github_username': 'hackebrot'}})",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "run_hook('pre_gen_project', '/tmp/pytest-of-runner/pytest-3/test_raise_undefined_variable_1/output/testproject', {'cookiecutter': {'project_slug': 'testproject', 'github_username': 'hackebrot'}})",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "run_hook('pre_gen_project', '/tmp/pytest-of-runner/pytest-3/test_raise_undefined_variable_2/output/testproject', {'cookiecutter': {'project_slug': 'testproject', 'github_username': 'hackebrot'}})",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "find_hook('pre_gen_project', 'hooks')",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "find_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "find_hook('post_gen_project', 'hooks')",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "find_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     }
+    ],
+    "broken_on_head": [],
+    "fixed_by_pr": [],
+    "changed": [],
+    "ran": 32,
+    "head_only": 0
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T07:22:52Z"
+  },
+  {
+   "evidence_id": "E11",
+   "kind": "shadow_replay",
+   "inputs": {
+    "base": "47b617f038dc33f3d3262fb6d7397757864fbe9f",
+    "head": "f538987b0fdbd3a07cbe9aebb65b4f65a6c87515",
+    "targets": [
+     "cookiecutter.hooks.find_hook",
+     "cookiecutter.hooks.run_hook"
+    ]
+   },
+   "command": null,
+   "result": {
+    "recorded": {
+     "cookiecutter.hooks.find_hook": 2,
+     "cookiecutter.hooks.run_hook": 30
+    },
+    "suite": "pass",
+    "untested": [],
+    "replayed": 32,
+    "changed": 0,
+    "rules": {
+     "cookiecutter.hooks.find_hook": [],
+     "cookiecutter.hooks.run_hook": [
+      "never raises",
+      "always returns NoneType"
+     ]
+    },
+    "differences": [],
+    "contracts_evidence": "E10"
+   },
+   "output_excerpt": "verage: platform linux, python 3.11.18-final-0 _______________\n\nName                          Stmts   Miss  Cover   Missing\n-----------------------------------------------------------\ncookiecutter/__init__.py          1      0   100%\ncookiecutter/__main__.py          1      1     0%   2\ncookiecutter/cli.py              52     52     0%   2-170\ncookiecutter/config.py           53     53     0%   2-124\ncookiecutter/environment.py      20      3    85%   35-36, 49\ncookiecutter/exceptions.py       23      1    96%   126\ncookiecutter/extensions.py       26      6    77%   18, 31-35, 49\ncookiecutter/find.py             17      0   100%\ncookiecutter/generate.py        173     32    82%   50-67, 82-111, 143-144, 165-169\ncookiecutter/hooks.py            64      1    98%   63\ncookiecutter/log.py              21     21     0%   2-51\ncookiecutter/main.py             29     29     0%   7-109\ncookiecutter/prompt.py           90     75    17%   19, 32, 41, 54-78, 86-96, 107-119, 139-156, 164-168, 177-226\ncookiecutter/replay.py           27     27     0%   6-51\ncookiecutter/repository.py       39     39     0%   2-127\ncookiecutter/utils.py            48     18    62%   21-22, 42-44, 84-107\ncookiecutter/vcs.py              53     53     0%   2-120\ncookiecutter/zipfile.py          56     56     0%   2-112\n-----------------------------------------------------------\nTOTAL                           793    467    41%\n======================== 34 passed, 1 skipped in 0.96s =========================\n",
+   "output_sha256": "13cbfb8968647258369e7d4b4f2d55c06655216321bba6e9b78fac928efda64c",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T07:22:52Z"
+  },
+  {
+   "evidence_id": "E12",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "47b617f038dc33f3d3262fb6d7397757864fbe9f",
+    "head": "f538987b0fdbd3a07cbe9aebb65b4f65a6c87515",
+    "source": "fallback (code, no AI)",
+    "rejected": [],
+    "contracts": [
+     {
+      "call": "cookiecutter.hooks.find_hook([])",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook([0])",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook([1])",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook([1.005])",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook([1.006])",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook([2.675])",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook([0.125, 0.375])",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook([49.99])",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook([50])",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook([60])",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook([-1])",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook(0)",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook(1)",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook(-1)",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook(0.5)",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook(1.005)",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook(2.675)",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook(50)",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook(None)",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook('')",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook('a')",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook('Hello World, a long title')",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "cookiecutter.hooks.run_hook([], [], [])",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "cookiecutter.hooks.run_hook([], [], [1.006])",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "cookiecutter.hooks.run_hook([], [], [50])",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "cookiecutter.hooks.run_hook([], [], [60])",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "cookiecutter.hooks.run_hook([], [], 0)",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "cookiecutter.hooks.run_hook([], [], 1)",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "cookiecutter.hooks.run_hook([], [], 1.005)",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "cookiecutter.hooks.run_hook([], [], None)",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "cookiecutter.hooks.run_hook([], [], '')",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "cookiecutter.hooks.run_hook([], [1.006], [])",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "cookiecutter.hooks.run_hook([], [1.006], [1.006])",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "cookiecutter.hooks.run_hook([], [1.006], [50])",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "cookiecutter.hooks.run_hook([], [1.006], [60])",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     },
+     {
+      "call": "cookiecutter.hooks.run_hook([], [1.006], 0)",
+      "expect": "same_as_base",
+      "module": "cookiecutter.hooks"
+     }
+    ]
+   },
+   "command": null,
+   "result": {
+    "contracts": [
+     {
+      "call": "cookiecutter.hooks.find_hook([])",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "find_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook([0])",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "find_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook([1])",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "find_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook([1.005])",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "find_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook([1.006])",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "find_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook([2.675])",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "find_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook([0.125, 0.375])",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "find_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook([49.99])",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "find_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook([50])",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "find_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook([60])",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "find_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook([-1])",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "find_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook(0)",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "find_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook(1)",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "find_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook(-1)",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "find_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook(0.5)",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "find_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook(1.005)",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "find_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook(2.675)",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "find_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook(50)",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "find_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook(None)",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "find_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook('')",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "find_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook('a')",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "find_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "cookiecutter.hooks.find_hook('Hello World, a long title')",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "find_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "cookiecutter.hooks.run_hook([], [], [])",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "cookiecutter.hooks.run_hook([], [], [1.006])",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "cookiecutter.hooks.run_hook([], [], [50])",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "cookiecutter.hooks.run_hook([], [], [60])",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "cookiecutter.hooks.run_hook([], [], 0)",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "cookiecutter.hooks.run_hook([], [], 1)",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "cookiecutter.hooks.run_hook([], [], 1.005)",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "cookiecutter.hooks.run_hook([], [], None)",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "cookiecutter.hooks.run_hook([], [], '')",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "cookiecutter.hooks.run_hook([], [1.006], [])",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "cookiecutter.hooks.run_hook([], [1.006], [1.006])",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "cookiecutter.hooks.run_hook([], [1.006], [50])",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "cookiecutter.hooks.run_hook([], [1.006], [60])",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "cookiecutter.hooks.run_hook([], [1.006], 0)",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "cookiecutter.hooks",
+      "func": "run_hook",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     }
+    ],
+    "broken_on_head": [],
+    "fixed_by_pr": [],
+    "changed": [],
+    "ran": 36,
+    "head_only": 0
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T07:22:53Z"
+  }
+ ]
+}

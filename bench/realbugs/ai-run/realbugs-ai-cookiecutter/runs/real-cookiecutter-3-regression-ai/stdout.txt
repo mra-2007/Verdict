@@ -1,0 +1,8 @@
+Reviewing /home/runner/work/Verdict/Verdict/bench/realbugs/work/cookiecutter-3: 94f31736ca..f9dff2ceda "refactor: simplify cookiecutter/prompt.py" (local run: your own repository)
+[verdict] no VERDICT_MODEL_* set; using free defaults for your keys: ['nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b', 'groq/openai/gpt-oss-120b']
+- [CANNOT_VERIFY] claim_false: PR claim 'No behaviour change'
+- [PROVEN] undeclared_behaviour_change: Removing show_choices=False displays choices to users
+- [INCONCLUSIVE] claim_false: PR claim 'No behaviour change' is false
+- [CANNOT_VERIFY] weak_tests: Tests don't cover the modified lines in read_user_choice
+
+Status: complete  findings: 4  report: /home/runner/work/Verdict/Verdict/bench/realbugs/runs/real-cookiecutter-3-regression-ai/outbox/real-cookiecutter-3-regression-ai/01-comment.md

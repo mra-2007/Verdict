@@ -1,0 +1,389 @@
+{
+ "case_id": "real-PySnooper-3-control-ai",
+ "format": "verdict-evidence/1",
+ "case": {
+  "case_id": "real-PySnooper-3-control-ai",
+  "type": "pr",
+  "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/PySnooper-3",
+  "source": "local",
+  "base_ref": "8d7a928a711e8accb2ad269ae35fe427d8d2369e",
+  "head_ref": "a1bfe83c68784942a269b3574c597063ab57f1cc",
+  "pr_number": 0,
+  "issue_number": null,
+  "run_id": null,
+  "alert": null,
+  "title": "refactor: simplify pysnooper/pysnooper.py",
+  "body": "Small cleanup. No behaviour change.",
+  "ci_log": null,
+  "language": null,
+  "depth": "deep",
+  "budget": {
+   "max_calls": 35,
+   "max_tokens": 220000,
+   "max_seconds": 1200,
+   "skeptic_rounds": 2
+  },
+  "created_at": "2026-11-30T07:09:18Z",
+  "meta": {
+   "author": "local",
+   "source": "verdict review"
+  }
+ },
+ "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/PySnooper-3",
+ "language": "python",
+ "probes": {},
+ "evidence": [
+  {
+   "evidence_id": "E1",
+   "kind": "static_diff_check",
+   "inputs": {
+    "diff_sha256": "5ee104e7043f0b8678d9480e696ee69ff90978826ad9e37da7f7e74962026ab0"
+   },
+   "command": null,
+   "result": {
+    "flags": [],
+    "risky": false
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T07:09:49Z"
+  },
+  {
+   "evidence_id": "E2",
+   "kind": "api_diff",
+   "inputs": {
+    "base": "8d7a928a711e8accb2ad269ae35fe427d8d2369e",
+    "head": "a1bfe83c68784942a269b3574c597063ab57f1cc"
+   },
+   "command": null,
+   "result": {
+    "removed": [],
+    "changed": {},
+    "added": [],
+    "breaking": false
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T07:09:49Z"
+  },
+  {
+   "evidence_id": "E3",
+   "kind": "run_old_tests_on_new",
+   "inputs": {
+    "base": "8d7a928a711e8accb2ad269ae35fe427d8d2369e",
+    "head": "a1bfe83c68784942a269b3574c597063ab57f1cc"
+   },
+   "command": "/home/runner/work/Verdict/Verdict/bench/realbugs/venv_PySnooper/bin/python -m pytest -q -p no:cacheprovider -o junit_family=xunit2 --junitxml=/tmp/verdict-reports-eirwcrch/r1551699275788.xml --rootdir=.",
+   "result": {
+    "status": "pass",
+    "ran": 4,
+    "failing": [],
+    "already_failing_on_base": [],
+    "suite_scope": "full suite",
+    "messages": {}
+   },
+   "output_excerpt": "....                                                                     [100%]\n4 passed in 0.04s\n",
+   "output_sha256": "a00d95dfbc084b6eb22229f4a5b545b4452162a59797c0faa121535a79212580",
+   "duration_s": 0.4,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T07:09:49Z"
+  },
+  {
+   "evidence_id": "E4",
+   "kind": "mutate",
+   "inputs": {
+    "ref": "a1bfe83c68784942a269b3574c597063ab57f1cc",
+    "files_lines": {
+     "pysnooper/pysnooper.py": [
+      77,
+      78
+     ]
+    },
+    "test": null
+   },
+   "command": null,
+   "result": {
+    "mutants": [],
+    "killed": 0,
+    "survived": 0,
+    "invalid": 0,
+    "survivors": []
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no mutable lines found",
+   "created_at": "2026-11-30T07:09:49Z"
+  },
+  {
+   "evidence_id": "E5",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "8d7a928a711e8accb2ad269ae35fe427d8d2369e",
+    "head": "a1bfe83c68784942a269b3574c597063ab57f1cc",
+    "source": "agent",
+    "rejected": [],
+    "contracts": [
+     {
+      "call": "snoop()",
+      "expect": "same_as_base",
+      "module": "pysnooper.pysnooper"
+     },
+     {
+      "call": "snoop(output=None)",
+      "expect": "same_as_base",
+      "module": "pysnooper.pysnooper"
+     },
+     {
+      "call": "snoop(variables=())",
+      "expect": "same_as_base",
+      "module": "pysnooper.pysnooper"
+     },
+     {
+      "call": "snoop(depth=1)",
+      "expect": "same_as_base",
+      "module": "pysnooper.pysnooper"
+     },
+     {
+      "call": "snoop(prefix='')",
+      "expect": "same_as_base",
+      "module": "pysnooper.pysnooper"
+     },
+     {
+      "call": "snoop(variables=('foo', 'bar'))",
+      "expect": "same_as_base",
+      "module": "pysnooper.pysnooper"
+     },
+     {
+      "call": "snoop(depth=2)",
+      "expect": "same_as_base",
+      "module": "pysnooper.pysnooper"
+     },
+     {
+      "call": "snoop(prefix='ZZZ ')",
+      "expect": "same_as_base",
+      "module": "pysnooper.pysnooper"
+     },
+     {
+      "call": "get_write_function(None)",
+      "expect": "same_as_base",
+      "module": "pysnooper.pysnooper"
+     },
+     {
+      "call": "get_write_function('/tmp/test.log')",
+      "expect": "same_as_base",
+      "module": "pysnooper.pysnooper"
+     }
+    ]
+   },
+   "command": null,
+   "result": {
+    "contracts": [
+     {
+      "call": "snoop()",
+      "expect": "same_as_base",
+      "base": "returned <function snoop.<locals>.decorate at 0x7249bdb309a0>",
+      "head": "returned <function snoop.<locals>.decorate at 0x7db936a2c9a0>",
+      "ran": true,
+      "module": "pysnooper.pysnooper",
+      "func": "snoop",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "snoop(output=None)",
+      "expect": "same_as_base",
+      "base": "returned <function snoop.<locals>.decorate at 0x7249bdaf56c0>",
+      "head": "returned <function snoop.<locals>.decorate at 0x7db9369f16c0>",
+      "ran": true,
+      "module": "pysnooper.pysnooper",
+      "func": "snoop",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "snoop(variables=())",
+      "expect": "same_as_base",
+      "base": "returned <function snoop.<locals>.decorate at 0x7249bdaf5940>",
+      "head": "returned <function snoop.<locals>.decorate at 0x7db9369f1940>",
+      "ran": true,
+      "module": "pysnooper.pysnooper",
+      "func": "snoop",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "snoop(depth=1)",
+      "expect": "same_as_base",
+      "base": "returned <function snoop.<locals>.decorate at 0x7249bdaf5bc0>",
+      "head": "returned <function snoop.<locals>.decorate at 0x7db9369f1bc0>",
+      "ran": true,
+      "module": "pysnooper.pysnooper",
+      "func": "snoop",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "snoop(prefix='')",
+      "expect": "same_as_base",
+      "base": "returned <function snoop.<locals>.decorate at 0x7249bdaf5e40>",
+      "head": "returned <function snoop.<locals>.decorate at 0x7db9369f1e40>",
+      "ran": true,
+      "module": "pysnooper.pysnooper",
+      "func": "snoop",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "snoop(variables=('foo', 'bar'))",
+      "expect": "same_as_base",
+      "base": "returned <function snoop.<locals>.decorate at 0x7249bdaf60c0>",
+      "head": "returned <function snoop.<locals>.decorate at 0x7db9369f20c0>",
+      "ran": true,
+      "module": "pysnooper.pysnooper",
+      "func": "snoop",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "snoop(depth=2)",
+      "expect": "same_as_base",
+      "base": "returned <function snoop.<locals>.decorate at 0x7249bdaf6340>",
+      "head": "returned <function snoop.<locals>.decorate at 0x7db9369f2340>",
+      "ran": true,
+      "module": "pysnooper.pysnooper",
+      "func": "snoop",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "snoop(prefix='ZZZ ')",
+      "expect": "same_as_base",
+      "base": "returned <function snoop.<locals>.decorate at 0x7249bdaf65c0>",
+      "head": "returned <function snoop.<locals>.decorate at 0x7db9369f25c0>",
+      "ran": true,
+      "module": "pysnooper.pysnooper",
+      "func": "snoop",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "get_write_function(None)",
+      "expect": "same_as_base",
+      "base": "returned <function get_write_function.<locals>.write at 0x7249bdb309a0>",
+      "head": "returned <function get_write_function.<locals>.write at 0x7db936a2c9a0>",
+      "ran": true,
+      "module": "pysnooper.pysnooper",
+      "func": "get_write_function",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "get_write_function('/tmp/test.log')",
+      "expect": "same_as_base",
+      "base": "returned <function get_write_function.<locals>.write at 0x7249bdb30180>",
+      "head": "returned <function get_write_function.<locals>.write at 0x7db936a2c180>",
+      "ran": true,
+      "module": "pysnooper.pysnooper",
+      "func": "get_write_function",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     }
+    ],
+    "broken_on_head": [],
+    "fixed_by_pr": [],
+    "changed": [],
+    "ran": 10,
+    "head_only": 0
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T07:10:34Z"
+  },
+  {
+   "evidence_id": "E6",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "8d7a928a711e8accb2ad269ae35fe427d8d2369e",
+    "head": "a1bfe83c68784942a269b3574c597063ab57f1cc",
+    "source": "agent",
+    "rejected": [
+     "call a function by name, e.g. total([1.0]) or calc.total([1.0])",
+     "call a function by name, e.g. total([1.0]) or calc.total([1.0])",
+     "call a function by name, e.g. total([1.0]) or calc.total([1.0])"
+    ],
+    "contracts": []
+   },
+   "command": null,
+   "result": {
+    "contracts": []
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no valid contract: call a function by name, e.g. total([1.0]) or calc.total([1.0]); call a function by name, e.g. total([1.0]) or calc.total([1.0]); call a function by name, e.g. total([1.0]) or calc.total([1.0])",
+   "created_at": "2026-11-30T07:10:38Z"
+  },
+  {
+   "evidence_id": "E7",
+   "kind": "shadow_replay",
+   "inputs": {
+    "base": "8d7a928a711e8accb2ad269ae35fe427d8d2369e",
+    "head": "a1bfe83c68784942a269b3574c597063ab57f1cc",
+    "targets": []
+   },
+   "command": null,
+   "result": {
+    "recorded": {}
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no changed module-level Python function",
+   "created_at": "2026-11-30T07:10:43Z"
+  }
+ ]
+}

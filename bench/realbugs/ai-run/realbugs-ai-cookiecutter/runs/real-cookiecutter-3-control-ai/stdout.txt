@@ -1,0 +1,5 @@
+Reviewing /home/runner/work/Verdict/Verdict/bench/realbugs/work/cookiecutter-3: 94f31736ca..fc1c857bd4 "refactor: simplify cookiecutter/prompt.py" (local run: your own repository)
+[verdict] no VERDICT_MODEL_* set; using free defaults for your keys: ['nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b', 'groq/openai/gpt-oss-120b']
+- [PROVEN] claim_verified: Small cleanup. No behaviour change.
+
+Status: complete  findings: 1  report: /home/runner/work/Verdict/Verdict/bench/realbugs/runs/real-cookiecutter-3-control-ai/outbox/real-cookiecutter-3-control-ai/01-comment.md

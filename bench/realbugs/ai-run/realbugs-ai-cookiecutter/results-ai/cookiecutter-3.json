@@ -1,0 +1,42 @@
+{
+ "bug": "3",
+ "base": "94f31736ca7315c4a4298436f294b07c16a8c53c",
+ "head": "f9dff2ceda5a9d913338ede1165dbc1a1d698edc",
+ "control": "fc1c857bd4e2c3d05507d06046a926ae3ed6a9fe",
+ "src": [
+  "cookiecutter/prompt.py"
+ ],
+ "removed_tests": [
+  "tests/test_read_user_choice.py"
+ ],
+ "fixed": "7129d474206761a6156925db78eee4b62a0e3944",
+ "buggy": "5c282f020a8db7e5e7c4e7b51b010556ca31fb7f",
+ "ai": true,
+ "regression": {
+  "case": "real-cookiecutter-3-regression-ai",
+  "exit": 0,
+  "seconds": 673.1,
+  "status": "complete",
+  "flagged": true,
+  "proven": [
+   "undeclared_behaviour_change"
+  ],
+  "findings": [
+   "[CANNOT_VERIFY] claim_false: PR claim 'No behaviour change'",
+   "[PROVEN] undeclared_behaviour_change: Removing show_choices=False displays choices to users",
+   "[INCONCLUSIVE] claim_false: PR claim 'No behaviour change' is false",
+   "[CANNOT_VERIFY] weak_tests: Tests don't cover the modified lines in read_user_choice"
+  ]
+ },
+ "control_run": {
+  "case": "real-cookiecutter-3-control-ai",
+  "exit": 0,
+  "seconds": 182.7,
+  "status": "complete",
+  "flagged": false,
+  "proven": [],
+  "findings": [
+   "[PROVEN] claim_verified: Small cleanup. No behaviour change."
+  ]
+ }
+}

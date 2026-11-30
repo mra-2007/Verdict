@@ -1,0 +1,6 @@
+Reviewing /home/runner/work/Verdict/Verdict/bench/realbugs/work/PySnooper-2: 6ab529b412..f789f66755 "refactor: simplify pysnooper/tracer.py" (local run: your own repository)
+[verdict] no VERDICT_MODEL_* set; using free defaults for your keys: ['nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b', 'groq/openai/gpt-oss-120b']
+- [PROVEN] claim_false: PR claim 'No behaviour change' is false - custom_repr parameter removed from public API
+- [INCONCLUSIVE] weak_tests: No tests cover the removed custom_repr functionality
+
+Status: complete  findings: 2  report: /home/runner/work/Verdict/Verdict/bench/realbugs/runs/real-PySnooper-2-regression-ai/outbox/real-PySnooper-2-regression-ai/01-comment.md

@@ -1,0 +1,220 @@
+{
+ "case_id": "real-thefuck-1-control-ai",
+ "format": "verdict-evidence/1",
+ "case": {
+  "case_id": "real-thefuck-1-control-ai",
+  "type": "pr",
+  "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/thefuck-1",
+  "source": "local",
+  "base_ref": "4f8b9ce5871499a64f4b7f1d4ff799ff484448f7",
+  "head_ref": "04de72becdd09a625d5af0aedf404c6e2650d893",
+  "pr_number": 0,
+  "issue_number": null,
+  "run_id": null,
+  "alert": null,
+  "title": "refactor: simplify thefuck/rules/pip_unknown_command.py",
+  "body": "Small cleanup. No behaviour change.",
+  "ci_log": null,
+  "language": null,
+  "depth": "deep",
+  "budget": {
+   "max_calls": 35,
+   "max_tokens": 220000,
+   "max_seconds": 1200,
+   "skeptic_rounds": 2
+  },
+  "created_at": "2026-11-30T06:55:46Z",
+  "meta": {
+   "author": "local",
+   "source": "verdict review"
+  }
+ },
+ "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/thefuck-1",
+ "language": "python",
+ "probes": {},
+ "evidence": [
+  {
+   "evidence_id": "E1",
+   "kind": "static_diff_check",
+   "inputs": {
+    "diff_sha256": "603335d0dbd5534bba1ed8285a44f96d3130a8b5254d09b6ae55f19d69e2f51a"
+   },
+   "command": null,
+   "result": {
+    "flags": [],
+    "risky": false
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T06:56:11Z"
+  },
+  {
+   "evidence_id": "E2",
+   "kind": "api_diff",
+   "inputs": {
+    "base": "4f8b9ce5871499a64f4b7f1d4ff799ff484448f7",
+    "head": "04de72becdd09a625d5af0aedf404c6e2650d893"
+   },
+   "command": null,
+   "result": {
+    "removed": [],
+    "changed": {},
+    "added": [],
+    "breaking": false
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T06:56:11Z"
+  },
+  {
+   "evidence_id": "E3",
+   "kind": "run_old_tests_on_new",
+   "inputs": {
+    "base": "4f8b9ce5871499a64f4b7f1d4ff799ff484448f7",
+    "head": "04de72becdd09a625d5af0aedf404c6e2650d893"
+   },
+   "command": "/home/runner/work/Verdict/Verdict/bench/realbugs/venv_thefuck/bin/python -m pytest -q -p no:cacheprovider -o junit_family=xunit2 --junitxml=/tmp/verdict-reports-a285pzed/r1133036257720.xml --rootdir=.",
+   "result": {
+    "status": "error",
+    "ran": 1,
+    "failing": [],
+    "already_failing_on_base": [
+     "::tests.shells"
+    ],
+    "suite_scope": "full suite",
+    "messages": {}
+   },
+   "output_excerpt": "nown pytest.mark.functional - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html\n    @pytest.mark.functional\n\ntests/functional/test_zsh.py:72\n  /tmp/verdict-wt-x0el0xu8/wt/tests/functional/test_zsh.py:72: PytestUnknownMarkWarning: Unknown pytest.mark.functional - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html\n    @pytest.mark.functional\n\ntests/test_conf.py:46\n  /tmp/verdict-wt-x0el0xu8/wt/tests/test_conf.py:46: PytestUnknownMarkWarning: Unknown pytest.mark.usefixture - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html\n    @pytest.mark.usefixture('load_source')\n\ntests/test_utils.py:220\n  /tmp/verdict-wt-x0el0xu8/wt/tests/test_utils.py:220: PytestRemovedIn10Warning: @pytest.yield_fixture is deprecated.\n  Use @pytest.fixture instead; they are the same.\n    @pytest.yield_fixture(autouse=True)\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nERROR tests/shells - Failed: Marks cannot be applied to fixtures.\nSee docs: https://docs.pytest.org/en/stable/deprecations.html#applying-a-mark-to-a-fixture-function\n!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!\n21 warnings, 1 error in 0.79s\n",
+   "output_sha256": "83993f63a42d8f6d0c3e653dced7ee8012dac1f672796a7d6fda4e7dc62bf32a",
+   "duration_s": 1.29,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T06:56:13Z"
+  },
+  {
+   "evidence_id": "E4",
+   "kind": "mutate",
+   "inputs": {
+    "ref": "04de72becdd09a625d5af0aedf404c6e2650d893",
+    "files_lines": {
+     "thefuck/rules/pip_unknown_command.py": [
+      20,
+      21
+     ]
+    }
+   },
+   "command": null,
+   "result": {
+    "mutants": [],
+    "baseline": "error"
+   },
+   "output_excerpt": "nown pytest.mark.functional - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html\n    @pytest.mark.functional\n\ntests/functional/test_zsh.py:72\n  /tmp/verdict-wt-3pxv1mv2/wt/tests/functional/test_zsh.py:72: PytestUnknownMarkWarning: Unknown pytest.mark.functional - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html\n    @pytest.mark.functional\n\ntests/test_conf.py:46\n  /tmp/verdict-wt-3pxv1mv2/wt/tests/test_conf.py:46: PytestUnknownMarkWarning: Unknown pytest.mark.usefixture - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html\n    @pytest.mark.usefixture('load_source')\n\ntests/test_utils.py:220\n  /tmp/verdict-wt-3pxv1mv2/wt/tests/test_utils.py:220: PytestRemovedIn10Warning: @pytest.yield_fixture is deprecated.\n  Use @pytest.fixture instead; they are the same.\n    @pytest.yield_fixture(autouse=True)\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nERROR tests/shells - Failed: Marks cannot be applied to fixtures.\nSee docs: https://docs.pytest.org/en/stable/deprecations.html#applying-a-mark-to-a-fixture-function\n!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!\n21 warnings, 1 error in 0.71s\n",
+   "output_sha256": "eae63bdcc09a195819219cc9ce145ed40c6103b009e2a3a6dad32239837a431f",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "tests do not pass before mutation",
+   "created_at": "2026-11-30T06:56:14Z"
+  },
+  {
+   "evidence_id": "E5",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "4f8b9ce5871499a64f4b7f1d4ff799ff484448f7",
+    "head": "04de72becdd09a625d5af0aedf404c6e2650d893",
+    "source": "agent",
+    "rejected": [
+     "argument is not a plain literal: Command(script='pip install unkown', output='pip: \"unkown\" i"
+    ],
+    "contracts": []
+   },
+   "command": null,
+   "result": {
+    "contracts": []
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no valid contract: argument is not a plain literal: Command(script='pip install unkown', output='pip: \"unkown\" i",
+   "created_at": "2026-11-30T06:56:56Z"
+  },
+  {
+   "evidence_id": "E6",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "4f8b9ce5871499a64f4b7f1d4ff799ff484448f7",
+    "head": "04de72becdd09a625d5af0aedf404c6e2650d893",
+    "source": "agent",
+    "rejected": [
+     "argument is not a plain literal: Command('pip instatl', 'ERROR: unknown command \"instatl\" - m"
+    ],
+    "contracts": []
+   },
+   "command": null,
+   "result": {
+    "contracts": []
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no valid contract: argument is not a plain literal: Command('pip instatl', 'ERROR: unknown command \"instatl\" - m",
+   "created_at": "2026-11-30T06:57:11Z"
+  },
+  {
+   "evidence_id": "E7",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "4f8b9ce5871499a64f4b7f1d4ff799ff484448f7",
+    "head": "04de72becdd09a625d5af0aedf404c6e2650d893",
+    "source": "agent",
+    "rejected": [
+     "argument is not a plain literal: Command('sudo pip instatl', 'ERROR: unknown command \"instatl",
+     "argument is not a plain literal: Command('sudo pip instatl', 'ERROR: unknown command \"instatl",
+     "argument is not a plain literal: Command('pip3 instatl', 'ERROR: unknown command \"instatl\" - ",
+     "argument is not a plain literal: Command('pip3 instatl', 'ERROR: unknown command \"instatl\" - ",
+     "argument is not a plain literal: Command('pip instatl --user package', 'ERROR: unknown comman",
+     "argument is not a plain literal: Command('pip instatl', 'ERROR: unknown command \"instatl\"')",
+     "argument is not a plain literal: Command('pip instatl', 'maybe you meant \"install\"')",
+     "argument is not a plain literal: Command('pip instatl', 'ERROR: unknown command \"instatl\" - m"
+    ],
+    "contracts": []
+   },
+   "command": null,
+   "result": {
+    "contracts": []
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no valid contract: argument is not a plain literal: Command('sudo pip instatl', 'ERROR: unknown command \"instatl; argument is not a plain literal: Command('sudo pip instatl', 'ERROR: unknown command \"instatl; argument is not a plain literal: Command('pip3 instatl', 'ERROR: unknown command \"instatl\" - ",
+   "created_at": "2026-11-30T06:58:49Z"
+  },
+  {
+   "evidence_id": "E8",
+   "kind": "shadow_replay",
+   "inputs": {
+    "base": "4f8b9ce5871499a64f4b7f1d4ff799ff484448f7",
+    "head": "04de72becdd09a625d5af0aedf404c6e2650d893",
+    "targets": []
+   },
+   "command": null,
+   "result": {
+    "recorded": {}
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no changed module-level Python function",
+   "created_at": "2026-11-30T06:59:07Z"
+  }
+ ]
+}

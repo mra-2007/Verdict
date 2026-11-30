@@ -1,0 +1,6 @@
+Reviewing /home/runner/work/Verdict/Verdict/bench/realbugs/work/PySnooper-3: 8d7a928a71..a1bfe83c68 "refactor: simplify pysnooper/pysnooper.py" (local run: your own repository)
+[verdict] no VERDICT_MODEL_* set; using free defaults for your keys: ['nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b', 'groq/openai/gpt-oss-120b']
+- [PROVEN] claim_verified: PR claim 'No behaviour change' is true
+- [INCONCLUSIVE] claim_verified: PR claim: No behaviour change
+
+Status: complete  findings: 2  report: /home/runner/work/Verdict/Verdict/bench/realbugs/runs/real-PySnooper-3-control-ai/outbox/real-PySnooper-3-control-ai/01-comment.md
