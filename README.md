@@ -1,12 +1,12 @@
 # Verdict — Don't trust it. Replay it.
 
-[![demo video](https://img.shields.io/badge/demo%20video-2%3A54-c4302b?logo=youtube&logoColor=white)](https://youtu.be/6AF5BYmwxKI)
+[![demo video](https://img.shields.io/badge/demo%20video-2%3A55-c4302b?logo=youtube&logoColor=white)](https://youtu.be/H53unclq_Jc)
 [![tests](https://github.com/mra-2007/Verdict/actions/workflows/ci.yml/badge.svg)](https://github.com/mra-2007/Verdict/actions/workflows/ci.yml)
 ![351 tests](https://img.shields.io/badge/tests-351-c9a24a)
 ![Trap Pack 3/3](https://img.shields.io/badge/Trap%20Pack-3%2F3%2C%200%20leaks-6fae7f)
 ![licence MIT](https://img.shields.io/badge/licence-MIT-8f877a)
 
-> Agentware 2026 · Track 5: Developer Workflow · **[▶ Watch the 2:54 demo](https://youtu.be/6AF5BYmwxKI)**
+> Agentware 2026 · Track 5: Developer Workflow · **[▶ Watch the 2:55 demo](https://youtu.be/H53unclq_Jc)**
 
 Verdict is a multi-agent AI engineer for the work between writing and shipping code: **PR review, failed-build
 diagnosis, first response to incidents, and answering maintainers' questions**. It runs unattended as a GitHub
