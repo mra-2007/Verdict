@@ -1,0 +1,4 @@
+Reviewing /home/runner/work/Verdict/Verdict/bench/realbugs/work/youtube-dl-5: 63e2df03d0..3c4b04e7b5 "refactor: simplify youtube_dl/utils.py" (local run: your own repository)
+[verdict] no VERDICT_MODEL_* set; using free defaults for your keys: ['nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b', 'groq/openai/gpt-oss-120b']
+
+Status: complete  findings: 0  report: /home/runner/work/Verdict/Verdict/bench/realbugs/runs/real-youtube-dl-5-control-ai/outbox/real-youtube-dl-5-control-ai/01-comment.md

@@ -1,0 +1,176 @@
+{
+ "case_id": "real-youtube-dl-2-regression-ai",
+ "format": "verdict-evidence/1",
+ "case": {
+  "case_id": "real-youtube-dl-2-regression-ai",
+  "type": "pr",
+  "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/youtube-dl-2",
+  "source": "local",
+  "base_ref": "1302dd3f160e922dd81463effdd50b20e29b6937",
+  "head_ref": "422b4185445f0bfda6b4e4d9c34f9fcfa69a3f43",
+  "pr_number": 0,
+  "issue_number": null,
+  "run_id": null,
+  "alert": null,
+  "title": "refactor: simplify youtube_dl/extractor/common.py",
+  "body": "Small cleanup. No behaviour change.",
+  "ci_log": null,
+  "language": null,
+  "depth": "deep",
+  "budget": {
+   "max_calls": 35,
+   "max_tokens": 220000,
+   "max_seconds": 1200,
+   "skeptic_rounds": 2
+  },
+  "created_at": "2026-11-30T11:27:18Z",
+  "meta": {
+   "author": "local",
+   "source": "verdict review"
+  }
+ },
+ "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/youtube-dl-2",
+ "language": "python",
+ "probes": {},
+ "evidence": [
+  {
+   "evidence_id": "E1",
+   "kind": "static_diff_check",
+   "inputs": {
+    "diff_sha256": "d94ff009935407698a982ef645f519baf5497cd4b0411712356ca32d275fa3e4"
+   },
+   "command": null,
+   "result": {
+    "flags": [],
+    "risky": false
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T11:27:45Z"
+  },
+  {
+   "evidence_id": "E2",
+   "kind": "api_diff",
+   "inputs": {
+    "base": "1302dd3f160e922dd81463effdd50b20e29b6937",
+    "head": "422b4185445f0bfda6b4e4d9c34f9fcfa69a3f43"
+   },
+   "command": null,
+   "result": {
+    "removed": [],
+    "changed": {},
+    "added": [],
+    "breaking": false
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T11:27:46Z"
+  },
+  {
+   "evidence_id": "E3",
+   "kind": "run_old_tests_on_new",
+   "inputs": {
+    "base": "1302dd3f160e922dd81463effdd50b20e29b6937",
+    "head": "422b4185445f0bfda6b4e4d9c34f9fcfa69a3f43"
+   },
+   "command": "/home/runner/work/Verdict/Verdict/bench/realbugs/venv_youtube-dl/bin/python -m pytest -q -p no:cacheprovider -o junit_family=xunit2 --junitxml=/tmp/verdict-reports-5mfrj1yi/r808864374911.xml --rootdir=. test/test_InfoExtractor.py test/test_YoutubeDL.py",
+   "result": {
+    "status": "pass",
+    "ran": 30,
+    "failing": [],
+    "already_failing_on_base": [],
+    "unstable": [],
+    "suite_scope": "test files that import the changed code (2); the full suite did not finish in time",
+    "messages": {}
+   },
+   "output_excerpt": "..............................                                           [100%]\n=============================== warnings summary ===============================\nyoutube_dl/extractor/pandatv.py:39\n  /tmp/verdict-wt-h_8zwxh1/wt/youtube_dl/extractor/pandatv.py:39: SyntaxWarning: \"is not\" with a literal. Did you mean \"!=\"?\n    if error_code is not 0:\n\ntest/test_InfoExtractor.py:19\n  /tmp/verdict-wt-h_8zwxh1/wt/test/test_InfoExtractor.py:19: PytestCollectionWarning: cannot collect test class 'TestIE' because it has a __init__ constructor (from: test/test_InfoExtractor.py)\n    class TestIE(InfoExtractor):\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n30 passed, 2 warnings in 1.46s\n",
+   "output_sha256": "42a6df7c7a0377a7b9466e08e225794e3170792180fa4fc1d8bd8383b642d3a0",
+   "duration_s": 1.82,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T11:29:49Z"
+  },
+  {
+   "evidence_id": "E4",
+   "kind": "mutate",
+   "inputs": {
+    "ref": "422b4185445f0bfda6b4e4d9c34f9fcfa69a3f43",
+    "files_lines": {
+     "youtube_dl/extractor/common.py": [
+      2010,
+      2011,
+      2012,
+      2013,
+      2014,
+      2015,
+      2016,
+      2017,
+      2018,
+      2019
+     ]
+    },
+    "test": null
+   },
+   "command": null,
+   "result": {
+    "mutants": [
+     {
+      "mutant": "youtube_dl/extractor/common.py:2012 `in` -> `not in`",
+      "file": "youtube_dl/extractor/common.py",
+      "line": 2012,
+      "original": "in",
+      "replacement": "not in",
+      "outcome": "invalid",
+      "killed_by": []
+     },
+     {
+      "mutant": "youtube_dl/extractor/common.py:2013 `==` -> `!=`",
+      "file": "youtube_dl/extractor/common.py",
+      "line": 2013,
+      "original": "==",
+      "replacement": "!=",
+      "outcome": "killed",
+      "killed_by": [
+       "test.test_InfoExtractor.TestInfoExtractor::test_parse_mpd_formats"
+      ]
+     }
+    ],
+    "killed": 1,
+    "survived": 0,
+    "invalid": 1,
+    "survivors": []
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T11:29:53Z"
+  },
+  {
+   "evidence_id": "E5",
+   "kind": "shadow_replay",
+   "inputs": {
+    "base": "1302dd3f160e922dd81463effdd50b20e29b6937",
+    "head": "422b4185445f0bfda6b4e4d9c34f9fcfa69a3f43",
+    "targets": []
+   },
+   "command": null,
+   "result": {
+    "recorded": {}
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no changed module-level Python function",
+   "created_at": "2026-11-30T11:34:15Z"
+  }
+ ]
+}

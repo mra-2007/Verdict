@@ -1,0 +1,5 @@
+Reviewing /home/runner/work/Verdict/Verdict/bench/realbugs/work/youtube-dl-5: 63e2df03d0..6b63f740ca "refactor: simplify youtube_dl/utils.py" (local run: your own repository)
+[verdict] no VERDICT_MODEL_* set; using free defaults for your keys: ['nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b', 'groq/openai/gpt-oss-120b']
+- [PROVEN] claim_false: PR claim 'No behaviour change' is false - unified_timestamp crashes on fallback path
+
+Status: complete  findings: 1  report: /home/runner/work/Verdict/Verdict/bench/realbugs/runs/real-youtube-dl-5-regression-ai/outbox/real-youtube-dl-5-regression-ai/01-comment.md

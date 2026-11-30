@@ -1,0 +1,44 @@
+{
+ "bug": "4",
+ "base": "c43bc80b5b53cd779c9896b647f232f100f71740",
+ "head": "902c2221687977e58dcdb763d5d06c0057ab45f5",
+ "control": "0622eec6551ce67ade45a9086348046b43ded04d",
+ "src": [
+  "cookiecutter/exceptions.py",
+  "cookiecutter/generate.py",
+  "cookiecutter/hooks.py"
+ ],
+ "removed_tests": [
+  "tests/test_hooks.py"
+ ],
+ "fixed": "457a1a4e862aab4102b644ff1d2b2e2b5a766b3c",
+ "buggy": "9568ab6ecd2d6836646006c59473c4a4ac0dee04",
+ "ai": true,
+ "regression": {
+  "case": "real-cookiecutter-4-regression-ai",
+  "exit": 0,
+  "seconds": 1026.7,
+  "status": "complete",
+  "flagged": true,
+  "proven": [
+   "claim_false",
+   "undeclared_behaviour_change"
+  ],
+  "findings": [
+   "[PROVEN] claim_false: No behaviour change claim is false",
+   "[INCONCLUSIVE] dependency_break: Public API removal",
+   "[PROVEN] undeclared_behaviour_change: Hook failure no longer cleans up generated project directory",
+   "[INCONCLUSIVE] weak_tests: Tests don't catch removed exception or missing cleanup behavior",
+   "[PROVEN] undeclared_behaviour_change: behaviour change shown by an agent's contract"
+  ]
+ },
+ "control_run": {
+  "case": "real-cookiecutter-4-control-ai",
+  "exit": 0,
+  "seconds": 242.6,
+  "status": "complete",
+  "flagged": false,
+  "proven": [],
+  "findings": []
+ }
+}

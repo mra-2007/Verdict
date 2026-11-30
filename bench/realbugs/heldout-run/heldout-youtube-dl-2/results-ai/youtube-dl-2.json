@@ -1,0 +1,40 @@
+{
+ "bug": "2",
+ "base": "1302dd3f160e922dd81463effdd50b20e29b6937",
+ "head": "422b4185445f0bfda6b4e4d9c34f9fcfa69a3f43",
+ "control": "fd2445950876e66c003a48275c89c87ff28cf3bb",
+ "src": [
+  "youtube_dl/extractor/common.py"
+ ],
+ "removed_tests": [
+  "test/test_InfoExtractor.py"
+ ],
+ "fixed": "9d6ac71c27b1dfb662c795ef598dbfd0286682da",
+ "buggy": "84f085d4bdb66ee025fb337bcd571eab7469da97",
+ "ai": true,
+ "regression": {
+  "case": "real-youtube-dl-2-regression-ai",
+  "exit": 0,
+  "seconds": 419.1,
+  "status": "inconclusive",
+  "flagged": false,
+  "proven": [],
+  "findings": [
+   "[CANNOT_VERIFY] claim_unverifiable: PR claim 'No behaviour change'",
+   "[INCONCLUSIVE] weak_tests: test_parse_mpd_formats doesn't cover duplicate format_id merging"
+  ]
+ },
+ "control_run": {
+  "case": "real-youtube-dl-2-control-ai",
+  "exit": 0,
+  "seconds": 271.2,
+  "status": "complete",
+  "flagged": false,
+  "proven": [],
+  "findings": [
+   "[INCONCLUSIVE] claim_verified: Small cleanup",
+   "[PROVEN] claim_verified: No behaviour change",
+   "[INCONCLUSIVE] claim_verified: PR claim: 'No behaviour change' - verified"
+  ]
+ }
+}

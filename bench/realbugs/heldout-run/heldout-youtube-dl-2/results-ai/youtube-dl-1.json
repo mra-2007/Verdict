@@ -1,0 +1,43 @@
+{
+ "bug": "1",
+ "base": "938fe1bfc27626331bac68748e17c0bed67c433f",
+ "head": "a0ab722dbc239dcc0badfecdcc5d0e8ad242a14c",
+ "control": "70745bf5ac883842f49533e57a95609868f84cf7",
+ "src": [
+  "youtube_dl/utils.py"
+ ],
+ "removed_tests": [
+  "test/test_utils.py"
+ ],
+ "fixed": "1cc47c667419e0eadc0a6989256ab7b276852adf",
+ "buggy": "99036a1298089068dcf80c0985bfcc3f8c24f281",
+ "ai": true,
+ "regression": {
+  "case": "real-youtube-dl-1-regression-ai",
+  "exit": 0,
+  "seconds": 359.3,
+  "status": "complete",
+  "flagged": true,
+  "proven": [
+   "claim_false",
+   "undeclared_behaviour_change"
+  ],
+  "findings": [
+   "[PROVEN] claim_false: PR claim 'No behaviour change' is false",
+   "[PROVEN] undeclared_behaviour_change: Boolean False handling changed in _match_one",
+   "[INCONCLUSIVE] weak_tests: Insufficient test coverage for boolean values in match_str"
+  ]
+ },
+ "control_run": {
+  "case": "real-youtube-dl-1-control-ai",
+  "exit": 0,
+  "seconds": 289.9,
+  "status": "complete",
+  "flagged": false,
+  "proven": [],
+  "findings": [
+   "[PROVEN] claim_verified: PR claim 'no behaviour change' is true",
+   "[INCONCLUSIVE] claim_verified: PR claim verified: no behavior change in random_birthday function"
+  ]
+ }
+}

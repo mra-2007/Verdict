@@ -1,0 +1,270 @@
+{
+ "case_id": "real-youtube-dl-1-control-ai",
+ "format": "verdict-evidence/1",
+ "case": {
+  "case_id": "real-youtube-dl-1-control-ai",
+  "type": "pr",
+  "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/youtube-dl-1",
+  "source": "local",
+  "base_ref": "938fe1bfc27626331bac68748e17c0bed67c433f",
+  "head_ref": "70745bf5ac883842f49533e57a95609868f84cf7",
+  "pr_number": 0,
+  "issue_number": null,
+  "run_id": null,
+  "alert": null,
+  "title": "refactor: simplify youtube_dl/utils.py",
+  "body": "Small cleanup. No behaviour change.",
+  "ci_log": null,
+  "language": null,
+  "depth": "deep",
+  "budget": {
+   "max_calls": 35,
+   "max_tokens": 220000,
+   "max_seconds": 1200,
+   "skeptic_rounds": 2
+  },
+  "created_at": "2026-11-30T11:22:28Z",
+  "meta": {
+   "author": "local",
+   "source": "verdict review"
+  }
+ },
+ "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/youtube-dl-1",
+ "language": "python",
+ "probes": {},
+ "evidence": [
+  {
+   "evidence_id": "E1",
+   "kind": "static_diff_check",
+   "inputs": {
+    "diff_sha256": "469bacb68f49e3e518e6c009f75fd22e0557034d7878c235fa2b2f0317c5c64a"
+   },
+   "command": null,
+   "result": {
+    "flags": [],
+    "risky": false
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T11:23:00Z"
+  },
+  {
+   "evidence_id": "E2",
+   "kind": "api_diff",
+   "inputs": {
+    "base": "938fe1bfc27626331bac68748e17c0bed67c433f",
+    "head": "70745bf5ac883842f49533e57a95609868f84cf7"
+   },
+   "command": null,
+   "result": {
+    "removed": [],
+    "changed": {},
+    "added": [],
+    "breaking": false
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T11:23:01Z"
+  },
+  {
+   "evidence_id": "E3",
+   "kind": "run_old_tests_on_new",
+   "inputs": {
+    "base": "938fe1bfc27626331bac68748e17c0bed67c433f",
+    "head": "70745bf5ac883842f49533e57a95609868f84cf7"
+   },
+   "command": "/home/runner/work/Verdict/Verdict/bench/realbugs/venv_youtube-dl/bin/python -m pytest -q -p no:cacheprovider -o junit_family=xunit2 --junitxml=/tmp/verdict-reports-buy6iwia/r523288655688.xml --rootdir=. test/test_utils.py test/test_InfoExtractor.py test/test_YoutubeDL.py",
+   "result": {
+    "status": "pass",
+    "ran": 110,
+    "failing": [],
+    "already_failing_on_base": [],
+    "unstable": [],
+    "suite_scope": "test files that import the changed code (3); the full suite did not finish in time",
+    "messages": {}
+   },
+   "output_excerpt": "........................................................................ [ 65%]\n......................................                                   [100%]\n=============================== warnings summary ===============================\nyoutube_dl/extractor/motherless.py:123\n  /tmp/verdict-wt-4d9gunsy/wt/youtube_dl/extractor/motherless.py:123: DeprecationWarning: invalid escape sequence '\\.'\n    _VALID_URL = 'https?://(?:www\\.)?motherless\\.com/gv?/(?P<id>[a-z0-9_]+)'\n\nyoutube_dl/extractor/pandatv.py:39\n  /tmp/verdict-wt-4d9gunsy/wt/youtube_dl/extractor/pandatv.py:39: SyntaxWarning: \"is not\" with a literal. Did you mean \"!=\"?\n    if error_code is not 0:\n\ntest/test_InfoExtractor.py:19\n  /tmp/verdict-wt-4d9gunsy/wt/test/test_InfoExtractor.py:19: PytestCollectionWarning: cannot collect test class 'TestIE' because it has a __init__ constructor (from: test/test_InfoExtractor.py)\n    class TestIE(InfoExtractor):\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n110 passed, 3 warnings in 1.48s\n",
+   "output_sha256": "bf805effdd77394bdedd14cbf9510831ee0b32e8b75c19513412d5a40a0bcbcf",
+   "duration_s": 1.83,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T11:25:03Z"
+  },
+  {
+   "evidence_id": "E4",
+   "kind": "mutate",
+   "inputs": {
+    "ref": "70745bf5ac883842f49533e57a95609868f84cf7",
+    "files_lines": {
+     "youtube_dl/utils.py": [
+      3888,
+      3889
+     ]
+    },
+    "test": null
+   },
+   "command": null,
+   "result": {
+    "mutants": [],
+    "killed": 0,
+    "survived": 0,
+    "invalid": 0,
+    "survivors": []
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no mutable lines found",
+   "created_at": "2026-11-30T11:25:05Z"
+  },
+  {
+   "evidence_id": "E5",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "938fe1bfc27626331bac68748e17c0bed67c433f",
+    "head": "70745bf5ac883842f49533e57a95609868f84cf7",
+    "source": "agent",
+    "rejected": [],
+    "contracts": [
+     {
+      "call": "random_birthday('year', 'month', 'day')",
+      "expect": "no_error",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "random_birthday('y', 'm', 'd')",
+      "expect": "no_error",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "random_birthday('', '', '')",
+      "expect": "no_error",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "random_birthday('year_field', 'month_field', 'day_field')",
+      "expect": "no_error",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "random_birthday('a', 'b', 'c')",
+      "expect": "no_error",
+      "module": "youtube_dl.utils"
+     }
+    ]
+   },
+   "command": null,
+   "result": {
+    "contracts": [
+     {
+      "call": "random_birthday('year', 'month', 'day')",
+      "expect": "no_error",
+      "base": "returned {'year': '1965', 'month': '6', 'day': '28'}",
+      "head": "returned {'year': '1964', 'month': '3', 'day': '19'}",
+      "ran": false,
+      "module": "youtube_dl.utils",
+      "func": "random_birthday",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "nondeterministic": true
+     },
+     {
+      "call": "random_birthday('y', 'm', 'd')",
+      "expect": "no_error",
+      "base": "returned {'y': '1988', 'm': '5', 'd': '22'}",
+      "head": "returned {'y': '1968', 'm': '12', 'd': '31'}",
+      "ran": false,
+      "module": "youtube_dl.utils",
+      "func": "random_birthday",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "nondeterministic": true
+     },
+     {
+      "call": "random_birthday('', '', '')",
+      "expect": "no_error",
+      "base": "returned {'': '31'}",
+      "head": "returned {'': '31'}",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "random_birthday",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "random_birthday('year_field', 'month_field', 'day_field')",
+      "expect": "no_error",
+      "base": "returned {'year_field': '1960', 'month_field': '8', 'day_field': '16'}",
+      "head": "returned {'year_field': '1955', 'month_field': '4', 'day_field': '6'}",
+      "ran": false,
+      "module": "youtube_dl.utils",
+      "func": "random_birthday",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "nondeterministic": true
+     },
+     {
+      "call": "random_birthday('a', 'b', 'c')",
+      "expect": "no_error",
+      "base": "returned {'a': '1950', 'b': '8', 'c': '2'}",
+      "head": "returned {'a': '1966', 'b': '3', 'c': '28'}",
+      "ran": false,
+      "module": "youtube_dl.utils",
+      "func": "random_birthday",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "nondeterministic": true
+     }
+    ],
+    "broken_on_head": [],
+    "fixed_by_pr": [],
+    "changed": [],
+    "ran": 1,
+    "head_only": 0
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T11:26:14Z"
+  },
+  {
+   "evidence_id": "E6",
+   "kind": "shadow_replay",
+   "inputs": {
+    "base": "938fe1bfc27626331bac68748e17c0bed67c433f",
+    "head": "70745bf5ac883842f49533e57a95609868f84cf7",
+    "targets": []
+   },
+   "command": null,
+   "result": {
+    "recorded": {}
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no changed module-level Python function",
+   "created_at": "2026-11-30T11:26:37Z"
+  }
+ ]
+}

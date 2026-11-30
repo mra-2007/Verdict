@@ -1,0 +1,37 @@
+{
+ "bug": "5",
+ "base": "63e2df03d07bd73fc1ebf7b2cf324ef75efc9126",
+ "head": "6b63f740ca332fd0786beae837c6466b1577aa72",
+ "control": "3c4b04e7b5fd4931d6cf29a6a2a1ee2828a43500",
+ "src": [
+  "youtube_dl/utils.py"
+ ],
+ "removed_tests": [
+  "test/test_utils.py"
+ ],
+ "fixed": "7dc2a74e0ac9cfa74cc9de6f586ffd5cc8bac0d9",
+ "buggy": "b02b960c6bba834d9e7199ac53430c7933079dc8",
+ "ai": true,
+ "regression": {
+  "case": "real-youtube-dl-5-regression-ai",
+  "exit": 0,
+  "seconds": 420.7,
+  "status": "complete",
+  "flagged": true,
+  "proven": [
+   "claim_false"
+  ],
+  "findings": [
+   "[PROVEN] claim_false: PR claim 'No behaviour change' is false - unified_timestamp crashes on fallback path"
+  ]
+ },
+ "control_run": {
+  "case": "real-youtube-dl-5-control-ai",
+  "exit": 0,
+  "seconds": 198.2,
+  "status": "complete",
+  "flagged": false,
+  "proven": [],
+  "findings": []
+ }
+}

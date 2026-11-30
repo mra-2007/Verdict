@@ -1,0 +1,264 @@
+{
+ "case_id": "real-tqdm-4-regression-ai",
+ "format": "verdict-evidence/1",
+ "case": {
+  "case_id": "real-tqdm-4-regression-ai",
+  "type": "pr",
+  "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/tqdm-4",
+  "source": "local",
+  "base_ref": "a36edc2f83ceaf7f1c3064ffbfdb5c96f03de8d5",
+  "head_ref": "5da4d2cb1230834d9c2f9fd6dcb6c1fa73844f12",
+  "pr_number": 0,
+  "issue_number": null,
+  "run_id": null,
+  "alert": null,
+  "title": "refactor: simplify tqdm/_tqdm.py",
+  "body": "Small cleanup. No behaviour change.",
+  "ci_log": null,
+  "language": null,
+  "depth": "deep",
+  "budget": {
+   "max_calls": 35,
+   "max_tokens": 220000,
+   "max_seconds": 1200,
+   "skeptic_rounds": 2
+  },
+  "created_at": "2026-11-30T11:31:26Z",
+  "meta": {
+   "author": "local",
+   "source": "verdict review"
+  }
+ },
+ "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/tqdm-4",
+ "language": "python",
+ "probes": {},
+ "evidence": [
+  {
+   "evidence_id": "E1",
+   "kind": "static_diff_check",
+   "inputs": {
+    "diff_sha256": "bb386ca321322d6ce08647eb2eb96cc1310546c6335c40532bb79a0c273b287b"
+   },
+   "command": null,
+   "result": {
+    "flags": [],
+    "risky": false
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T11:31:39Z"
+  },
+  {
+   "evidence_id": "E2",
+   "kind": "api_diff",
+   "inputs": {
+    "base": "a36edc2f83ceaf7f1c3064ffbfdb5c96f03de8d5",
+    "head": "5da4d2cb1230834d9c2f9fd6dcb6c1fa73844f12"
+   },
+   "command": null,
+   "result": {
+    "removed": [],
+    "changed": {},
+    "added": [],
+    "breaking": false
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T11:31:39Z"
+  },
+  {
+   "evidence_id": "E3",
+   "kind": "run_old_tests_on_new",
+   "inputs": {
+    "base": "a36edc2f83ceaf7f1c3064ffbfdb5c96f03de8d5",
+    "head": "5da4d2cb1230834d9c2f9fd6dcb6c1fa73844f12"
+   },
+   "command": "/home/runner/work/Verdict/Verdict/bench/realbugs/venv_tqdm/bin/python -m pytest -q -p no:cacheprovider -o junit_family=xunit2 --junitxml=/tmp/verdict-reports-ib1l2nnr/r958225937765.xml --rootdir=. tqdm/tests/tests_main.py tqdm/tests/tests_pandas.py tqdm/tests/tests_perf.py tqdm/tests/tests_synchronisation.py tqdm/tests/tests_tqdm.py tqdm/tests/tests_version.py",
+   "result": {
+    "status": "fail",
+    "ran": 73,
+    "failing": [],
+    "already_failing_on_base": [
+     "tqdm.tests.tests_main::test_main",
+     "tqdm.tests.tests_pandas::test_pandas_setup",
+     "tqdm.tests.tests_pandas::test_pandas_rolling_expanding",
+     "tqdm.tests.tests_pandas::test_pandas_series",
+     "tqdm.tests.tests_pandas::test_pandas_data_frame",
+     "tqdm.tests.tests_pandas::test_pandas_groupby_apply",
+     "tqdm.tests.tests_pandas::test_pandas_leave",
+     "tqdm.tests.tests_pandas::test_pandas_apply_args_deprecation",
+     "tqdm.tests.tests_pandas::test_pandas_deprecation",
+     "tqdm.tests.tests_perf::test_iter_overhead_simplebar_hard",
+     "tqdm.tests.tests_synchronisation::test_monitoring_and_cleanup",
+     "tqdm.tests.tests_synchronisation::test_monitoring_multi",
+     "tqdm.tests.tests_tqdm::test_leave_option",
+     "tqdm.tests.tests_tqdm::test_ascii",
+     "tqdm.tests.tests_tqdm::test_close",
+     "tqdm.tests.tests_tqdm::test_bar_format",
+     "tqdm.tests.tests_tqdm::test_position"
+    ],
+    "unstable": [
+     "tqdm.tests.tests_perf::test_manual_overhead_simplebar_hard"
+    ],
+    "suite_scope": "full suite",
+    "messages": {}
+   },
+   "output_excerpt": "escaping them using repr()\n  - 'A'\n  + '\\n'\nFAILED tqdm/tests/tests_tqdm.py::test_ascii - AssertionError: assert '7%|6' in '  0%|          | 0/15 [00:00<?, ?it/s]\\x1b[A\\x1b[A\\x1b[A\\n\\n\\n'\nFAILED tqdm/tests/tests_tqdm.py::test_close - AssertionError: assert 4 == 1\n +  where 4 = len({<weakref at 0x71df3c0e62f0; to 'tqdm' at 0x71df3c26b610>, <weakref at 0x71df50cacae0; to 'tqdm' at 0x71df3c0be650>, <weakref at 0x71df3c0e7010; to 'tqdm' at 0x71df3c0c4190>, <weakref at 0x71df3c1419e0; to 'tqdm' at 0x71df3c0c7810>})\n +    where {<weakref at 0x71df3c0e62f0; to 'tqdm' at 0x71df3c26b610>, <weakref at 0x71df50cacae0; to 'tqdm' at 0x71df3c0be650>, <weakref at 0x71df3c0e7010; to 'tqdm' at 0x71df3c0c4190>, <weakref at 0x71df3c1419e0; to 'tqdm' at 0x71df3c0c7810>} = tqdm._instances\nFAILED tqdm/tests/tests_tqdm.py::test_bar_format - AssertionError: assert '\\r  0%|          |0/2-0/20.0None?it/s00:00?\\r' in '\\n\\n\\n\\n\\r  0%|          |0/2-0/20.0None?it/s00:00?\\x1b[A\\x1b[A\\x1b[A\\x1b[A\\n\\n\\n\\n\\r100%|##########|2/2-2/2100.0186413.51111111112186413.51it/s00:0000:00\\x1b[A\\x1b[A\\x1b[A\\x1b[A'\nFAILED tqdm/tests/tests_tqdm.py::test_position - AssertionError: Got => Expected\n\"'\\n\\rpos0 bar:   0%|          | 0/10 [00:00<?, ?it/s]\\x1b[A'\" => \"'\\rpos0 bar:   0%'\"\n\"'\\n\\n\\rpos1 bar:   0%|          | 0/10 [00:00<?, ?it/s]\\x1b[A\\x1b[A'\" => \"'\\n\\rpos1 bar:   0%'\"\n\"'\\n\\n\\n\\rpos2 bar:   0%|          | 0/10 [00:00<?, ?it/s]\\x1b[A\\x1b[A\\x1b[A'\" => \"'\\n\\n\\rpos2 bar:   0%'\"\n18 failed, 55 passed, 2 warnings in 20.92s\n",
+   "output_sha256": "fc1166838c86b5d82a738c1b7b446f8c3e8ef3eeb99bbe8352df0743fff70477",
+   "duration_s": 21.33,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T11:32:24Z"
+  },
+  {
+   "evidence_id": "E4",
+   "kind": "mutate",
+   "inputs": {
+    "ref": "5da4d2cb1230834d9c2f9fd6dcb6c1fa73844f12",
+    "files_lines": {
+     "tqdm/_tqdm.py": [
+      323
+     ]
+    }
+   },
+   "command": null,
+   "result": {
+    "mutants": [],
+    "baseline": "fail"
+   },
+   "output_excerpt": "escaping them using repr()\n  - 'A'\n  + '\\n'\nFAILED tqdm/tests/tests_tqdm.py::test_ascii - AssertionError: assert '7%|6' in '  0%|          | 0/15 [00:00<?, ?it/s]\\x1b[A\\x1b[A\\x1b[A\\n\\n\\n'\nFAILED tqdm/tests/tests_tqdm.py::test_close - AssertionError: assert 4 == 1\n +  where 4 = len({<weakref at 0x754e493657b0; to 'tqdm' at 0x754e349f1bd0>, <weakref at 0x754e34a21cb0; to 'tqdm' at 0x754e348e8810>, <weakref at 0x754e34872b60; to 'tqdm' at 0x754e348531d0>, <weakref at 0x754e34891800; to 'tqdm' at 0x754e34846890>})\n +    where {<weakref at 0x754e493657b0; to 'tqdm' at 0x754e349f1bd0>, <weakref at 0x754e34a21cb0; to 'tqdm' at 0x754e348e8810>, <weakref at 0x754e34872b60; to 'tqdm' at 0x754e348531d0>, <weakref at 0x754e34891800; to 'tqdm' at 0x754e34846890>} = tqdm._instances\nFAILED tqdm/tests/tests_tqdm.py::test_bar_format - AssertionError: assert '\\r  0%|          |0/2-0/20.0None?it/s00:00?\\r' in '\\n\\n\\n\\n\\r  0%|          |0/2-0/20.0None?it/s00:00?\\x1b[A\\x1b[A\\x1b[A\\x1b[A\\n\\n\\n\\n\\r100%|##########|2/2-2/2100.0186413.51111111112186413.51it/s00:0000:00\\x1b[A\\x1b[A\\x1b[A\\x1b[A'\nFAILED tqdm/tests/tests_tqdm.py::test_position - AssertionError: Got => Expected\n\"'\\n\\rpos0 bar:   0%|          | 0/10 [00:00<?, ?it/s]\\x1b[A'\" => \"'\\rpos0 bar:   0%'\"\n\"'\\n\\n\\rpos1 bar:   0%|          | 0/10 [00:00<?, ?it/s]\\x1b[A\\x1b[A'\" => \"'\\n\\rpos1 bar:   0%'\"\n\"'\\n\\n\\n\\rpos2 bar:   0%|          | 0/10 [00:00<?, ?it/s]\\x1b[A\\x1b[A\\x1b[A'\" => \"'\\n\\n\\rpos2 bar:   0%'\"\n18 failed, 55 passed, 2 warnings in 20.91s\n",
+   "output_sha256": "4683540165bb86bb5cebee4a991ed067788d1864c902aa2ff53c14be5fb84247",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "tests do not pass before mutation",
+   "created_at": "2026-11-30T11:32:46Z"
+  },
+  {
+   "evidence_id": "E5",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "a36edc2f83ceaf7f1c3064ffbfdb5c96f03de8d5",
+    "head": "5da4d2cb1230834d9c2f9fd6dcb6c1fa73844f12",
+    "source": "agent",
+    "rejected": [
+     "tqdm._tqdm.tqdm.format_meter(n=5,total=None,elapsed=1,unit=': only module-level functions defined in this repository can be called"
+    ],
+    "contracts": [
+     {
+      "call": "tqdm._tqdm.tqdm.format_meter(n=5,total=None,elapsed=1,unit='B',unit_scale=2,rate=None,postfix='',unit_divisor=1000)",
+      "expect": "no_error"
+     }
+    ]
+   },
+   "command": null,
+   "result": {
+    "contracts": []
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no valid contract: tqdm._tqdm.tqdm.format_meter(n=5,total=None,elapsed=1,unit=': only module-level functions defined in this repository can be called",
+   "created_at": "2026-11-30T11:33:48Z"
+  },
+  {
+   "evidence_id": "E6",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "a36edc2f83ceaf7f1c3064ffbfdb5c96f03de8d5",
+    "head": "5da4d2cb1230834d9c2f9fd6dcb6c1fa73844f12",
+    "source": "agent",
+    "rejected": [
+     "tqdm.format_meter(n=5,total=None,elapsed=1,unit='B',unit_sca: only module-level functions defined in this repository can be called"
+    ],
+    "contracts": [
+     {
+      "call": "tqdm.format_meter(n=5,total=None,elapsed=1,unit='B',unit_scale=2,rate=None,postfix='',unit_divisor=1000)",
+      "expect": "no_error"
+     }
+    ]
+   },
+   "command": null,
+   "result": {
+    "contracts": []
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no valid contract: tqdm.format_meter(n=5,total=None,elapsed=1,unit='B',unit_sca: only module-level functions defined in this repository can be called",
+   "created_at": "2026-11-30T11:34:06Z"
+  },
+  {
+   "evidence_id": "E7",
+   "kind": "solver_diff",
+   "inputs": {
+    "base": "a36edc2f83ceaf7f1c3064ffbfdb5c96f03de8d5",
+    "head": "5da4d2cb1230834d9c2f9fd6dcb6c1fa73844f12",
+    "targets": [
+     {
+      "func": "tqdm._tqdm.tqdm.format_meter",
+      "types": {
+       "n": "int",
+       "total": "Optional[int]",
+       "elapsed": "float",
+       "ncols": "Optional[int]",
+       "prefix": "str",
+       "ascii": "bool",
+       "unit": "str",
+       "unit_scale": "float",
+       "rate": "Optional[float]",
+       "bar_format": "Optional[str]",
+       "postfix": "Optional[str]",
+       "unit_divisor": "float"
+      }
+     }
+    ]
+   },
+   "command": null,
+   "result": {
+    "results": [
+     {
+      "func": "format_meter",
+      "module": "tqdm._tqdm.tqdm",
+      "difference": false,
+      "skipped": "function is not defined in both versions of this repository"
+     }
+    ],
+    "contracts_evidence": null,
+    "confirmed": []
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T11:34:49Z"
+  },
+  {
+   "evidence_id": "E8",
+   "kind": "shadow_replay",
+   "inputs": {
+    "base": "a36edc2f83ceaf7f1c3064ffbfdb5c96f03de8d5",
+    "head": "5da4d2cb1230834d9c2f9fd6dcb6c1fa73844f12",
+    "targets": []
+   },
+   "command": null,
+   "result": {
+    "recorded": {}
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no changed module-level Python function",
+   "created_at": "2026-11-30T11:37:40Z"
+  }
+ ]
+}

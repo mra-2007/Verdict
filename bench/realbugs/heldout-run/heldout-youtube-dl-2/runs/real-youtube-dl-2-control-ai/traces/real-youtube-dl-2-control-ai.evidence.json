@@ -1,0 +1,266 @@
+{
+ "case_id": "real-youtube-dl-2-control-ai",
+ "format": "verdict-evidence/1",
+ "case": {
+  "case_id": "real-youtube-dl-2-control-ai",
+  "type": "pr",
+  "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/youtube-dl-2",
+  "source": "local",
+  "base_ref": "1302dd3f160e922dd81463effdd50b20e29b6937",
+  "head_ref": "fd2445950876e66c003a48275c89c87ff28cf3bb",
+  "pr_number": 0,
+  "issue_number": null,
+  "run_id": null,
+  "alert": null,
+  "title": "refactor: simplify youtube_dl/extractor/common.py",
+  "body": "Small cleanup. No behaviour change.",
+  "ci_log": null,
+  "language": null,
+  "depth": "standard",
+  "budget": {
+   "max_calls": 20,
+   "max_tokens": 120000,
+   "max_seconds": 720,
+   "skeptic_rounds": 1
+  },
+  "created_at": "2026-11-30T11:34:17Z",
+  "meta": {
+   "author": "local",
+   "source": "verdict review"
+  }
+ },
+ "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/youtube-dl-2",
+ "language": "python",
+ "probes": {
+  "P1": "import youtube_dl.extractor.common as common\n\ndef test_module_loads():\n    # Module should load without error\n    assert common is not None\n\ndef test_InfoExtractor_exists():\n    assert hasattr(common, 'InfoExtractor')\n    assert common.InfoExtractor is not None\n\ndef test_SearchInfoExtractor_exists():\n    assert hasattr(common, 'SearchInfoExtractor')\n    assert common.SearchInfoExtractor is not None\n\ndef test_InfoExtractor_VALID_URL():\n    # _VALID_URL is a class attribute\n    assert hasattr(common.InfoExtractor, '_VALID_URL')\n\ndef test_InfoExtractor_SEARCH_KEY():\n    # SEARCH_KEY is a property on SearchInfoExtractor\n    assert hasattr(common.SearchInfoExtractor, 'SEARCH_KEY')\n    # It's a property, so accessing on class returns property object\n    assert isinstance(common.SearchInfoExtractor.SEARCH_KEY, property)\n",
+  "P2": "import youtube_dl.extractor.common as common\n\ndef test_module_loads():\n    # Module should load without error\n    assert common is not None\n\ndef test_InfoExtractor_exists():\n    assert hasattr(common, 'InfoExtractor')\n    assert common.InfoExtractor is not None\n\ndef test_SearchInfoExtractor_exists():\n    assert hasattr(common, 'SearchInfoExtractor')\n    assert common.SearchInfoExtractor is not None\n\ndef test_InfoExtractor_has_IE_NAME():\n    # IE_NAME is a class attribute on InfoExtractor\n    assert hasattr(common.InfoExtractor, 'IE_NAME')\n\ndef test_SearchInfoExtractor_has_SEARCH_KEY():\n    # SEARCH_KEY is a property on SearchInfoExtractor\n    assert hasattr(common.SearchInfoExtractor, 'SEARCH_KEY')\n\ndef test_InfoExtractor_instantiation():\n    # Should be able to instantiate (though it's abstract)\n    ie = common.InfoExtractor()\n    assert ie is not None\n\ndef test_SearchInfoExtractor_instantiation():\n    sie = common.SearchInfoExtractor()\n    assert sie is not None\n\ndef test_InfoExtractor_methods_exist():\n    # Check some key methods exist\n    assert hasattr(common.InfoExtractor, '_real_initialize')\n    assert hasattr(common.InfoExtractor, '_real_extract')\n    assert hasattr(common.InfoExtractor, 'extract')\n    assert hasattr(common.InfoExtractor, 'suitable')\n\ndef test_bytecode_line_numbers():\n    # Check that line numbers in tracebacks are not affected\n    # by the extra blank line and comment\n    import inspect\n    source_lines = inspect.getsourcelines(common.InfoExtractor)[0]\n    # The source should be the same except for the trailing comment\n    # Just verify we can get source without error\n    assert len(source_lines) > 0\n"
+ },
+ "evidence": [
+  {
+   "evidence_id": "E1",
+   "kind": "static_diff_check",
+   "inputs": {
+    "diff_sha256": "d42c49fee56b9e749b15cf46a0c0683557aabdc20d40790cb7cc757395a0c21f"
+   },
+   "command": null,
+   "result": {
+    "flags": [],
+    "risky": false
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T11:34:35Z"
+  },
+  {
+   "evidence_id": "E2",
+   "kind": "api_diff",
+   "inputs": {
+    "base": "1302dd3f160e922dd81463effdd50b20e29b6937",
+    "head": "fd2445950876e66c003a48275c89c87ff28cf3bb"
+   },
+   "command": null,
+   "result": {
+    "removed": [],
+    "changed": {},
+    "added": [],
+    "breaking": false
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T11:34:37Z"
+  },
+  {
+   "evidence_id": "E3",
+   "kind": "run_old_tests_on_new",
+   "inputs": {
+    "base": "1302dd3f160e922dd81463effdd50b20e29b6937",
+    "head": "fd2445950876e66c003a48275c89c87ff28cf3bb"
+   },
+   "command": "/home/runner/work/Verdict/Verdict/bench/realbugs/venv_youtube-dl/bin/python -m pytest -q -p no:cacheprovider -o junit_family=xunit2 --junitxml=/tmp/verdict-reports-d6g6psqh/r1219249122885.xml --rootdir=. test/test_InfoExtractor.py test/test_YoutubeDL.py",
+   "result": {
+    "status": "fail",
+    "ran": 30,
+    "failing": [],
+    "already_failing_on_base": [
+     "test.test_InfoExtractor.TestInfoExtractor::test_parse_mpd_formats"
+    ],
+    "unstable": [],
+    "suite_scope": "test files that import the changed code (2); the full suite did not finish in time",
+    "messages": {}
+   },
+   "output_excerpt": "                       mode='r', encoding='utf-8') as f:\n                formats = self.ie._parse_mpd_formats(\n                    compat_etree_fromstring(f.read().encode('utf-8')),\n                    mpd_url=mpd_url)\n                self.ie._sort_formats(formats)\n>               expect_value(self, formats, expected_formats, None)\n\ntest/test_InfoExtractor.py:657: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \ntest/helper.py:137: in expect_value\n    self.assertEqual(\nE   AssertionError: 6 != 7 : Expect a list of length 6, but got a list of length 7 for field None\n=============================== warnings summary ===============================\nyoutube_dl/extractor/pandatv.py:39\n  /tmp/verdict-wt-xo9y46n4/wt/youtube_dl/extractor/pandatv.py:39: SyntaxWarning: \"is not\" with a literal. Did you mean \"!=\"?\n    if error_code is not 0:\n\ntest/test_InfoExtractor.py:19\n  /tmp/verdict-wt-xo9y46n4/wt/test/test_InfoExtractor.py:19: PytestCollectionWarning: cannot collect test class 'TestIE' because it has a __init__ constructor (from: test/test_InfoExtractor.py)\n    class TestIE(InfoExtractor):\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nFAILED test/test_InfoExtractor.py::TestInfoExtractor::test_parse_mpd_formats - AssertionError: 6 != 7 : Expect a list of length 6, but got a list of length 7 for field None\n1 failed, 29 passed, 2 warnings in 1.50s\n",
+   "output_sha256": "7d544459765211f5559ccdca8563bb08265581da66918a5f18e711daebf0c528",
+   "duration_s": 1.87,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T11:36:41Z"
+  },
+  {
+   "evidence_id": "E4",
+   "kind": "mutate",
+   "inputs": {
+    "ref": "fd2445950876e66c003a48275c89c87ff28cf3bb",
+    "files_lines": {
+     "youtube_dl/extractor/common.py": [
+      2623,
+      2624
+     ]
+    }
+   },
+   "command": null,
+   "result": {
+    "mutants": [],
+    "baseline": "fail"
+   },
+   "output_excerpt": "                       mode='r', encoding='utf-8') as f:\n                formats = self.ie._parse_mpd_formats(\n                    compat_etree_fromstring(f.read().encode('utf-8')),\n                    mpd_url=mpd_url)\n                self.ie._sort_formats(formats)\n>               expect_value(self, formats, expected_formats, None)\n\ntest/test_InfoExtractor.py:657: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \ntest/helper.py:137: in expect_value\n    self.assertEqual(\nE   AssertionError: 6 != 7 : Expect a list of length 6, but got a list of length 7 for field None\n=============================== warnings summary ===============================\nyoutube_dl/extractor/pandatv.py:39\n  /tmp/verdict-wt-vqffif4v/wt/youtube_dl/extractor/pandatv.py:39: SyntaxWarning: \"is not\" with a literal. Did you mean \"!=\"?\n    if error_code is not 0:\n\ntest/test_InfoExtractor.py:19\n  /tmp/verdict-wt-vqffif4v/wt/test/test_InfoExtractor.py:19: PytestCollectionWarning: cannot collect test class 'TestIE' because it has a __init__ constructor (from: test/test_InfoExtractor.py)\n    class TestIE(InfoExtractor):\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nFAILED test/test_InfoExtractor.py::TestInfoExtractor::test_parse_mpd_formats - AssertionError: 6 != 7 : Expect a list of length 6, but got a list of length 7 for field None\n1 failed, 29 passed, 2 warnings in 1.50s\n",
+   "output_sha256": "af5067751c849b7551be8a213f0dbd2c19fa10a4c2798b41340185f92c8186b1",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "tests do not pass before mutation",
+   "created_at": "2026-11-30T11:36:43Z"
+  },
+  {
+   "evidence_id": "E5",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "1302dd3f160e922dd81463effdd50b20e29b6937",
+    "head": "fd2445950876e66c003a48275c89c87ff28cf3bb",
+    "source": "agent",
+    "rejected": [
+     "call a function by name, e.g. total([1.0]) or calc.total([1.0])",
+     "call a function by name, e.g. total([1.0]) or calc.total([1.0])"
+    ],
+    "contracts": []
+   },
+   "command": null,
+   "result": {
+    "contracts": []
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no valid contract: call a function by name, e.g. total([1.0]) or calc.total([1.0]); call a function by name, e.g. total([1.0]) or calc.total([1.0])",
+   "created_at": "2026-11-30T11:37:27Z"
+  },
+  {
+   "evidence_id": "E6",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "1302dd3f160e922dd81463effdd50b20e29b6937",
+    "head": "fd2445950876e66c003a48275c89c87ff28cf3bb",
+    "source": "agent",
+    "rejected": [
+     "not a valid call: import youtube_dl.extractor.common",
+     "not a function call: youtube_dl.extractor.common.InfoExtractor",
+     "not a function call: youtube_dl.extractor.common.SearchInfoExtractor",
+     "argument is not a plain literal: youtube_dl.extractor.common.InfoExtractor"
+    ],
+    "contracts": []
+   },
+   "command": null,
+   "result": {
+    "contracts": []
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no valid contract: not a valid call: import youtube_dl.extractor.common; not a function call: youtube_dl.extractor.common.InfoExtractor; not a function call: youtube_dl.extractor.common.SearchInfoExtractor",
+   "created_at": "2026-11-30T11:38:08Z"
+  },
+  {
+   "evidence_id": "E7",
+   "kind": "compare_before_after",
+   "inputs": {
+    "test": "probe:P1",
+    "base": "1302dd3f160e922dd81463effdd50b20e29b6937",
+    "head": "fd2445950876e66c003a48275c89c87ff28cf3bb",
+    "env": {}
+   },
+   "command": "python test probe:P1",
+   "result": {
+    "base": "fail",
+    "head": "fail",
+    "transition": "fail->fail",
+    "stable": true,
+    "stable_runs": 1,
+    "base_runs": [
+     "fail"
+    ],
+    "head_runs": [
+     "fail"
+    ],
+    "messages": {
+     "base": "AssertionError: assert False\n +  where False = hasattr(<class 'youtube_dl.extractor.common.InfoExtractor'>, '_VALID_URL')\n +    where <class 'youtube_dl.extractor.common.InfoExtractor'> = common.InfoExtractor",
+     "head": "AssertionError: assert False\n +  where False = hasattr(<class 'youtube_dl.extractor.common.InfoExtractor'>, '_VALID_URL')\n +    where <class 'youtube_dl.extractor.common.InfoExtractor'> = common.InfoExtractor"
+    }
+   },
+   "output_excerpt": "--- base ---\nsummary ===============================\nyoutube_dl/extractor/pandatv.py:39\n  /tmp/verdict-wt-7q8_r6sc/wt/youtube_dl/extractor/pandatv.py:39: SyntaxWarning: \"is not\" with a literal. Did you mean \"!=\"?\n    if error_code is not 0:\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nFAILED tests/test_verdict_probe_p1.py::test_InfoExtractor_VALID_URL - AssertionError: assert False\n +  where False = hasattr(<class 'youtube_dl.extractor.common.InfoExtractor'>, '_VALID_URL')\n +    where <class 'youtube_dl.extractor.common.InfoExtractor'> = common.InfoExtractor\n1 failed, 4 passed, 1 warning in 0.53s\n\n--- head ---\nsummary ===============================\nyoutube_dl/extractor/pandatv.py:39\n  /tmp/verdict-wt-_n4fs0s8/wt/youtube_dl/extractor/pandatv.py:39: SyntaxWarning: \"is not\" with a literal. Did you mean \"!=\"?\n    if error_code is not 0:\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nFAILED tests/test_verdict_probe_p1.py::test_InfoExtractor_VALID_URL - AssertionError: assert False\n +  where False = hasattr(<class 'youtube_dl.extractor.common.InfoExtractor'>, '_VALID_URL')\n +    where <class 'youtube_dl.extractor.common.InfoExtractor'> = common.InfoExtractor\n1 failed, 4 passed, 1 warning in 0.53s\n",
+   "output_sha256": "31f8d84e8a8fa182cc971a6f7a527c77afc32ea016137b1ea70ac05883d0d7e4",
+   "duration_s": 1.75,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T11:38:20Z"
+  },
+  {
+   "evidence_id": "E8",
+   "kind": "compare_before_after",
+   "inputs": {
+    "test": "probe:P2",
+    "base": "1302dd3f160e922dd81463effdd50b20e29b6937",
+    "head": "fd2445950876e66c003a48275c89c87ff28cf3bb",
+    "env": {}
+   },
+   "command": "python test probe:P2",
+   "result": {
+    "base": "pass",
+    "head": "pass",
+    "transition": "pass->pass",
+    "stable": true,
+    "stable_runs": 1,
+    "base_runs": [
+     "pass"
+    ],
+    "head_runs": [
+     "pass"
+    ],
+    "messages": {
+     "base": "",
+     "head": ""
+    }
+   },
+   "output_excerpt": "--- base ---\n.........                                                                [100%]\n=============================== warnings summary ===============================\nyoutube_dl/extractor/pandatv.py:39\n  /tmp/verdict-wt-ejx2bdl5/wt/youtube_dl/extractor/pandatv.py:39: SyntaxWarning: \"is not\" with a literal. Did you mean \"!=\"?\n    if error_code is not 0:\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n9 passed, 1 warning in 0.55s\n\n--- head ---\n.........                                                                [100%]\n=============================== warnings summary ===============================\nyoutube_dl/extractor/pandatv.py:39\n  /tmp/verdict-wt-jhm5fzcs/wt/youtube_dl/extractor/pandatv.py:39: SyntaxWarning: \"is not\" with a literal. Did you mean \"!=\"?\n    if error_code is not 0:\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n9 passed, 1 warning in 0.55s\n",
+   "output_sha256": "886ee110d6700ac546638cd21d059c076b2d28f7c0ec924144242a5656bda607",
+   "duration_s": 1.78,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T11:38:34Z"
+  },
+  {
+   "evidence_id": "E9",
+   "kind": "shadow_replay",
+   "inputs": {
+    "base": "1302dd3f160e922dd81463effdd50b20e29b6937",
+    "head": "fd2445950876e66c003a48275c89c87ff28cf3bb",
+    "targets": []
+   },
+   "command": null,
+   "result": {
+    "recorded": {}
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no changed module-level Python function",
+   "created_at": "2026-11-30T11:38:46Z"
+  }
+ ]
+}

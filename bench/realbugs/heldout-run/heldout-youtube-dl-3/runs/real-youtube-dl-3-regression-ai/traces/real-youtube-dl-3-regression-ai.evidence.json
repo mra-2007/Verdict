@@ -1,0 +1,1914 @@
+{
+ "case_id": "real-youtube-dl-3-regression-ai",
+ "format": "verdict-evidence/1",
+ "case": {
+  "case_id": "real-youtube-dl-3-regression-ai",
+  "type": "pr",
+  "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/youtube-dl-3",
+  "source": "local",
+  "base_ref": "584a95e8472358da687aa1e517d05368c31744eb",
+  "head_ref": "f89561669e838be42736e3ab560c3f23c006b5bd",
+  "pr_number": 0,
+  "issue_number": null,
+  "run_id": null,
+  "alert": null,
+  "title": "refactor: simplify youtube_dl/utils.py",
+  "body": "Small cleanup. No behaviour change.",
+  "ci_log": null,
+  "language": null,
+  "depth": "deep",
+  "budget": {
+   "max_calls": 35,
+   "max_tokens": 220000,
+   "max_seconds": 1200,
+   "skeptic_rounds": 2
+  },
+  "created_at": "2026-11-30T11:38:30Z",
+  "meta": {
+   "author": "local",
+   "source": "verdict review"
+  }
+ },
+ "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/youtube-dl-3",
+ "language": "python",
+ "probes": {},
+ "evidence": [
+  {
+   "evidence_id": "E1",
+   "kind": "static_diff_check",
+   "inputs": {
+    "diff_sha256": "abcf023af4b78c9be917ec596578628f62d03f6efea68780e86a4aa52801d48e"
+   },
+   "command": null,
+   "result": {
+    "flags": [],
+    "risky": false
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T11:39:01Z"
+  },
+  {
+   "evidence_id": "E2",
+   "kind": "api_diff",
+   "inputs": {
+    "base": "584a95e8472358da687aa1e517d05368c31744eb",
+    "head": "f89561669e838be42736e3ab560c3f23c006b5bd"
+   },
+   "command": null,
+   "result": {
+    "removed": [],
+    "changed": {},
+    "added": [],
+    "breaking": false
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T11:39:03Z"
+  },
+  {
+   "evidence_id": "E3",
+   "kind": "run_old_tests_on_new",
+   "inputs": {
+    "base": "584a95e8472358da687aa1e517d05368c31744eb",
+    "head": "f89561669e838be42736e3ab560c3f23c006b5bd"
+   },
+   "command": "/home/runner/work/Verdict/Verdict/bench/realbugs/venv_youtube-dl/bin/python -m pytest -q -p no:cacheprovider -o junit_family=xunit2 --junitxml=/tmp/verdict-reports-2o7khbp5/r210137827661.xml --rootdir=. test/test_utils.py test/test_InfoExtractor.py test/test_YoutubeDL.py",
+   "result": {
+    "status": "pass",
+    "ran": 105,
+    "failing": [],
+    "already_failing_on_base": [],
+    "unstable": [],
+    "suite_scope": "test files that import the changed code (3); the full suite did not finish in time",
+    "messages": {}
+   },
+   "output_excerpt": "........................................................................ [ 68%]\n.................................                                        [100%]\n=============================== warnings summary ===============================\nyoutube_dl/extractor/megaphone.py:21\n  /tmp/verdict-wt-ij8hvuzp/wt/youtube_dl/extractor/megaphone.py:21: DeprecationWarning: invalid escape sequence '\\.'\n    'thumbnail': 're:^https://.*\\.png.*$',\n\nyoutube_dl/extractor/pandatv.py:39\n  /tmp/verdict-wt-ij8hvuzp/wt/youtube_dl/extractor/pandatv.py:39: SyntaxWarning: \"is not\" with a literal. Did you mean \"!=\"?\n    if error_code is not 0:\n\ntest/test_InfoExtractor.py:19\n  /tmp/verdict-wt-ij8hvuzp/wt/test/test_InfoExtractor.py:19: PytestCollectionWarning: cannot collect test class 'TestIE' because it has a __init__ constructor (from: test/test_InfoExtractor.py)\n    class TestIE(InfoExtractor):\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n105 passed, 3 warnings in 1.76s\n",
+   "output_sha256": "c8ef4618cf988b6f8772b6d1f67b27e571c89f54c86ea833c0e071de83a4a18f",
+   "duration_s": 2.18,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T11:41:06Z"
+  },
+  {
+   "evidence_id": "E4",
+   "kind": "mutate",
+   "inputs": {
+    "ref": "f89561669e838be42736e3ab560c3f23c006b5bd",
+    "files_lines": {
+     "youtube_dl/utils.py": [
+      599
+     ]
+    },
+    "test": null
+   },
+   "command": null,
+   "result": {
+    "mutants": [
+     {
+      "mutant": "youtube_dl/utils.py:599 `1` -> `2`",
+      "file": "youtube_dl/utils.py",
+      "line": 599,
+      "original": "1",
+      "replacement": "2",
+      "outcome": "killed",
+      "killed_by": [
+       "test.test_utils.TestUtil::test_unescape_html",
+       "test.test_InfoExtractor.TestInfoExtractor::test_opengraph"
+      ]
+     }
+    ],
+    "killed": 1,
+    "survived": 0,
+    "invalid": 0,
+    "survivors": []
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T11:41:11Z"
+  },
+  {
+   "evidence_id": "E5",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "584a95e8472358da687aa1e517d05368c31744eb",
+    "head": "f89561669e838be42736e3ab560c3f23c006b5bd",
+    "source": "shadow replay",
+    "rejected": [],
+    "contracts": [
+     {
+      "call": "unescapeHTML('a: b')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('a:    \"b\"')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('a\\nb')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('nice')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('foo')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('also nice')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('%20;')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('&#x2F;')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('&#47;')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('&eacute;')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('&#2013266066;')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('&period;&apos;')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('1')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('2')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('3')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('4')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('5')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('6')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('Watch this video')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('Foo')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML(\"Some video's description \")",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('http://domain.com/pic.jpg?key1=val1&amp;key2=val2')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('foo > < bar')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('foo >//< bar')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     }
+    ]
+   },
+   "command": null,
+   "result": {
+    "contracts": [
+     {
+      "call": "unescapeHTML('a: b')",
+      "expect": "same_as_base",
+      "base": "returned 'a: b'",
+      "head": "returned 'a: b'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('a:    \"b\"')",
+      "expect": "same_as_base",
+      "base": "returned 'a:    \"b\"'",
+      "head": "returned 'a:    \"b\"'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('a\\nb')",
+      "expect": "same_as_base",
+      "base": "returned 'a\\nb'",
+      "head": "returned 'a\\nb'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('nice')",
+      "expect": "same_as_base",
+      "base": "returned 'nice'",
+      "head": "returned 'nice'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('foo')",
+      "expect": "same_as_base",
+      "base": "returned 'foo'",
+      "head": "returned 'foo'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('also nice')",
+      "expect": "same_as_base",
+      "base": "returned 'also nice'",
+      "head": "returned 'also nice'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('%20;')",
+      "expect": "same_as_base",
+      "base": "returned '%20;'",
+      "head": "returned '%20;'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('&#x2F;')",
+      "expect": "same_as_base",
+      "base": "returned '/'",
+      "head": "returned '/'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('&#47;')",
+      "expect": "same_as_base",
+      "base": "returned '/'",
+      "head": "returned '/'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('&eacute;')",
+      "expect": "same_as_base",
+      "base": "returned '\u00e9'",
+      "head": "returned '\u00e9'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('&#2013266066;')",
+      "expect": "same_as_base",
+      "base": "returned '&#2013266066;'",
+      "head": "returned '&#2013266066;'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('&period;&apos;')",
+      "expect": "same_as_base",
+      "base": "returned \".'\"",
+      "head": "returned \".'\"",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('1')",
+      "expect": "same_as_base",
+      "base": "returned '1'",
+      "head": "returned '1'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('2')",
+      "expect": "same_as_base",
+      "base": "returned '2'",
+      "head": "returned '2'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('3')",
+      "expect": "same_as_base",
+      "base": "returned '3'",
+      "head": "returned '3'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('4')",
+      "expect": "same_as_base",
+      "base": "returned '4'",
+      "head": "returned '4'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('5')",
+      "expect": "same_as_base",
+      "base": "returned '5'",
+      "head": "returned '5'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('6')",
+      "expect": "same_as_base",
+      "base": "returned '6'",
+      "head": "returned '6'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('Watch this video')",
+      "expect": "same_as_base",
+      "base": "returned 'Watch this video'",
+      "head": "returned 'Watch this video'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('Foo')",
+      "expect": "same_as_base",
+      "base": "returned 'Foo'",
+      "head": "returned 'Foo'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML(\"Some video's description \")",
+      "expect": "same_as_base",
+      "base": "returned \"Some video's description \"",
+      "head": "returned \"Some video's description \"",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('http://domain.com/pic.jpg?key1=val1&amp;key2=val2')",
+      "expect": "same_as_base",
+      "base": "returned 'http://domain.com/pic.jpg?key1=val1&key2=val2'",
+      "head": "returned 'http://domain.com/pic.jpg?key1=val1&key2=val2'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('foo > < bar')",
+      "expect": "same_as_base",
+      "base": "returned 'foo > < bar'",
+      "head": "returned 'foo > < bar'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('foo >//< bar')",
+      "expect": "same_as_base",
+      "base": "returned 'foo >//< bar'",
+      "head": "returned 'foo >//< bar'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     }
+    ],
+    "broken_on_head": [],
+    "fixed_by_pr": [],
+    "changed": [],
+    "ran": 24,
+    "head_only": 0
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T11:41:48Z"
+  },
+  {
+   "evidence_id": "E6",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "584a95e8472358da687aa1e517d05368c31744eb",
+    "head": "f89561669e838be42736e3ab560c3f23c006b5bd",
+    "source": "shadow replay (amplified inputs)",
+    "rejected": [],
+    "contracts": [
+     {
+      "call": "unescapeHTML('A: B')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('a: b-X_9')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('A:    \"B\"')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('a:    \"b\"-X_9')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('A\\nB')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('a\\nb-X_9')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('NICE')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('nice-X_9')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('FOO')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('foo-X_9')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('ALSO NICE')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('also nice-X_9')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('%20;-X_9')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('&#X2F;')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('&#x2F;-X_9')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('&#47;-X_9')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('&EACUTE;')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('&eacute;-X_9')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('&#2013266066;-X_9')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('&PERIOD;&APOS;')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('&period;&apos;-X_9')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('1-X_9')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('2-X_9')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('3-X_9')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('4-X_9')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('5-X_9')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('6-X_9')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('WATCH THIS VIDEO')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('Watch this video-X_9')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('Foo-X_9')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML(\"SOME VIDEO'S DESCRIPTION \")",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML(\"Some video's description -X_9\")",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('HTTP://DOMAIN.COM/PIC.JPG?KEY1=[REDACTED]",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('http://domain.com/pic.jpg?key1=val1&amp;key2=val2-X_9')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('FOO > < BAR')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('foo > < bar-X_9')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('FOO >//< BAR')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "unescapeHTML('foo >//< bar-X_9')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     }
+    ]
+   },
+   "command": null,
+   "result": {
+    "contracts": [
+     {
+      "call": "unescapeHTML('A: B')",
+      "expect": "same_as_base",
+      "base": "returned 'A: B'",
+      "head": "returned 'A: B'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('a: b-X_9')",
+      "expect": "same_as_base",
+      "base": "returned 'a: b-X_9'",
+      "head": "returned 'a: b-X_9'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('')",
+      "expect": "same_as_base",
+      "base": "returned ''",
+      "head": "returned ''",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('A:    \"B\"')",
+      "expect": "same_as_base",
+      "base": "returned 'A:    \"B\"'",
+      "head": "returned 'A:    \"B\"'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('a:    \"b\"-X_9')",
+      "expect": "same_as_base",
+      "base": "returned 'a:    \"b\"-X_9'",
+      "head": "returned 'a:    \"b\"-X_9'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('A\\nB')",
+      "expect": "same_as_base",
+      "base": "returned 'A\\nB'",
+      "head": "returned 'A\\nB'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('a\\nb-X_9')",
+      "expect": "same_as_base",
+      "base": "returned 'a\\nb-X_9'",
+      "head": "returned 'a\\nb-X_9'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('NICE')",
+      "expect": "same_as_base",
+      "base": "returned 'NICE'",
+      "head": "returned 'NICE'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('nice-X_9')",
+      "expect": "same_as_base",
+      "base": "returned 'nice-X_9'",
+      "head": "returned 'nice-X_9'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('FOO')",
+      "expect": "same_as_base",
+      "base": "returned 'FOO'",
+      "head": "returned 'FOO'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('foo-X_9')",
+      "expect": "same_as_base",
+      "base": "returned 'foo-X_9'",
+      "head": "returned 'foo-X_9'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('ALSO NICE')",
+      "expect": "same_as_base",
+      "base": "returned 'ALSO NICE'",
+      "head": "returned 'ALSO NICE'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('also nice-X_9')",
+      "expect": "same_as_base",
+      "base": "returned 'also nice-X_9'",
+      "head": "returned 'also nice-X_9'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('%20;-X_9')",
+      "expect": "same_as_base",
+      "base": "returned '%20;-X_9'",
+      "head": "returned '%20;-X_9'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('&#X2F;')",
+      "expect": "same_as_base",
+      "base": "returned '&#X2F;'",
+      "head": "returned '&#X2F;'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('&#x2F;-X_9')",
+      "expect": "same_as_base",
+      "base": "returned '/-X_9'",
+      "head": "returned '/-X_9'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('&#47;-X_9')",
+      "expect": "same_as_base",
+      "base": "returned '/-X_9'",
+      "head": "returned '/-X_9'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('&EACUTE;')",
+      "expect": "same_as_base",
+      "base": "returned '&EACUTE;'",
+      "head": "returned '&EACUTE;'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('&eacute;-X_9')",
+      "expect": "same_as_base",
+      "base": "returned '\u00e9-X_9'",
+      "head": "returned '\u00e9-X_9'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('&#2013266066;-X_9')",
+      "expect": "same_as_base",
+      "base": "returned '&#2013266066;-X_9'",
+      "head": "returned '&#2013266066;-X_9'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('&PERIOD;&APOS;')",
+      "expect": "same_as_base",
+      "base": "returned '&PERIOD;&APOS;'",
+      "head": "returned '&PERIOD;&APOS;'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('&period;&apos;-X_9')",
+      "expect": "same_as_base",
+      "base": "returned \".'-X_9\"",
+      "head": "returned \".'-X_9\"",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('1-X_9')",
+      "expect": "same_as_base",
+      "base": "returned '1-X_9'",
+      "head": "returned '1-X_9'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('2-X_9')",
+      "expect": "same_as_base",
+      "base": "returned '2-X_9'",
+      "head": "returned '2-X_9'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('3-X_9')",
+      "expect": "same_as_base",
+      "base": "returned '3-X_9'",
+      "head": "returned '3-X_9'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('4-X_9')",
+      "expect": "same_as_base",
+      "base": "returned '4-X_9'",
+      "head": "returned '4-X_9'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('5-X_9')",
+      "expect": "same_as_base",
+      "base": "returned '5-X_9'",
+      "head": "returned '5-X_9'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('6-X_9')",
+      "expect": "same_as_base",
+      "base": "returned '6-X_9'",
+      "head": "returned '6-X_9'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('WATCH THIS VIDEO')",
+      "expect": "same_as_base",
+      "base": "returned 'WATCH THIS VIDEO'",
+      "head": "returned 'WATCH THIS VIDEO'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('Watch this video-X_9')",
+      "expect": "same_as_base",
+      "base": "returned 'Watch this video-X_9'",
+      "head": "returned 'Watch this video-X_9'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('Foo-X_9')",
+      "expect": "same_as_base",
+      "base": "returned 'Foo-X_9'",
+      "head": "returned 'Foo-X_9'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML(\"SOME VIDEO'S DESCRIPTION \")",
+      "expect": "same_as_base",
+      "base": "returned \"SOME VIDEO'S DESCRIPTION \"",
+      "head": "returned \"SOME VIDEO'S DESCRIPTION \"",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML(\"Some video's description -X_9\")",
+      "expect": "same_as_base",
+      "base": "returned \"Some video's description -X_9\"",
+      "head": "returned \"Some video's description -X_9\"",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('HTTP://DOMAIN.COM/PIC.JPG?KEY1=[REDACTED]",
+      "expect": "same_as_base",
+      "base": "returned 'HTTP://DOMAIN.COM/PIC.JPG?KEY1=[REDACTED]",
+      "head": "returned 'HTTP://DOMAIN.COM/PIC.JPG?KEY1=[REDACTED]",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('http://domain.com/pic.jpg?key1=val1&amp;key2=val2-X_9')",
+      "expect": "same_as_base",
+      "base": "returned 'http://domain.com/pic.jpg?key1=val1&key2=val2-X_9'",
+      "head": "returned 'http://domain.com/pic.jpg?key1=val1&key2=val2-X_9'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('FOO > < BAR')",
+      "expect": "same_as_base",
+      "base": "returned 'FOO > < BAR'",
+      "head": "returned 'FOO > < BAR'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('foo > < bar-X_9')",
+      "expect": "same_as_base",
+      "base": "returned 'foo > < bar-X_9'",
+      "head": "returned 'foo > < bar-X_9'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('FOO >//< BAR')",
+      "expect": "same_as_base",
+      "base": "returned 'FOO >//< BAR'",
+      "head": "returned 'FOO >//< BAR'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "unescapeHTML('foo >//< bar-X_9')",
+      "expect": "same_as_base",
+      "base": "returned 'foo >//< bar-X_9'",
+      "head": "returned 'foo >//< bar-X_9'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     }
+    ],
+    "broken_on_head": [],
+    "fixed_by_pr": [],
+    "changed": [],
+    "ran": 39,
+    "head_only": 0
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T11:41:53Z"
+  },
+  {
+   "evidence_id": "E7",
+   "kind": "shadow_replay",
+   "inputs": {
+    "base": "584a95e8472358da687aa1e517d05368c31744eb",
+    "head": "f89561669e838be42736e3ab560c3f23c006b5bd",
+    "targets": [
+     "youtube_dl.utils.unescapeHTML"
+    ]
+   },
+   "command": null,
+   "result": {
+    "recorded": {
+     "youtube_dl.utils.unescapeHTML": 24
+    },
+    "suite": "pass",
+    "untested": [],
+    "amplified_evidence": "E6",
+    "replayed": 24,
+    "amplified": 39,
+    "changed": 0,
+    "rules": {
+     "youtube_dl.utils.unescapeHTML": [
+      "never raises",
+      "always returns str"
+     ]
+    },
+    "differences": [],
+    "contracts_evidence": "E5"
+   },
+   "output_excerpt": "........................................................................ [ 68%]\n.................................                                        [100%]\n=============================== warnings summary ===============================\nyoutube_dl/extractor/megaphone.py:21\n  /tmp/verdict-wt-0z3wk6ci/wt/youtube_dl/extractor/megaphone.py:21: DeprecationWarning: invalid escape sequence '\\.'\n    'thumbnail': 're:^https://.*\\.png.*$',\n\nyoutube_dl/extractor/pandatv.py:39\n  /tmp/verdict-wt-0z3wk6ci/wt/youtube_dl/extractor/pandatv.py:39: SyntaxWarning: \"is not\" with a literal. Did you mean \"!=\"?\n    if error_code is not 0:\n\ntest/test_InfoExtractor.py:19\n  /tmp/verdict-wt-0z3wk6ci/wt/test/test_InfoExtractor.py:19: PytestCollectionWarning: cannot collect test class 'TestIE' because it has a __init__ constructor (from: test/test_InfoExtractor.py)\n    class TestIE(InfoExtractor):\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n105 passed, 3 warnings in 2.18s\n",
+   "output_sha256": "330c2594906c9b800fe23aa7404a393fb9af5ee9d8cac4d68d119d2995692459",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T11:41:53Z"
+  },
+  {
+   "evidence_id": "E8",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "584a95e8472358da687aa1e517d05368c31744eb",
+    "head": "f89561669e838be42736e3ab560c3f23c006b5bd",
+    "source": "fallback (code, no AI)",
+    "rejected": [],
+    "contracts": [
+     {
+      "call": "youtube_dl.utils.unescapeHTML('&([^&;]+;)')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML('&([^;]+;)')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML([])",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML([0])",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML([1])",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML([1.005])",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML([1.006])",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML([2.675])",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML([0.125, 0.375])",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML([49.99])",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML([50])",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML([60])",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML([-1])",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML(0)",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML(1)",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML(-1)",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML(0.5)",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML(1.005)",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML(2.675)",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML(50)",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML(None)",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML('')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML('a')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML('Hello World, a long title')",
+      "expect": "same_as_base",
+      "module": "youtube_dl.utils"
+     }
+    ]
+   },
+   "command": null,
+   "result": {
+    "contracts": [
+     {
+      "call": "youtube_dl.utils.unescapeHTML('&([^&;]+;)')",
+      "expect": "same_as_base",
+      "base": "returned '&([^&;]+;)'",
+      "head": "returned '&([^&;]+;)'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML('&([^;]+;)')",
+      "expect": "same_as_base",
+      "base": "returned '&([^;]+;)'",
+      "head": "returned '&([^;]+;)'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML([])",
+      "expect": "same_as_base",
+      "base": "raised AssertionError",
+      "head": "raised AssertionError",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": "AssertionError",
+      "base_error": "AssertionError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML([0])",
+      "expect": "same_as_base",
+      "base": "raised AssertionError",
+      "head": "raised AssertionError",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": "AssertionError",
+      "base_error": "AssertionError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML([1])",
+      "expect": "same_as_base",
+      "base": "raised AssertionError",
+      "head": "raised AssertionError",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": "AssertionError",
+      "base_error": "AssertionError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML([1.005])",
+      "expect": "same_as_base",
+      "base": "raised AssertionError",
+      "head": "raised AssertionError",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": "AssertionError",
+      "base_error": "AssertionError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML([1.006])",
+      "expect": "same_as_base",
+      "base": "raised AssertionError",
+      "head": "raised AssertionError",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": "AssertionError",
+      "base_error": "AssertionError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML([2.675])",
+      "expect": "same_as_base",
+      "base": "raised AssertionError",
+      "head": "raised AssertionError",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": "AssertionError",
+      "base_error": "AssertionError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML([0.125, 0.375])",
+      "expect": "same_as_base",
+      "base": "raised AssertionError",
+      "head": "raised AssertionError",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": "AssertionError",
+      "base_error": "AssertionError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML([49.99])",
+      "expect": "same_as_base",
+      "base": "raised AssertionError",
+      "head": "raised AssertionError",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": "AssertionError",
+      "base_error": "AssertionError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML([50])",
+      "expect": "same_as_base",
+      "base": "raised AssertionError",
+      "head": "raised AssertionError",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": "AssertionError",
+      "base_error": "AssertionError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML([60])",
+      "expect": "same_as_base",
+      "base": "raised AssertionError",
+      "head": "raised AssertionError",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": "AssertionError",
+      "base_error": "AssertionError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML([-1])",
+      "expect": "same_as_base",
+      "base": "raised AssertionError",
+      "head": "raised AssertionError",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": "AssertionError",
+      "base_error": "AssertionError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML(0)",
+      "expect": "same_as_base",
+      "base": "raised AssertionError",
+      "head": "raised AssertionError",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": "AssertionError",
+      "base_error": "AssertionError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML(1)",
+      "expect": "same_as_base",
+      "base": "raised AssertionError",
+      "head": "raised AssertionError",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": "AssertionError",
+      "base_error": "AssertionError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML(-1)",
+      "expect": "same_as_base",
+      "base": "raised AssertionError",
+      "head": "raised AssertionError",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": "AssertionError",
+      "base_error": "AssertionError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML(0.5)",
+      "expect": "same_as_base",
+      "base": "raised AssertionError",
+      "head": "raised AssertionError",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": "AssertionError",
+      "base_error": "AssertionError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML(1.005)",
+      "expect": "same_as_base",
+      "base": "raised AssertionError",
+      "head": "raised AssertionError",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": "AssertionError",
+      "base_error": "AssertionError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML(2.675)",
+      "expect": "same_as_base",
+      "base": "raised AssertionError",
+      "head": "raised AssertionError",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": "AssertionError",
+      "base_error": "AssertionError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML(50)",
+      "expect": "same_as_base",
+      "base": "raised AssertionError",
+      "head": "raised AssertionError",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": "AssertionError",
+      "base_error": "AssertionError",
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML(None)",
+      "expect": "same_as_base",
+      "base": "returned None",
+      "head": "returned None",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML('')",
+      "expect": "same_as_base",
+      "base": "returned ''",
+      "head": "returned ''",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML('a')",
+      "expect": "same_as_base",
+      "base": "returned 'a'",
+      "head": "returned 'a'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     },
+     {
+      "call": "youtube_dl.utils.unescapeHTML('Hello World, a long title')",
+      "expect": "same_as_base",
+      "base": "returned 'Hello World, a long title'",
+      "head": "returned 'Hello World, a long title'",
+      "ran": true,
+      "module": "youtube_dl.utils",
+      "func": "unescapeHTML",
+      "head_error": null,
+      "base_error": null,
+      "holds_base": true,
+      "holds_head": true,
+      "changed": false
+     }
+    ],
+    "broken_on_head": [],
+    "fixed_by_pr": [],
+    "changed": [],
+    "ran": 24,
+    "head_only": 0
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T11:42:00Z"
+  }
+ ]
+}

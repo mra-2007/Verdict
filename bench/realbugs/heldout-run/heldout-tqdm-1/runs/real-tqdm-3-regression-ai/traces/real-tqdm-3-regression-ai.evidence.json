@@ -1,0 +1,459 @@
+{
+ "case_id": "real-tqdm-3-regression-ai",
+ "format": "verdict-evidence/1",
+ "case": {
+  "case_id": "real-tqdm-3-regression-ai",
+  "type": "pr",
+  "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/tqdm-3",
+  "source": "local",
+  "base_ref": "964257676c11acfa7083a4600906b1cd242cf42f",
+  "head_ref": "483ad28ae412398d8a25b10b60f66b322ff92b98",
+  "pr_number": 0,
+  "issue_number": null,
+  "run_id": null,
+  "alert": null,
+  "title": "refactor: simplify tqdm/_tqdm.py",
+  "body": "Small cleanup. No behaviour change.",
+  "ci_log": null,
+  "language": null,
+  "depth": "deep",
+  "budget": {
+   "max_calls": 35,
+   "max_tokens": 220000,
+   "max_seconds": 1200,
+   "skeptic_rounds": 2
+  },
+  "created_at": "2026-11-30T11:16:35Z",
+  "meta": {
+   "author": "local",
+   "source": "verdict review"
+  }
+ },
+ "repo": "/home/runner/work/Verdict/Verdict/bench/realbugs/work/tqdm-3",
+ "language": "python",
+ "probes": {
+  "P1": "def test_tqdm_bool_behavior():\n    from tqdm._tqdm import tqdm\n    # case 1: total > 0 should be True in base, but default truthiness in head is True as well (no change)\n    assert bool(tqdm(total=10)) is True\n    # case 2: total == 0 should be False in base, but True in head (change)\n    assert bool(tqdm(total=0)) is False\n    # case 3: iterable empty should be False in base, but True in head (change)\n    assert bool(tqdm(iterable=[])) is False\n    # case 4: no total and no iterable should raise TypeError in base, but be True in head (change)\n    try:\n        bool(tqdm())\n    except TypeError:\n        raised = True\n    else:\n        raised = False\n    assert raised is True\n",
+  "P2": "import pytest\nfrom tqdm import tqdm\n\ndef test_bool_total_zero():\n    \"\"\"Test truthiness of tqdm with total=0\"\"\"\n    pbar = tqdm(total=0)\n    result = bool(pbar)\n    # Old behavior: __bool__ returns total > 0 = False\n    # New behavior: __len__ returns 0, bool(0) = False\n    assert result == False\n\ndef test_bool_total_positive():\n    \"\"\"Test truthiness of tqdm with total=5\"\"\"\n    pbar = tqdm(total=5)\n    result = bool(pbar)\n    # Old behavior: __bool__ returns total > 0 = True\n    # New behavior: __len__ returns 5, bool(5) = True\n    assert result == True\n\ndef test_bool_empty_iterable():\n    \"\"\"Test truthiness of tqdm with empty iterable\"\"\"\n    pbar = tqdm(iterable=[])\n    result = bool(pbar)\n    # Old behavior: __bool__ returns bool(iterable) = False\n    # New behavior: __len__ returns 0, bool(0) = False\n    assert result == False\n\ndef test_bool_nonempty_iterable():\n    \"\"\"Test truthiness of tqdm with non-empty iterable\"\"\"\n    pbar = tqdm(iterable=[1, 2, 3])\n    result = bool(pbar)\n    # Old behavior: __bool__ returns bool(iterable) = True\n    # New behavior: __len__ returns 3, bool(3) = True\n    assert result == True\n\ndef test_bool_no_iterable_no_total():\n    \"\"\"Test truthiness of tqdm with no iterable and no total\"\"\"\n    pbar = tqdm()\n    # Old behavior: __bool__ raises TypeError\n    # New behavior: __len__ returns None, bool(None) = False\n    try:\n        result = bool(pbar)\n        # If no exception, new behavior returns False\n        assert result == False\n    except TypeError:\n        # Old behavior raises TypeError\n        pass\n\ndef test_bool_iterable_no_len():\n    \"\"\"Test truthiness of tqdm with iterable that has no __len__\"\"\"\n    def gen():\n        yield 1\n        yield 2\n    pbar = tqdm(iterable=gen())\n    # Old behavior: __bool__ returns bool(iterable) = True (generator is truthy)\n    # New behavior: __len__ returns None (no __len__, no shape), bool(None) = False\n    result = bool(pbar)\n    # This is a behavior change!\n    assert result == True  # Old behavior expected\n",
+  "P3": "import pytest\nimport tqdm\n\n\ndef test_bool_no_iterable_no_total_error_message():\n    \"\"\"Test that tqdm() with no iterable and no total raises TypeError with specific message.\"\"\"\n    pbar = tqdm.tqdm()\n    try:\n        bool(pbar)\n        assert False, \"Expected TypeError\"\n    except TypeError as e:\n        # Old behavior: 'Boolean cast is undefined for tqdm objects that have no iterable or total'\n        # New behavior: 'NoneType object cannot be interpreted as an integer'\n        error_msg = str(e)\n        print(f\"Error message: {error_msg}\")\n        # This test will pass on base (old message) and fail on head (new message)\n        assert 'Boolean cast is undefined' in error_msg\n\n\ndef test_bool_generator_no_total_error_message():\n    \"\"\"Test that tqdm(generator) with no total raises TypeError on head but returned True on base.\"\"\"\n    def gen():\n        yield 1\n        yield 2\n    pbar = tqdm.tqdm(gen())\n    try:\n        result = bool(pbar)\n        # Old behavior: returns True (bool(generator) is True)\n        # New behavior: raises TypeError\n        print(f\"Bool result: {result}\")\n        assert result is True\n    except TypeError as e:\n        # New behavior raises TypeError\n        error_msg = str(e)\n        print(f\"Error message: {error_msg}\")\n        assert False, f\"Expected True, got TypeError: {error_msg}\"",
+  "P4": "import pytest\nfrom tqdm import tqdm\n\ndef test_bool_total_zero():\n    \"\"\"tqdm with total=0 should be falsy (empty)\"\"\"\n    pbar = tqdm(total=0)\n    assert bool(pbar) == False\n    pbar.close()\n\ndef test_bool_total_positive():\n    \"\"\"tqdm with total>0 should be truthy\"\"\"\n    pbar = tqdm(total=5)\n    assert bool(pbar) == True\n    pbar.close()\n\ndef test_bool_empty_list():\n    \"\"\"tqdm with empty list should be falsy\"\"\"\n    pbar = tqdm([])\n    assert bool(pbar) == False\n    pbar.close()\n\ndef test_bool_nonempty_list():\n    \"\"\"tqdm with non-empty list should be truthy\"\"\"\n    pbar = tqdm([1,2,3])\n    assert bool(pbar) == True\n    pbar.close()\n\ndef test_bool_generator_no_total():\n    \"\"\"tqdm with generator and no total - behavior changed\"\"\"\n    pbar = tqdm((x for x in range(3)))\n    # On base: __bool__ returns True (has iterable)\n    # On head: TypeError because __len__ is called on generator\n    try:\n        result = bool(pbar)\n        pbar.close()\n        return result\n    except TypeError:\n        pbar.close()\n        raise\n\ndef test_bool_no_iterable_no_total():\n    \"\"\"tqdm with no iterable and no total - behavior changed\"\"\"\n    pbar = tqdm()\n    # On base: __bool__ returns False (no iterable, no total)\n    # On head: TypeError because __len__ is called on None\n    try:\n        result = bool(pbar)\n        pbar.close()\n        return result\n    except TypeError:\n        pbar.close()\n        raise\n"
+ },
+ "evidence": [
+  {
+   "evidence_id": "E1",
+   "kind": "static_diff_check",
+   "inputs": {
+    "diff_sha256": "caa84e7ed05a58004b9b80627d8e87bc14df87bee0374217bc0226f2af02b7eb"
+   },
+   "command": null,
+   "result": {
+    "flags": [],
+    "risky": false
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T11:16:58Z"
+  },
+  {
+   "evidence_id": "E2",
+   "kind": "api_diff",
+   "inputs": {
+    "base": "964257676c11acfa7083a4600906b1cd242cf42f",
+    "head": "483ad28ae412398d8a25b10b60f66b322ff92b98"
+   },
+   "command": null,
+   "result": {
+    "removed": [],
+    "changed": {},
+    "added": [],
+    "breaking": false
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T11:16:58Z"
+  },
+  {
+   "evidence_id": "E3",
+   "kind": "run_old_tests_on_new",
+   "inputs": {
+    "base": "964257676c11acfa7083a4600906b1cd242cf42f",
+    "head": "483ad28ae412398d8a25b10b60f66b322ff92b98"
+   },
+   "command": "/home/runner/work/Verdict/Verdict/bench/realbugs/venv_tqdm/bin/python -m pytest -q -p no:cacheprovider -o junit_family=xunit2 --junitxml=/tmp/verdict-reports-xqm3615m/r77665188243.xml --rootdir=. tqdm/tests/tests_main.py tqdm/tests/tests_pandas.py tqdm/tests/tests_perf.py tqdm/tests/tests_synchronisation.py tqdm/tests/tests_tqdm.py tqdm/tests/tests_version.py",
+   "result": {
+    "status": "fail",
+    "ran": 78,
+    "failing": [],
+    "already_failing_on_base": [
+     "tqdm.tests.tests_main::test_main",
+     "tqdm.tests.tests_pandas::test_pandas_setup",
+     "tqdm.tests.tests_pandas::test_pandas_rolling_expanding",
+     "tqdm.tests.tests_pandas::test_pandas_series",
+     "tqdm.tests.tests_pandas::test_pandas_data_frame",
+     "tqdm.tests.tests_pandas::test_pandas_groupby_apply",
+     "tqdm.tests.tests_pandas::test_pandas_leave",
+     "tqdm.tests.tests_pandas::test_pandas_apply_args_deprecation",
+     "tqdm.tests.tests_pandas::test_pandas_deprecation",
+     "tqdm.tests.tests_synchronisation::test_monitoring_and_cleanup",
+     "tqdm.tests.tests_synchronisation::test_monitoring_multi",
+     "tqdm.tests.tests_tqdm::test_leave_option",
+     "tqdm.tests.tests_tqdm::test_ascii",
+     "tqdm.tests.tests_tqdm::test_close",
+     "tqdm.tests.tests_tqdm::test_bar_format",
+     "tqdm.tests.tests_tqdm::test_position"
+    ],
+    "unstable": [],
+    "suite_scope": "full suite",
+    "messages": {}
+   },
+   "output_excerpt": "t/s].miniters\nFAILED tqdm/tests/tests_tqdm.py::test_leave_option - AssertionError: assert '\\n' == 'A'\n  \n  Strings contain only whitespace, escaping them using repr()\n  - 'A'\n  + '\\n'\nFAILED tqdm/tests/tests_tqdm.py::test_ascii - AssertionError: assert '7%|6' in '  0%|          | 0/15 [00:00<?, ?it/s]\\x1b[A\\x1b[A\\n\\n'\nFAILED tqdm/tests/tests_tqdm.py::test_close - AssertionError: assert 3 == 1\n +  where 3 = len({<weakref at 0x734585317150; to 'tqdm' at 0x7345854ec750>, <weakref at 0x7345866af380; to 'tqdm' at 0x7345854e6bd0>, <weakref at 0x7345853e3bf0; to 'tqdm' at 0x7345854e6250>})\n +    where {<weakref at 0x734585317150; to 'tqdm' at 0x7345854ec750>, <weakref at 0x7345866af380; to 'tqdm' at 0x7345854e6bd0>, <weakref at 0x7345853e3bf0; to 'tqdm' at 0x7345854e6250>} = tqdm._instances\nFAILED tqdm/tests/tests_tqdm.py::test_bar_format - AssertionError: assert '\\r  0%|          |0/2-0/20.0None?it/s00:00?\\r' in '\\n\\n\\n\\r  0%|          |0/2-0/20.0None?it/s00:00?\\x1b[A\\x1b[A\\x1b[A\\n\\n\\n\\r100%|##########|2/2-2/2100.0182361.04347826086182361.04it/s00:0000:00\\x1b[A\\x1b[A\\x1b[A'\nFAILED tqdm/tests/tests_tqdm.py::test_position - AssertionError: Got => Expected\n\"'\\n\\rpos0 bar:   0%|          | 0/10 [00:00<?, ?it/s]\\x1b[A'\" => \"'\\rpos0 bar:   0%'\"\n\"'\\n\\n\\rpos1 bar:   0%|          | 0/10 [00:00<?, ?it/s]\\x1b[A\\x1b[A'\" => \"'\\n\\rpos1 bar:   0%'\"\n\"'\\n\\n\\n\\rpos2 bar:   0%|          | 0/10 [00:00<?, ?it/s]\\x1b[A\\x1b[A\\x1b[A'\" => \"'\\n\\n\\rpos2 bar:   0%'\"\n16 failed, 62 passed, 2 warnings in 21.08s\n",
+   "output_sha256": "3c4714f2c04e90f05da4c050ae6aae24cd4e58613f3af562ab6e6ef8dfc473b8",
+   "duration_s": 21.5,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T11:17:42Z"
+  },
+  {
+   "evidence_id": "E4",
+   "kind": "mutate",
+   "inputs": {
+    "ref": "483ad28ae412398d8a25b10b60f66b322ff92b98",
+    "files_lines": {}
+   },
+   "command": null,
+   "result": {
+    "mutants": [],
+    "baseline": "fail"
+   },
+   "output_excerpt": "t/s].miniters\nFAILED tqdm/tests/tests_tqdm.py::test_leave_option - AssertionError: assert '\\n' == 'A'\n  \n  Strings contain only whitespace, escaping them using repr()\n  - 'A'\n  + '\\n'\nFAILED tqdm/tests/tests_tqdm.py::test_ascii - AssertionError: assert '7%|6' in '  0%|          | 0/15 [00:00<?, ?it/s]\\x1b[A\\x1b[A\\n\\n'\nFAILED tqdm/tests/tests_tqdm.py::test_close - AssertionError: assert 3 == 1\n +  where 3 = len({<weakref at 0x732d40cf3600; to 'tqdm' at 0x732d40ccac90>, <weakref at 0x732d40cf2610; to 'tqdm' at 0x732d40cc2cd0>, <weakref at 0x732d40ccfc90; to 'tqdm' at 0x732d40cc2490>})\n +    where {<weakref at 0x732d40cf3600; to 'tqdm' at 0x732d40ccac90>, <weakref at 0x732d40cf2610; to 'tqdm' at 0x732d40cc2cd0>, <weakref at 0x732d40ccfc90; to 'tqdm' at 0x732d40cc2490>} = tqdm._instances\nFAILED tqdm/tests/tests_tqdm.py::test_bar_format - AssertionError: assert '\\r  0%|          |0/2-0/20.0None?it/s00:00?\\r' in '\\n\\n\\n\\r  0%|          |0/2-0/20.0None?it/s00:00?\\x1b[A\\x1b[A\\x1b[A\\n\\n\\n\\r100%|##########|2/2-2/2100.0186413.51111111112186413.51it/s00:0000:00\\x1b[A\\x1b[A\\x1b[A'\nFAILED tqdm/tests/tests_tqdm.py::test_position - AssertionError: Got => Expected\n\"'\\n\\rpos0 bar:   0%|          | 0/10 [00:00<?, ?it/s]\\x1b[A'\" => \"'\\rpos0 bar:   0%'\"\n\"'\\n\\n\\rpos1 bar:   0%|          | 0/10 [00:00<?, ?it/s]\\x1b[A\\x1b[A'\" => \"'\\n\\rpos1 bar:   0%'\"\n\"'\\n\\n\\n\\rpos2 bar:   0%|          | 0/10 [00:00<?, ?it/s]\\x1b[A\\x1b[A\\x1b[A'\" => \"'\\n\\n\\rpos2 bar:   0%'\"\n16 failed, 62 passed, 2 warnings in 20.93s\n",
+   "output_sha256": "f4167c5ddcf1934f17934c32d2b9f8303d16bb1b4a043e20f7ca03909b087b71",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "tests do not pass before mutation",
+   "created_at": "2026-11-30T11:18:04Z"
+  },
+  {
+   "evidence_id": "E5",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "964257676c11acfa7083a4600906b1cd242cf42f",
+    "head": "483ad28ae412398d8a25b10b60f66b322ff92b98",
+    "source": "agent",
+    "rejected": [
+     "argument is not a plain literal: tqdm.tqdm(total=10)",
+     "argument is not a plain literal: tqdm.tqdm(total=0)",
+     "argument is not a plain literal: tqdm.tqdm(iterable=[1,2,3])",
+     "argument is not a plain literal: tqdm.tqdm(iterable=[])",
+     "argument is not a plain literal: tqdm.tqdm()",
+     "tqdm.tqdm(total=10): only module-level functions defined in this repository can be called",
+     "tqdm.tqdm(total=0): only module-level functions defined in this repository can be called",
+     "tqdm.tqdm(iterable=[1,2,3]): only module-level functions defined in this repository can be called",
+     "tqdm.tqdm(iterable=[]): only module-level functions defined in this repository can be called",
+     "tqdm.tqdm(): only module-level functions defined in this repository can be called"
+    ],
+    "contracts": [
+     {
+      "call": "tqdm.tqdm(total=10)",
+      "expect": "no_error"
+     },
+     {
+      "call": "tqdm.tqdm(total=0)",
+      "expect": "no_error"
+     },
+     {
+      "call": "tqdm.tqdm(iterable=[1,2,3])",
+      "expect": "no_error"
+     },
+     {
+      "call": "tqdm.tqdm(iterable=[])",
+      "expect": "no_error"
+     },
+     {
+      "call": "tqdm.tqdm()",
+      "expect": "no_error"
+     }
+    ]
+   },
+   "command": null,
+   "result": {
+    "contracts": []
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no valid contract: argument is not a plain literal: tqdm.tqdm(total=10); argument is not a plain literal: tqdm.tqdm(total=0); argument is not a plain literal: tqdm.tqdm(iterable=[1,2,3])",
+   "created_at": "2026-11-30T11:19:14Z"
+  },
+  {
+   "evidence_id": "E6",
+   "kind": "compare_before_after",
+   "inputs": {
+    "test": "probe:P1",
+    "base": "964257676c11acfa7083a4600906b1cd242cf42f",
+    "head": "483ad28ae412398d8a25b10b60f66b322ff92b98",
+    "env": {}
+   },
+   "command": "python test probe:P1",
+   "result": {
+    "base": "pass",
+    "head": "pass",
+    "transition": "pass->pass",
+    "stable": true,
+    "stable_runs": 1,
+    "base_runs": [
+     "pass"
+    ],
+    "head_runs": [
+     "pass"
+    ],
+    "messages": {
+     "base": "",
+     "head": ""
+    }
+   },
+   "output_excerpt": "--- base ---\n.                                                                        [100%]\n1 passed in 0.03s\n\n--- head ---\n.                                                                        [100%]\n1 passed in 0.03s\n",
+   "output_sha256": "a70195699f83049a0776886c7a3ec08aad2cc15c2a23a229285e51ff74f4187a",
+   "duration_s": 0.76,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T11:19:53Z"
+  },
+  {
+   "evidence_id": "E7",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "964257676c11acfa7083a4600906b1cd242cf42f",
+    "head": "483ad28ae412398d8a25b10b60f66b322ff92b98",
+    "source": "agent",
+    "rejected": [
+     "argument is not a plain literal: tqdm.tqdm(total=0)",
+     "argument is not a plain literal: tqdm.tqdm(total=5)",
+     "argument is not a plain literal: tqdm.tqdm(iterable=[])",
+     "argument is not a plain literal: tqdm.tqdm(iterable=[1,2,3])",
+     "argument is not a plain literal: tqdm.tqdm()",
+     "tqdm.tqdm(total=0): only module-level functions defined in this repository can be called",
+     "tqdm.tqdm(total=5): only module-level functions defined in this repository can be called",
+     "tqdm.tqdm(iterable=[]): only module-level functions defined in this repository can be called",
+     "tqdm.tqdm(iterable=[1,2,3]): only module-level functions defined in this repository can be called",
+     "tqdm.tqdm(): only module-level functions defined in this repository can be called"
+    ],
+    "contracts": [
+     {
+      "call": "tqdm.tqdm(total=0)",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "tqdm.tqdm(total=5)",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "tqdm.tqdm(iterable=[])",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "tqdm.tqdm(iterable=[1,2,3])",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "tqdm.tqdm()",
+      "expect": "same_as_base"
+     }
+    ]
+   },
+   "command": null,
+   "result": {
+    "contracts": []
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no valid contract: argument is not a plain literal: tqdm.tqdm(total=0); argument is not a plain literal: tqdm.tqdm(total=5); argument is not a plain literal: tqdm.tqdm(iterable=[])",
+   "created_at": "2026-11-30T11:22:52Z"
+  },
+  {
+   "evidence_id": "E8",
+   "kind": "compare_before_after",
+   "inputs": {
+    "test": "probe:P2",
+    "base": "964257676c11acfa7083a4600906b1cd242cf42f",
+    "head": "483ad28ae412398d8a25b10b60f66b322ff92b98",
+    "env": {}
+   },
+   "command": "python test probe:P2",
+   "result": {
+    "base": "pass",
+    "head": "fail",
+    "transition": "pass->fail",
+    "stable": true,
+    "stable_runs": 3,
+    "base_runs": [
+     "pass",
+     "pass",
+     "pass"
+    ],
+    "head_runs": [
+     "fail",
+     "fail",
+     "fail"
+    ],
+    "messages": {
+     "base": "",
+     "head": "TypeError: 'NoneType' object cannot be interpreted as an integer"
+    }
+   },
+   "output_excerpt": "--- base ---\n......                                                                   [100%]\n6 passed in 0.04s\n\n--- head ---\nle=gen())\n        # Old behavior: __bool__ returns bool(iterable) = True (generator is truthy)\n        # New behavior: __len__ returns None (no __len__, no shape), bool(None) = False\n>       result = bool(pbar)\n                 ^^^^^^^^^^\nE       TypeError: 'NoneType' object cannot be interpreted as an integer\n\ntests/test_verdict_probe_p2.py:57: TypeError\n----------------------------- Captured stderr call -----------------------------\n\n0it [00:00, ?it/s]\n=========================== short test summary info ============================\nFAILED tests/test_verdict_probe_p2.py::test_bool_iterable_no_len - TypeError: 'NoneType' object cannot be interpreted as an integer\n1 failed, 5 passed in 0.05s\n",
+   "output_sha256": "d8550764e2786af92e72e11796a41ff720369650a1a14aaa9659137d963c1115",
+   "duration_s": 0.81,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T11:23:15Z"
+  },
+  {
+   "evidence_id": "E9",
+   "kind": "compare_before_after",
+   "inputs": {
+    "test": "probe:P3",
+    "base": "964257676c11acfa7083a4600906b1cd242cf42f",
+    "head": "483ad28ae412398d8a25b10b60f66b322ff92b98",
+    "env": {}
+   },
+   "command": "python test probe:P3",
+   "result": {
+    "base": "pass",
+    "head": "fail",
+    "transition": "pass->fail",
+    "stable": true,
+    "stable_runs": 3,
+    "base_runs": [
+     "pass",
+     "pass",
+     "pass"
+    ],
+    "head_runs": [
+     "fail",
+     "fail",
+     "fail"
+    ],
+    "messages": {
+     "base": "",
+     "head": "assert 'Boolean cast is undefined' in \"'NoneType' object cannot be interpreted as an integer\""
+    }
+   },
+   "output_excerpt": "--- base ---\n..                                                                       [100%]\n2 passed in 0.03s\n\n--- head ---\naptured stdout call -----------------------------\nError message: 'NoneType' object cannot be interpreted as an integer\n----------------------------- Captured stderr call -----------------------------\n\n\n0it [00:00, ?it/s]\u001b[A\n=========================== short test summary info ============================\nFAILED tests/test_verdict_probe_p3.py::test_bool_no_iterable_no_total_error_message - assert 'Boolean cast is undefined' in \"'NoneType' object cannot be interpreted as an integer\"\nFAILED tests/test_verdict_probe_p3.py::test_bool_generator_no_total_error_message - AssertionError: Expected True, got TypeError: 'NoneType' object cannot be interpreted as an integer\nassert False\n2 failed in 0.05s\n",
+   "output_sha256": "7fef2945f98ce39d84da34b0e2eb99d135d68168dfee724e202fb12b186f3e42",
+   "duration_s": 0.79,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T11:24:52Z"
+  },
+  {
+   "evidence_id": "E10",
+   "kind": "check_contracts",
+   "inputs": {
+    "base": "964257676c11acfa7083a4600906b1cd242cf42f",
+    "head": "483ad28ae412398d8a25b10b60f66b322ff92b98",
+    "source": "agent",
+    "rejected": [
+     "argument is not a plain literal: (x for x in range(3))",
+     "tqdm.tqdm(total=0): only module-level functions defined in this repository can be called",
+     "tqdm.tqdm(total=5): only module-level functions defined in this repository can be called",
+     "tqdm.tqdm([]): only module-level functions defined in this repository can be called",
+     "tqdm.tqdm([1,2,3]): only module-level functions defined in this repository can be called",
+     "tqdm.tqdm(): only module-level functions defined in this repository can be called"
+    ],
+    "contracts": [
+     {
+      "call": "tqdm.tqdm(total=0)",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "tqdm.tqdm(total=5)",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "tqdm.tqdm([])",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "tqdm.tqdm([1,2,3])",
+      "expect": "same_as_base"
+     },
+     {
+      "call": "tqdm.tqdm()",
+      "expect": "same_as_base"
+     }
+    ]
+   },
+   "command": null,
+   "result": {
+    "contracts": []
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no valid contract: argument is not a plain literal: (x for x in range(3)); tqdm.tqdm(total=0): only module-level functions defined in this repository can be called; tqdm.tqdm(total=5): only module-level functions defined in this repository can be called",
+   "created_at": "2026-11-30T11:25:19Z"
+  },
+  {
+   "evidence_id": "E11",
+   "kind": "compare_before_after",
+   "inputs": {
+    "test": "probe:P4",
+    "base": "964257676c11acfa7083a4600906b1cd242cf42f",
+    "head": "483ad28ae412398d8a25b10b60f66b322ff92b98",
+    "env": {}
+   },
+   "command": "python test probe:P4",
+   "result": {
+    "base": "fail",
+    "head": "fail",
+    "transition": "fail->fail",
+    "stable": true,
+    "stable_runs": 1,
+    "base_runs": [
+     "fail"
+    ],
+    "head_runs": [
+     "fail"
+    ],
+    "messages": {
+     "base": "TypeError: Boolean cast is undefined for tqdm objects that have no iterable or total",
+     "head": "TypeError: 'NoneType' object cannot be interpreted as an integer"
+    }
+   },
+   "output_excerpt": "--- base ---\nkages/_pytest/python.py:191: PytestReturnNotNoneWarning: Test functions should return None, but tests/test_verdict_probe_p4.py::test_bool_generator_no_total returned <class 'bool'>.\n  Did you mean to use `assert` instead of `return`?\n  See https://docs.pytest.org/en/stable/how-to/assert.html#return-not-none for more information.\n    warnings.warn(\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nFAILED tests/test_verdict_probe_p4.py::test_bool_no_iterable_no_total - TypeError: Boolean cast is undefined for tqdm objects that have no iterable or total\n1 failed, 5 passed, 1 warning in 0.06s\n\n--- head ---\nis called on None\n        try:\n>           result = bool(pbar)\n                     ^^^^^^^^^^\nE           TypeError: 'NoneType' object cannot be interpreted as an integer\n\ntests/test_verdict_probe_p4.py:47: TypeError\n----------------------------- Captured stderr call -----------------------------\n\n0it [00:00, ?it/s]\n=========================== short test summary info ============================\nFAILED tests/test_verdict_probe_p4.py::test_bool_generator_no_total - TypeError: 'NoneType' object cannot be interpreted as an integer\nFAILED tests/test_verdict_probe_p4.py::test_bool_no_iterable_no_total - TypeError: 'NoneType' object cannot be interpreted as an integer\n2 failed, 4 passed in 0.05s\n",
+   "output_sha256": "91a673a965d4e858fd0a22e23569761b9e719f62538b72d02e48ca1dc725f97c",
+   "duration_s": 0.79,
+   "valid": true,
+   "invalid_reason": null,
+   "created_at": "2026-11-30T11:25:43Z"
+  },
+  {
+   "evidence_id": "E12",
+   "kind": "shadow_replay",
+   "inputs": {
+    "base": "964257676c11acfa7083a4600906b1cd242cf42f",
+    "head": "483ad28ae412398d8a25b10b60f66b322ff92b98",
+    "targets": []
+   },
+   "command": null,
+   "result": {
+    "recorded": {}
+   },
+   "output_excerpt": "",
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "duration_s": 0.0,
+   "valid": false,
+   "invalid_reason": "no changed module-level Python function",
+   "created_at": "2026-11-30T11:26:47Z"
+  }
+ ]
+}

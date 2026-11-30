@@ -1,0 +1,43 @@
+{
+ "bug": "3",
+ "base": "964257676c11acfa7083a4600906b1cd242cf42f",
+ "head": "483ad28ae412398d8a25b10b60f66b322ff92b98",
+ "control": "36fbf51868945a2259aa66804c09fba57aab456a",
+ "src": [
+  "tqdm/_tqdm.py"
+ ],
+ "removed_tests": [
+  "tqdm/tests/tests_tqdm.py"
+ ],
+ "fixed": "73962a47026dd980ac0758820efc9c41cbf938e0",
+ "buggy": "c2599e3cd6087429f48bae34347ec5d2473c8392",
+ "ai": true,
+ "regression": {
+  "case": "real-tqdm-3-regression-ai",
+  "exit": 0,
+  "seconds": 617.4,
+  "status": "complete",
+  "flagged": true,
+  "proven": [
+   "undeclared_behaviour_change"
+  ],
+  "findings": [
+   "[PROVEN] undeclared_behaviour_change: tqdm() with no iterable and no total: different TypeError message",
+   "[INCONCLUSIVE] claim_false: PR claim 'No behaviour change' is false",
+   "[INCONCLUSIVE] undeclared_behaviour_change: Undeclared behaviour change in tqdm boolean casting edge cases",
+   "[INCONCLUSIVE] weak_tests: Existing tests do not catch the removed boolean casting logic",
+   "[PROVEN] undeclared_behaviour_change: behaviour change: a test written during the review passes on the old code and fails on the PR"
+  ]
+ },
+ "control_run": {
+  "case": "real-tqdm-3-control-ai",
+  "exit": 0,
+  "seconds": 273.3,
+  "status": "complete",
+  "flagged": false,
+  "proven": [],
+  "findings": [
+   "[PROVEN] claim_verified: No behaviour change"
+  ]
+ }
+}
