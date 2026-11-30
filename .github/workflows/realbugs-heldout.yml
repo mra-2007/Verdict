@@ -1,0 +1,70 @@
+# Held-out real bugs WITH AI (bench/realbugs/PROTOCOL.md, addendum 2). Runs only when a maintainer pushes
+# bench/heldout-before or bench/heldout-after; results go to the branch <name>-results (nothing else changes).
+# Model keys come from repository secrets; the projects' tests run in Verdict's sandbox, which never gets them.
+name: real-bug benchmark, held-out set (AI)
+on:
+  push:
+    branches: [bench/heldout-before, bench/heldout-after]
+permissions:
+  contents: write
+concurrency:
+  group: ${{ github.ref_name }}
+  cancel-in-progress: true
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      max-parallel: 3                 # free model tiers: keep the request rate modest
+      matrix:
+        include:
+          - {project: cookiecutter, bugs: "4"}
+          - {project: tqdm, bugs: "3 4"}
+          - {project: youtube-dl, bugs: "1 2"}
+          - {project: youtube-dl, bugs: "3 4"}
+          - {project: youtube-dl, bugs: "5"}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Set up ${{ matrix.project }}
+        run: REALBUGS_PYTHON=python bash bench/realbugs/setup.sh ${{ matrix.project }}
+      - name: Run Verdict with AI on the regression PR and the honest control of each bug
+        env:
+          REALBUGS_AI: "1"
+          NVIDIA_NIM_API_KEY: ${{ secrets.NVIDIA_NIM_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          VERDICT_SANDBOX: local
+        run: |
+          for b in ${{ matrix.bugs }}; do python bench/realbugs/harness.py run ${{ matrix.project }} "$b" || true; done
+      - name: Keep results and every comment Verdict wrote
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: heldout-${{ matrix.project }}-${{ strategy.job-index }}
+          path: |
+            bench/realbugs/results-ai/
+            bench/realbugs/runs/*/outbox/
+            bench/realbugs/runs/*/stdout.txt
+            bench/realbugs/runs/*/traces/
+  publish:
+    needs: run
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Commit the raw results to <branch>-results
+        run: |
+          git config user.name "verdict-bench"
+          git config user.email "bench@users.noreply.github.com"
+          git checkout -B ${{ github.ref_name }}-results
+          mkdir -p bench/realbugs/heldout-run
+          cp -r artifacts/. bench/realbugs/heldout-run/
+          git add -f bench/realbugs/heldout-run
+          git commit -q -m "Held-out real bugs (${{ github.ref_name }}): raw results of run ${{ github.run_id }}"
+          git push -f origin ${{ github.ref_name }}-results

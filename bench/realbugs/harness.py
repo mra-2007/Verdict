@@ -35,7 +35,7 @@ def git(repo, *args, check=True):
 def info(project, bug):
     d = os.path.join(DB, project, "bugs", str(bug))
     text = open(os.path.join(d, "bug.info")).read()
-    get = lambda k: (re.search(rf'{k}="([^"]*)"', text) or [None, ""])[1]
+    get = lambda k: (re.search(rf'{k}\s*=\s*"([^"]*)"', text) or [None, ""])[1]
     tests = [l.strip() for l in open(os.path.join(d, "run_test.sh")) if l.strip() and not l.startswith("#")]
     patch = open(os.path.join(d, "bug_patch.txt"), encoding="utf-8", errors="replace").read()
     src = sorted(set(re.findall(r"^diff --git a/(\S+) b/", patch, re.M)))
@@ -45,7 +45,14 @@ def info(project, bug):
 def pytest_cmd(line):
     """BugsInPy test line -> the pytest node ids (tox/python3 -m pytest/pytest all become pytest)."""
     parts = shlex.split(line)
-    return [p for p in parts if "::" in p or p.endswith(".py")]
+    out = [p for p in parts if "::" in p or p.endswith(".py")]
+    if not out:     # unittest ids (python -m unittest test.test_utils.TestUtil.test_x) -> pytest node ids
+        for p in parts:
+            bits = p.split(".")
+            if len(bits) >= 3 and bits[0] == "test" and all(b.isidentifier() for b in bits):
+                cls = next((i for i, b in enumerate(bits) if b[:1].isupper()), len(bits) - 1)
+                out.append("/".join(bits[:cls]) + ".py::" + "::".join(bits[cls:]))
+    return out
 
 
 def venv(project):

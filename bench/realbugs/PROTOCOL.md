@@ -35,3 +35,16 @@ each with a buggy commit, a fixed commit and a bug-revealing test.
 The same 8 bugs and 16 pull requests are also run **with AI** (Verdict's default free models for the keys present),
 on GitHub Actions (`.github/workflows/realbugs-ai.yml`), with the code of the commit that starts the run. Same
 scoring rule, same "publish every result" rule. The code-only runs above are not changed by this.
+
+## Addendum 2: improvements and a held-out set (written before both, Monday 30 Nov, 13:45 IST)
+
+The 8 bugs above become the **development set**: Verdict's misses and weak proofs there may guide general
+improvements. To measure those improvements fairly, they are judged only on **8 new bugs, fixed now, before any
+change** (the held-out set), with the same environment check, the same two PRs per bug and the same scoring:
+
+- cookiecutter 4 (the only bug left in that project), tqdm 3 and 4 (the next two in order),
+- youtube-dl 1, 2, 3, 4 and 5 (a fifth project: pure Python, no dependencies; the first five bugs, all valid).
+
+Not used: PySnooper has no bugs left; thefuck's next bugs (3 to 18) cannot run their tests under pytest 8, which
+Verdict needs. The held-out set runs twice with AI on GitHub Actions: **before** (the code of this commit) and
+**after** the improvements. Both results are published, whatever they are.
