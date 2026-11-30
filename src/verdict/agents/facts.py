@@ -291,6 +291,7 @@ def _relevant_facts(evs: list[Evidence], cat: C, title: str, focus) -> str:
     the one that proves this finding, not an unrelated check the agent also cited."""
     words = {w for w in _WORD.findall(title.lower()) if w not in _STOP}
     scored = []
+    evs = [e for e in evs if e.valid] or evs      # the fact shown is the proof, not an experiment that could not run
     for i, e in enumerate(evs):
         t = describe_for(e, cat, focus=focus)
         if not t:
@@ -394,7 +395,10 @@ def decide(cat: C, evs: list[Evidence], raw: dict[str, Any], case: Case) -> tupl
         if flagged:
             return V.PROVEN, only(flagged)
         mutants = [e for e in by(EvidenceKind.MUTATE) if e.result.get("survived")]
-        if mutants:
+        # surviving planted bugs disprove "well tested", never "no behaviour change"
+        about_behaviour = re.search(r"behaviou?r|functional|refactor|same result|no change",
+                                    f"{raw.get('title', '')} {raw.get('claim', '')}", re.I)
+        if mutants and not about_behaviour:
             return V.PROVEN, only(mutants)
     if cat == C.CLAIM_VERIFIED:
         if by(EvidenceKind.API_DIFF) and not any(e.result.get("breaking") for e in by(EvidenceKind.API_DIFF)) and \

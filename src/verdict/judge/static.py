@@ -18,6 +18,8 @@ OUTBOUND_HOST = re.compile(
     r"https?://([A-Za-z0-9.-]+)"
 )
 
+_ENV_SIG = re.compile(r"(?:process\.env|os\.environ|getenv\s*\(|import\.meta\.env|\bsecrets\.)[^)\]\n]*", re.I)
+
 ENV_ACCESS = re.compile(
     r"process\.env|os\.environ|getenv\s*\(|"
     r"import\.meta\.env|\bsecrets\.",
@@ -56,6 +58,7 @@ def static_diff_check(diff: str) -> dict:
 
     flags = []
     seen = set()
+    had: set[tuple[str, str, str]] = set()     # (file, kind, signature) found on removed lines
     current = ""
     in_dependencies = False
     in_hunk = False
@@ -144,6 +147,12 @@ def static_diff_check(diff: str) -> dict:
             if re.search(r"\b(?:def test_|test\s*\(|it\s*\()", text):
                 add("deleted_test", text)
 
+        if raw.startswith("-"):       # what the old code already did is not new (moved or edited lines)
+            for m in _ENV_SIG.finditer(text):
+                had.add((current, "env", re.sub(r"\s+", "", m.group(0))))
+            for host in OUTBOUND_HOST.findall(text):
+                had.add((current, "host", host.lower()))
+
         if not raw.startswith("+"):
             continue
 
@@ -154,9 +163,11 @@ def static_diff_check(diff: str) -> dict:
             add("secret", "[REDACTED:SECRET]")
         else:
             for host in OUTBOUND_HOST.findall(text):
-                add("outbound_host", host)
+                if (current, "host", host.lower()) not in had:
+                    add("outbound_host", host)
 
-        if ENV_ACCESS.search(text):
+        if ENV_ACCESS.search(text) and any((current, "env", re.sub(r"\s+", "", m.group(0))) not in had
+                                           for m in _ENV_SIG.finditer(text)):
             add("env_access", text)
 
         if any(re.search(p, text) for p in SKIP_PATTERNS):

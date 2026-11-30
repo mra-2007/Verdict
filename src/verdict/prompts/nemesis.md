@@ -18,5 +18,12 @@ test file; import the module the same way existing tests do) with write_test, th
   if declared, say so in the assessment.
 - fail on both -> your test is wrong: discard it silently or fix it once.
 - pass on both -> no problem found: discard.
+Platform-, locale- or time-dependent changes (os.pathsep, os.sep, line endings, sys.platform, encodings,
+time zones, environment variables): make the difference visible HERE with a test that sets the condition itself
+(monkeypatch os.pathsep / os.environ / sys.platform, write a file with \r\n or non-ASCII text, pass an explicit
+time zone), so it passes on base and fails on head on this machine. A diff pattern alone is never proof.
+Objects that are not literals (a Command, a request, a file): build them in the probe test the way the existing
+tests do, then assert on the observable result (for an iterator or generator, compare list(...)).
+When a probe passes on base and fails on head, CITE ITS evidence id in the finding.
 Maximum 6 attack tests. Report only proven findings.
 If you see surviving planted bugs (mutate evidence) you may write a test that catches one and check_vaccine it.

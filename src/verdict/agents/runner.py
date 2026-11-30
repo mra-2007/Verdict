@@ -370,9 +370,28 @@ class CaseRunner:
         ]
         cited = {(str(r.get("category")), str(e)) for r in self.raw_findings for e in r.get("evidence_ids") or []}
         raws = []
+        from .facts import _claims_no_change
+        # a PR that says nothing changes: a test an agent wrote that passes on the old code and fails on the PR,
+        # stably, proves that behaviour changed, even when the agent cited other evidence (found by the real-bug
+        # benchmark: the proof existed but the finding pointed at the API diff and stayed inconclusive)
+        no_change = self.case.type == CaseType.PR and _claims_no_change(self.case)
+        proving = ("undeclared_behaviour_change", "real_bug", "claim_false")
+        probe_done = False
         for ev in self.toolbox.all_evidence():
             if not ev.valid:
                 continue
+            if no_change and not probe_done and ev.kind == EvidenceKind.COMPARE_BEFORE_AFTER \
+                    and ev.result.get("transition") == "pass->fail" and ev.result.get("stable") \
+                    and str(ev.inputs.get("test", "")).startswith("probe:") \
+                    and not any((cat, ev.evidence_id) in cited for cat in proving):
+                raws.append({"category": "undeclared_behaviour_change", "evidence_ids": [ev.evidence_id],
+                             "title": "behaviour change: a test written during the review passes on the old code "
+                                      "and fails on the PR",
+                             "assessment": "An agent wrote and ran this test but did not cite it in a finding; code "
+                                           "reports what the evidence proves. The PR says its behaviour does not "
+                                           "change.",
+                             "confidence": 0.8, "source_agent": "salvage", "probe": ev.inputs.get("test")})
+                probe_done = True          # one is enough to disprove "no behaviour change"
             for kind, proved, cat, title in rules:
                 if ev.kind == kind and proved(ev.result) and (cat, ev.evidence_id) not in cited:
                     raws.append({"category": cat, "title": title, "evidence_ids": [ev.evidence_id],

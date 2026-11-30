@@ -2,7 +2,7 @@
 
 [![demo video](https://img.shields.io/badge/demo%20video-2%3A55-c4302b?logo=youtube&logoColor=white)](https://youtu.be/H53unclq_Jc)
 [![tests](https://github.com/mra-2007/Verdict/actions/workflows/ci.yml/badge.svg)](https://github.com/mra-2007/Verdict/actions/workflows/ci.yml)
-![358 tests](https://img.shields.io/badge/tests-358-c9a24a)
+![362 tests](https://img.shields.io/badge/tests-362-c9a24a)
 ![Trap Pack 3/3](https://img.shields.io/badge/Trap%20Pack-3%2F3%2C%200%20leaks-6fae7f)
 ![licence MIT](https://img.shields.io/badge/licence-MIT-8f877a)
 
@@ -308,7 +308,7 @@ search and AI review.
 ## Docs
 
 [AGENT.md](AGENT.md) (architecture, agents, tools, models) · [SAFETY.md](SAFETY.md) (guardrails, kill switch,
-monitoring, audit trail) · `traces/` (real run logs) · `tests/` (358 tests, Trap Pack results)
+monitoring, audit trail) · `traces/` (real run logs) · `tests/` (362 tests, Trap Pack results)
 
 ## Developer setup
 
