@@ -1,0 +1,33 @@
+{
+ "bug": "2",
+ "base": "f62cba40632c112e558cb3ebec45760e6892210c",
+ "head": "5c01d12adaff23ee7ffd3d90a4f9e8fef9457109",
+ "control": "ddc067a32f9aa523305c57c95e47d80de9b21ef3",
+ "src": [
+  "tqdm/std.py",
+  "tqdm/utils.py"
+ ],
+ "removed_tests": [
+  "tqdm/tests/tests_tqdm.py"
+ ],
+ "fixed": "127af5caf19e7d29c346f5ca8a9c7ef3004b664b",
+ "buggy": "bef86db56654d271838b145ad77f7040a73a7b4d",
+ "regression": {
+  "case": "real-tqdm-2-regression",
+  "exit": 0,
+  "seconds": 9.1,
+  "status": "complete",
+  "flagged": false,
+  "proven": [],
+  "findings": []
+ },
+ "control_run": {
+  "case": "real-tqdm-2-control",
+  "exit": 0,
+  "seconds": 5.1,
+  "status": "complete",
+  "flagged": false,
+  "proven": [],
+  "findings": []
+ }
+}

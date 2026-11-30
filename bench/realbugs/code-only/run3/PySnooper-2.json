@@ -1,0 +1,43 @@
+{
+ "bug": "2",
+ "base": "47950adeb6b3baa737b7a96394ea7d4c23ff46a3",
+ "head": "b82db1021c4ca4ae21d8321de99da983b5d62e9a",
+ "control": "95a28b2b8875b59d2d10a8a73bd9cb7e035558ef",
+ "src": [
+  "pysnooper/tracer.py"
+ ],
+ "removed_tests": [
+  "tests/mini_toolbox/__init__.py",
+  "tests/mini_toolbox/contextlib.py",
+  "tests/mini_toolbox/pathlib.py",
+  "tests/test_chinese.py",
+  "tests/test_pysnooper.py",
+  "tests/test_utils/__init__.py",
+  "tests/test_utils/test_ensure_tuple.py",
+  "tests/utils.py"
+ ],
+ "fixed": "814abc34a098c1b98cb327105ac396f985d2413e",
+ "buggy": "e21a31162f4c54be693d8ca8260e42393b39abd3",
+ "regression": {
+  "case": "real-PySnooper-2-regression",
+  "exit": 0,
+  "seconds": 9.6,
+  "status": "complete",
+  "flagged": true,
+  "proven": [
+   "undeclared_behaviour_change"
+  ],
+  "findings": [
+   "[PROVEN] undeclared_behaviour_change: public API changed"
+  ]
+ },
+ "control_run": {
+  "case": "real-PySnooper-2-control",
+  "exit": 0,
+  "seconds": 5.6,
+  "status": "complete",
+  "flagged": false,
+  "proven": [],
+  "findings": []
+ }
+}

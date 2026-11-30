@@ -1,0 +1,36 @@
+{
+ "bug": "1",
+ "base": "d772a1bd8498a749fbec570e49b253fa21d86ede",
+ "head": "19563f75d91c7b3eecda1156ab13b88174b5612c",
+ "control": "dc4e441e59a969ad455186dee7c97c2f60366a6e",
+ "src": [
+  "tqdm/contrib/__init__.py"
+ ],
+ "removed_tests": [
+  "tqdm/tests/tests_contrib.py"
+ ],
+ "fixed": "c0dcf39b046d1b4ff6de14ac99ad9a1b10487512",
+ "buggy": "8cc777fe8401a05d07f2c97e65d15e4460feab88",
+ "regression": {
+  "case": "real-tqdm-1-regression",
+  "exit": 0,
+  "seconds": 11.7,
+  "status": "complete",
+  "flagged": true,
+  "proven": [
+   "undeclared_behaviour_change"
+  ],
+  "findings": [
+   "[PROVEN] undeclared_behaviour_change: behaviour of the changed code differs from before"
+  ]
+ },
+ "control_run": {
+  "case": "real-tqdm-1-control",
+  "exit": 0,
+  "seconds": 5.2,
+  "status": "complete",
+  "flagged": false,
+  "proven": [],
+  "findings": []
+ }
+}

@@ -1,0 +1,40 @@
+{
+ "bug": "2",
+ "base": "30266b628013847e916cd8efa825b847cec518bf",
+ "head": "8e9803e41eaccb39901811a353fddfc3601e45ce",
+ "control": "8e3f52083373e4e915355a99944bd79804747186",
+ "src": [
+  "thefuck/utils.py"
+ ],
+ "removed_tests": [
+  "tests/test_utils.py"
+ ],
+ "fixed": "78ef9eec88f43d5727986be2237f6e0e250cbbbc",
+ "buggy": "40ab4eb62db57627bff10cf029d29c94704086a2",
+ "regression": {
+  "case": "real-thefuck-2-regression",
+  "exit": 0,
+  "seconds": 9.4,
+  "status": "complete",
+  "flagged": true,
+  "proven": [
+   "undeclared_behaviour_change"
+  ],
+  "findings": [
+   "[PROVEN] undeclared_behaviour_change: existing tests fail on the new code"
+  ]
+ },
+ "control_run": {
+  "case": "real-thefuck-2-control",
+  "exit": 0,
+  "seconds": 7.9,
+  "status": "complete",
+  "flagged": true,
+  "proven": [
+   "undeclared_behaviour_change"
+  ],
+  "findings": [
+   "[PROVEN] undeclared_behaviour_change: existing tests fail on the new code"
+  ]
+ }
+}

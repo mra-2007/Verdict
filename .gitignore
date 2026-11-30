@@ -27,3 +27,11 @@ outbox/
 htmlcov/
 *.pem
 *.key
+# real-bug benchmark working files (bench/realbugs/setup.sh)
+bench/realbugs/BugsInPy/
+bench/realbugs/src_*/
+bench/realbugs/venv_*/
+bench/realbugs/work/
+bench/realbugs/runs/
+bench/realbugs/results/
+bench/realbugs/results-ai/

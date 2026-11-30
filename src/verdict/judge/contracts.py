@@ -245,11 +245,17 @@ def show(res: dict[str, Any]) -> str:
     return f"could not run ({res.get('value')})"
 
 
+_ADDR = re.compile(r" at 0x[0-9a-fA-F]+")
+
+
 def same(a: dict[str, Any], b: dict[str, Any]) -> bool:
-    """Same outcome; 0 and 0.0 (or [1] and [1.0]) count as the same value."""
+    """Same outcome; 0 and 0.0 (or [1] and [1.0]) count as the same value. An object shown by its memory address
+    (`<enumerate object at 0x7f...>`) is compared without the address: a new address is not new behaviour."""
     if a.get("status") != b.get("status"):
         return False
     if a.get("value") == b.get("value"):
+        return True
+    if _ADDR.sub("", str(a.get("value"))) == _ADDR.sub("", str(b.get("value"))):
         return True
     if a.get("status") == "ok":
         try:

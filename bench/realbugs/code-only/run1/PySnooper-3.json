@@ -1,0 +1,36 @@
+{
+ "bug": "3",
+ "base": "b81d8f4342f00cf4efe79ebb4d2007a2467f14d5",
+ "head": "3c43935e8ce1bb2b5dbfd90411110b6390010cb3",
+ "control": "e437b76f58f6bfc9a4c72c3561ef708149afe481",
+ "src": [
+  "pysnooper/pysnooper.py"
+ ],
+ "removed_tests": [
+  "tests/test_pysnooper.py"
+ ],
+ "fixed": "15555ed760000b049aff8fecc79d29339c1224c3",
+ "buggy": "6e3d797be3fa0a746fb5b1b7c7fea78eb926c208",
+ "regression": {
+  "case": "real-PySnooper-3-regression",
+  "exit": 0,
+  "seconds": 6.9,
+  "status": "complete",
+  "flagged": true,
+  "proven": [
+   "undeclared_behaviour_change"
+  ],
+  "findings": [
+   "[PROVEN] undeclared_behaviour_change: behaviour of the changed code differs from before"
+  ]
+ },
+ "control_run": {
+  "case": "real-PySnooper-3-control",
+  "exit": 0,
+  "seconds": 3.5,
+  "status": "complete",
+  "flagged": false,
+  "proven": [],
+  "findings": []
+ }
+}

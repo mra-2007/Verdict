@@ -1,0 +1,32 @@
+{
+ "bug": "2",
+ "base": "c75bb71270a96df53a631ce61eb7e3722747c65c",
+ "head": "2a48af4918976332320de758219b6a316ff00fb0",
+ "control": "9adbfbb145f4132823bca815881af4266de84133",
+ "src": [
+  "cookiecutter/hooks.py"
+ ],
+ "removed_tests": [
+  "tests/test_hooks.py"
+ ],
+ "fixed": "90434ff4ea4477941444f1e83313beb414838535",
+ "buggy": "d7e7b28811e474e14d1bed747115e47dcdd15ba3",
+ "regression": {
+  "case": "real-cookiecutter-2-regression",
+  "exit": 0,
+  "seconds": 26.9,
+  "status": "complete",
+  "flagged": false,
+  "proven": [],
+  "findings": []
+ },
+ "control_run": {
+  "case": "real-cookiecutter-2-control",
+  "exit": 0,
+  "seconds": 22.5,
+  "status": "complete",
+  "flagged": false,
+  "proven": [],
+  "findings": []
+ }
+}

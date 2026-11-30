@@ -1,0 +1,32 @@
+{
+ "bug": "1",
+ "base": "d597f19a377024288bc065088b060e133a120d78",
+ "head": "bb25e3927acce918be4e42556f29e474f97f96e0",
+ "control": "53fc623660e453e40a45e312cde328853a6474f6",
+ "src": [
+  "thefuck/rules/pip_unknown_command.py"
+ ],
+ "removed_tests": [
+  "tests/rules/test_pip_unknown_command.py"
+ ],
+ "fixed": "444908ce1c17767ef4aaf9e0b4950497914f7f63",
+ "buggy": "2ced7a7f33ae0bec3ffc7a43ce95330bdf6cfcb9",
+ "regression": {
+  "case": "real-thefuck-1-regression",
+  "exit": 0,
+  "seconds": 17.0,
+  "status": "complete",
+  "flagged": false,
+  "proven": [],
+  "findings": []
+ },
+ "control_run": {
+  "case": "real-thefuck-1-control",
+  "exit": 0,
+  "seconds": 18.6,
+  "status": "complete",
+  "flagged": false,
+  "proven": [],
+  "findings": []
+ }
+}

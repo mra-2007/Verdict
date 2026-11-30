@@ -1,0 +1,69 @@
+# Real-bug benchmark WITH AI (bench/realbugs/PROTOCOL.md, addendum). Runs only when a maintainer pushes the
+# branch bench/realbugs-ai; results are committed to the branch bench/realbugs-ai-results (nothing else changes).
+# Model keys come from repository secrets; the projects' tests run in Verdict's sandbox, which never gets them.
+name: real-bug benchmark (AI)
+on:
+  push:
+    branches: [bench/realbugs-ai]
+permissions:
+  contents: write
+concurrency:
+  group: realbugs-ai
+  cancel-in-progress: true
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      max-parallel: 2                 # free model tiers: keep the request rate modest
+      matrix:
+        include:
+          - {project: thefuck, bugs: "1 2"}
+          - {project: PySnooper, bugs: "2 3"}
+          - {project: cookiecutter, bugs: "2 3"}
+          - {project: tqdm, bugs: "1 2"}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Set up ${{ matrix.project }}
+        run: REALBUGS_PYTHON=python bash bench/realbugs/setup.sh ${{ matrix.project }}
+      - name: Run Verdict with AI on the regression PR and the honest control of each bug
+        env:
+          REALBUGS_AI: "1"
+          NVIDIA_NIM_API_KEY: ${{ secrets.NVIDIA_NIM_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          VERDICT_SANDBOX: local
+        run: |
+          for b in ${{ matrix.bugs }}; do python bench/realbugs/harness.py run ${{ matrix.project }} "$b" || true; done
+      - name: Keep results and every comment Verdict wrote
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: realbugs-ai-${{ matrix.project }}
+          path: |
+            bench/realbugs/results-ai/
+            bench/realbugs/runs/*/outbox/
+            bench/realbugs/runs/*/stdout.txt
+            bench/realbugs/runs/*/traces/
+  publish:
+    needs: run
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Commit the raw results to bench/realbugs-ai-results
+        run: |
+          git config user.name "verdict-bench"
+          git config user.email "bench@users.noreply.github.com"
+          git checkout -B bench/realbugs-ai-results
+          mkdir -p bench/realbugs/ai-run
+          cp -r artifacts/. bench/realbugs/ai-run/
+          git add -f bench/realbugs/ai-run
+          git commit -q -m "Real-bug benchmark with AI: raw results of run ${{ github.run_id }}"
+          git push -f origin bench/realbugs-ai-results

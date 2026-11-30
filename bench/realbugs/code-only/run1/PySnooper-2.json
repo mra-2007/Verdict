@@ -1,0 +1,48 @@
+{
+ "bug": "2",
+ "base": "fc7fbe692ef9a33ed03753301b441481b51e38f3",
+ "head": "30b918f156cd0d0d183c3238b18c3a4f96007701",
+ "control": "20d29101afdb72d2431162eb2781081099ae82a4",
+ "src": [
+  "pysnooper/tracer.py"
+ ],
+ "removed_tests": [
+  "tests/mini_toolbox/__init__.py",
+  "tests/mini_toolbox/contextlib.py",
+  "tests/mini_toolbox/pathlib.py",
+  "tests/test_chinese.py",
+  "tests/test_pysnooper.py",
+  "tests/test_utils/__init__.py",
+  "tests/test_utils/test_ensure_tuple.py",
+  "tests/utils.py"
+ ],
+ "fixed": "814abc34a098c1b98cb327105ac396f985d2413e",
+ "buggy": "e21a31162f4c54be693d8ca8260e42393b39abd3",
+ "regression": {
+  "case": "real-PySnooper-2-regression",
+  "exit": 0,
+  "seconds": 8.6,
+  "status": "complete",
+  "flagged": true,
+  "proven": [
+   "undeclared_behaviour_change"
+  ],
+  "findings": [
+   "[PROVEN] undeclared_behaviour_change: public API changed",
+   "[PROVEN] undeclared_behaviour_change: existing tests fail on the new code"
+  ]
+ },
+ "control_run": {
+  "case": "real-PySnooper-2-control",
+  "exit": 0,
+  "seconds": 5.4,
+  "status": "complete",
+  "flagged": true,
+  "proven": [
+   "undeclared_behaviour_change"
+  ],
+  "findings": [
+   "[PROVEN] undeclared_behaviour_change: existing tests fail on the new code"
+  ]
+ }
+}

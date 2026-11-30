@@ -123,3 +123,14 @@ def test_a_test_module_that_no_longer_loads_still_counts(tmp_path):
     run("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-am", "refactor")
     ev = Judge(repo).run_old_tests_on_new(base, run("rev-parse", "HEAD"))
     assert ev.result["failing"] and not ev.result["already_failing_on_base"]
+
+
+def test_a_new_memory_address_is_not_a_behaviour_change():
+    """Found by the real-bug benchmark: `<enumerate object at 0x7f..>` on base and head (different addresses)
+    was reported as CHANGED, so a function returning an object looked changed on every run."""
+    from verdict.judge.contracts import same
+    a = {"status": "ok", "value": "<enumerate object at 0x7f7778e4ddf0>"}
+    b = {"status": "ok", "value": "<enumerate object at 0x7fb335a59df0>"}
+    assert same(a, b)
+    assert not same(a, {"status": "ok", "value": "<zip object at 0x7fb335a59df0>"})
+    assert not same({"status": "ok", "value": "[3.33]"}, {"status": "ok", "value": "[3.34]"})
