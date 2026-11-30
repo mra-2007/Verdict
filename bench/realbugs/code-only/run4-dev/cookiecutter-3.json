@@ -1,0 +1,32 @@
+{
+ "bug": "3",
+ "base": "3f9be48291cc4206de7f0a259906d2ba7d6414d7",
+ "head": "04151b5e9dafb34cd804c0010d06bf4503e233e5",
+ "control": "15cde974ae4370aa90bd4eebe5c0c8ebe1bc6ef9",
+ "src": [
+  "cookiecutter/prompt.py"
+ ],
+ "removed_tests": [
+  "tests/test_read_user_choice.py"
+ ],
+ "fixed": "7129d474206761a6156925db78eee4b62a0e3944",
+ "buggy": "5c282f020a8db7e5e7c4e7b51b010556ca31fb7f",
+ "regression": {
+  "case": "real-cookiecutter-3-regression",
+  "exit": 0,
+  "seconds": 4.6,
+  "status": "complete",
+  "flagged": false,
+  "proven": [],
+  "findings": []
+ },
+ "control_run": {
+  "case": "real-cookiecutter-3-control",
+  "exit": 0,
+  "seconds": 4.8,
+  "status": "complete",
+  "flagged": false,
+  "proven": [],
+  "findings": []
+ }
+}

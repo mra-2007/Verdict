@@ -1,0 +1,32 @@
+{
+ "bug": "3",
+ "base": "ef191d041209beb1282c8c1de3b95ce2629e5dc4",
+ "head": "264579a85bed860d9e84e58dd182fff11d06e5a3",
+ "control": "43a8d1da2346d76537c3a27e2378ea7573dea682",
+ "src": [
+  "youtube_dl/utils.py"
+ ],
+ "removed_tests": [
+  "test/test_utils.py"
+ ],
+ "fixed": "95f3f7c20a05e7ac490e768b8470b20538ef8581",
+ "buggy": "f5469da9e6e259c1690c7ef54f1da1c19f65036f",
+ "regression": {
+  "case": "real-youtube-dl-3-regression",
+  "exit": 0,
+  "seconds": 158.9,
+  "status": "complete",
+  "flagged": false,
+  "proven": [],
+  "findings": []
+ },
+ "control_run": {
+  "case": "real-youtube-dl-3-control",
+  "exit": 0,
+  "seconds": 138.2,
+  "status": "complete",
+  "flagged": false,
+  "proven": [],
+  "findings": []
+ }
+}

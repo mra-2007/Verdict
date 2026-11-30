@@ -49,6 +49,36 @@ Raw results: [`code-only/run1`](code-only/run1), [`run2`](code-only/run2), [`run
 - **Why it was worth it:** the toy benchmarks never showed these two false-alarm bugs. Real projects did, and
   both are now fixed with regression tests.
 
+## Code only, after general improvements (Addendum 2: development set + held-out set)
+
+Improvements guided only by the development set's misses, then judged on the 8 held-out bugs, which were chosen and
+run with the old code (`f0a12cf`) first. All 32 PRs re-run with the final code, same scoring.
+
+| Set | Before | After | False alarms before → after |
+|---|---|---|---|
+| Development (the 8 bugs above) | 1 / 8 (run 3) | **2 / 8** | 0 / 8 → **0 / 8** |
+| **Held-out** (cookiecutter 4, tqdm 3–4, youtube-dl 1–5) | 1 / 8 | **1 / 8** | 0 / 8 → **0 / 8** |
+
+Raw results: [`code-only/run4-dev`](code-only/run4-dev), [`heldout-before`](code-only/heldout-before),
+[`heldout-after`](code-only/heldout-after).
+
+**Honest reading: code-only catch rate on unseen bugs did not go up.** The new dev-set catch (tqdm 2, found by
+replaying recorded calls with varied inputs) did not carry over to the held-out bugs. What the improvements did:
+
+- **Tests that never ran now run.** youtube-dl's full suite downloads from the internet and never finished in time,
+  so Verdict learned nothing from it ("old tests could not run"). Now, when the suite times out, Verdict runs the
+  test files that import the changed code (`test_utils.py`: about 5 s) and says so in the result. The tests then
+  ran and passed, because the bug-revealing test was removed: these bugs need inputs nobody had written yet.
+- **One false alarm found and fixed.** In an earlier run with the new code, tqdm 2's honest PR (one comment line)
+  was flagged: a test left a progress bar open and broke later tests at random. Now a failing old test counts only
+  if it also fails **alone** on the new code and passes **alone** on the old code. False alarms: 0 / 16.
+- Also added: test files named `tests_*.py` are found; iterators are compared by their values; a function's own
+  constants are tried as inputs; recorded calls are replayed with varied inputs; results that differ between two
+  runs of the same code are dropped.
+
+Most real regressions are only visible with inputs someone has to think of (`start=5`, an ANSI string, a `Command`
+object). Without AI, nothing writes those inputs; that is the job of the agents (next section).
+
 ## With AI (free models, GitHub Actions, same 16 PRs, same scoring)
 
 **7 / 8 regressions caught, 0 / 8 false alarms.** Verdict code of commit `28a4cc0`, free models (Nemotron, MiniMax, gpt-oss), about 10–12
@@ -73,6 +103,36 @@ AI statement counts as a fact on its own: every catch above is an experiment tha
 
 Known display issue in these raw reports: for cookiecutter 3 the fact column shows "No contract could be run"
 (the first evidence cited) although the proof is the test run listed next to it (E9, E11).
+
+## With AI on the held-out set (8 bugs never used while improving Verdict)
+
+Same scoring, same free models, GitHub Actions. "Before" = code of `9888466` (held-out set fixed before any change),
+"after" = `f0a12cf`. Raw results: branches
+[`bench/heldout-before-results`](https://github.com/mra-2007/Verdict/tree/bench/heldout-before-results/bench/realbugs/heldout-run)
+and [`bench/heldout-after-results`](https://github.com/mra-2007/Verdict/tree/bench/heldout-after-results/bench/realbugs/heldout-run).
+
+| Bug | Before: regression PR | Before: control | After: regression PR | After: control |
+|---|---|---|---|---|
+| cookiecutter 4 | caught (`FailedHookException` removed from the API; hook failure returns a code) | clean | caught (same) | clean |
+| tqdm 3 | missed (inconclusive) | clean | **caught**: a test written in the review passes on the old code, fails on the PR | clean |
+| tqdm 4 | caught: `format_meter` `TypeError` with `total=None` and `unit_scale` | clean | missed | clean |
+| youtube-dl 1 | caught: `match_str` handles `False` differently | **false alarm** | caught (same) | **false alarm** |
+| youtube-dl 2 | missed | clean | missed | clean |
+| youtube-dl 3 | caught: `unescapeHTML('&&lt;')` decodes differently | **false alarm** | caught (same) | clean |
+| youtube-dl 4 | missed | clean | missed | clean |
+| youtube-dl 5 | caught: `unified_timestamp` `AttributeError` on RFC 2822 dates | clean | caught (same) | clean |
+| **Total** | **5 / 8** | **2 / 8 false alarms** | **5 / 8** | **1 / 8 false alarms** |
+
+Every catch is a run on both versions or an API check, and each one is the real bug (checked against the
+BugsInPy fix). Honest reading:
+
+- **On unseen bugs the AI mode catches 5 / 8** in each run (6 / 8 across both runs: tqdm 3 and tqdm 4 were each
+  caught once; the free models do not choose the same inputs every time).
+- **The remaining false alarm is fixed after this run.** youtube-dl 1's honest PR adds one comment to a file holding
+  `random_birthday()`, which returns random dates; an agent called it on both versions and the dates differed.
+  Now every call that shows a difference is run a second time on both versions, and a result that moves on the
+  same code is never proof (`tests/test_codeonly_upgrades.py`). Replaying that exact call on the control: no longer
+  a difference. A full re-run of the 16 AI PRs did not fit before the deadline, so the table shows the runs as they ran.
 
 ## Reproduce
 

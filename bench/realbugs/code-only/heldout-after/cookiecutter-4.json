@@ -1,0 +1,39 @@
+{
+ "bug": "4",
+ "base": "cb272e55f8f6c41f004b90ae560ac869aab38e33",
+ "head": "75749a48c3a76f5754b2c77f575f55e93897355a",
+ "control": "3c824d355993946f9248a45c59965687da9ac53d",
+ "src": [
+  "cookiecutter/exceptions.py",
+  "cookiecutter/generate.py",
+  "cookiecutter/hooks.py"
+ ],
+ "removed_tests": [
+  "tests/test_hooks.py"
+ ],
+ "fixed": "457a1a4e862aab4102b644ff1d2b2e2b5a766b3c",
+ "buggy": "9568ab6ecd2d6836646006c59473c4a4ac0dee04",
+ "regression": {
+  "case": "real-cookiecutter-4-regression",
+  "exit": 0,
+  "seconds": 6.8,
+  "status": "complete",
+  "flagged": true,
+  "proven": [
+   "undeclared_behaviour_change"
+  ],
+  "findings": [
+   "[PROVEN] undeclared_behaviour_change: behaviour of the changed code differs from before",
+   "[PROVEN] undeclared_behaviour_change: public API changed"
+  ]
+ },
+ "control_run": {
+  "case": "real-cookiecutter-4-control",
+  "exit": 0,
+  "seconds": 3.5,
+  "status": "complete",
+  "flagged": false,
+  "proven": [],
+  "findings": []
+ }
+}

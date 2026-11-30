@@ -19,6 +19,7 @@ PLUGIN = "verdict_shadow_plugin"
 MAX_PER_FUNC = 30
 MAX_FUNCS = 5
 MAX_CALLS = 60
+MAX_VARIANTS = 60      # amplified inputs, after the recorded ones
 
 PLUGIN_SOURCE = r'''
 """Verdict shadow recorder (pytest plugin): records literal arguments of calls into the listed functions."""
@@ -54,14 +55,26 @@ def _prof(frame, event, arg):
         return
     n = code.co_argcount + code.co_kwonlyargcount
     names = code.co_varnames[:n]
-    vals = []
-    for name in names:
-        r = _lit(frame.f_locals.get(name))
+    fn = frame.f_globals.get(code.co_name)
+    defaults = {}
+    if getattr(fn, "__code__", None) is code:     # an argument left at its default needs no literal
+        pos_names = names[:code.co_argcount]
+        for name, d in zip(pos_names[len(pos_names) - len(fn.__defaults__ or ()):], fn.__defaults__ or ()):
+            defaults[name] = d
+        defaults.update(fn.__kwdefaults__ or {})
+    pos, kw, skipped = [], {}, False
+    for i, name in enumerate(names):
+        v = frame.f_locals.get(name)
+        r = _lit(v)
         if r is None:
+            if name in defaults and v is defaults[name]:
+                skipped = True
+                continue
             return
-        vals.append(r)
-    pos = vals[:code.co_argcount]
-    kw = dict(zip(names[code.co_argcount:], vals[code.co_argcount:]))
+        if i < code.co_argcount and not skipped:
+            pos.append(r)
+        else:
+            kw[name] = r
     sig = (key, tuple(pos), tuple(sorted(kw.items())))
     if sig in _seen:
         return
@@ -83,20 +96,64 @@ def pytest_unconfigure(config):
 '''
 
 
+def _render(func: str, args: list[str], kwargs: dict[str, str]) -> str | None:
+    call = f"{func}({', '.join(list(args) + [f'{k}={v}' for k, v in kwargs.items()])})"
+    try:
+        ast.parse(call, mode="eval")
+        return call
+    except SyntaxError:
+        return None
+
+
+def _mutants(src: str) -> list[str]:
+    """Nearby values of one literal argument (test amplification: inputs the tests did not try)."""
+    try:
+        v = ast.literal_eval(src)
+    except Exception:
+        return []
+    out: list[Any] = []
+    if isinstance(v, bool):
+        out = [not v]
+    elif isinstance(v, int):
+        out = [v + 1, v - 1] + ([0] if v else [])
+    elif isinstance(v, float):
+        out = [v + 1.0, -v if v else 1.5]
+    elif isinstance(v, str):
+        out = [x for x in (v.upper(), v + "-X_9", "") if x != v]
+    elif isinstance(v, (list, tuple)):
+        out = [type(v)()] + ([v[:1] * 2, v[::-1]] if v else [])
+    return [repr(x) for x in out if repr(x) != src][:3]
+
+
 def calls_from(recorded: dict[str, list[dict[str, Any]]]) -> list[tuple[str, str]]:
     """[(target, 'func(args...)')] from the recorder's JSON (literals only, deduped, capped)."""
     out: list[tuple[str, str]] = []
     for target, items in list(recorded.items())[:MAX_FUNCS]:
         func = target.rsplit(".", 1)[1]
         for it in items[:MAX_PER_FUNC]:
-            parts = list(it.get("args", [])) + [f"{k}={v}" for k, v in (it.get("kwargs") or {}).items()]
-            call = f"{func}({', '.join(parts)})"
-            try:
-                ast.parse(call, mode="eval")
-            except SyntaxError:
-                continue
-            out.append((target, call))
+            call = _render(func, list(it.get("args", [])), dict(it.get("kwargs") or {}))
+            if call:
+                out.append((target, call))
     return out[:MAX_CALLS]
+
+
+def amplified(recorded: dict[str, list[dict[str, Any]]], seen: set[str]) -> list[tuple[str, str]]:
+    """Test amplification: each recorded call with ONE argument moved to a nearby value (a number +-1, a string
+    upper-cased or with symbols added, an empty list...), i.e. inputs the project's own tests did not try."""
+    out: list[tuple[str, str]] = []
+    seen = set(seen)
+    for target, items in list(recorded.items())[:MAX_FUNCS]:
+        func = target.rsplit(".", 1)[1]
+        for it in items[:MAX_PER_FUNC]:
+            args, kwargs = list(it.get("args", [])), dict(it.get("kwargs") or {})
+            options = [(args[:i] + [m] + args[i + 1:], kwargs) for i, a in enumerate(args) for m in _mutants(a)]
+            options += [(args, {**kwargs, k: m}) for k, a in kwargs.items() for m in _mutants(a)]
+            for a2, k2 in options:
+                call = _render(func, a2, k2)
+                if call and call not in seen:
+                    seen.add(call)
+                    out.append((target, call))
+    return out[:MAX_VARIANTS]
 
 
 def _value(text: str):

@@ -95,7 +95,8 @@ class PythonAdapter:
 
     def is_test_file(self, path: str) -> bool:
         base = os.path.basename(path)
-        return path.endswith(".py") and (base.startswith("test_") or base.endswith("_test.py") or base == "conftest.py")
+        return path.endswith(".py") and (base.startswith(("test_", "tests_")) or base.endswith("_test.py")
+                                         or base == "conftest.py")
 
     def probe_filename(self, probe_id: str) -> str:
         return f"{self.probe_dir}/test_verdict_probe_{probe_id.lower()}.py"
@@ -182,6 +183,38 @@ def top_functions(repo_path: str) -> dict[str, tuple[str, int]]:
                     required = len(a.posonlyargs) + len(a.args) - len(a.defaults)
                     out[f"{mod}.{node.name}"] = (ast.dump(node), required)
     return out
+
+
+def function_constants(repo_path: str, module: str, func: str, limit: int = 8) -> list[str]:
+    """Literal constants written inside a module-level function (strings, numbers), as Python source: the values
+    its own code compares with, splits on or formats are the inputs most likely to reach its edge cases."""
+    rel = module.replace(".", "/")
+    for path in (f"{rel}.py", f"{rel}/__init__.py"):
+        full = os.path.join(repo_path, path)
+        if os.path.isfile(full):
+            break
+    else:
+        return []
+    try:
+        with open(full, encoding="utf-8", errors="replace") as fh:
+            tree = ast.parse(fh.read())
+    except SyntaxError:
+        return []
+    node = next((n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == func),
+                None)
+    if node is None:
+        return []
+    body = node.body[1:] if node.body and isinstance(node.body[0], ast.Expr) and \
+        isinstance(getattr(node.body[0], "value", None), ast.Constant) else node.body
+    out: list[str] = []
+    for stmt in body:
+        for c in ast.walk(stmt):
+            if isinstance(c, ast.Constant) and not isinstance(c.value, bool) and (
+                    (isinstance(c.value, str) and 0 < len(c.value) <= 40) or isinstance(c.value, (int, float))):
+                r = repr(c.value)
+                if r not in out:
+                    out.append(r)
+    return out[:limit]
 
 
 def _signature(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> str:

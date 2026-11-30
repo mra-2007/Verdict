@@ -1,0 +1,38 @@
+{
+ "bug": "2",
+ "base": "32b78eddc90b94dcdd9a65708ea94557b29e99ac",
+ "head": "1c674c5cbcebdeae4776803494c973837cec0deb",
+ "control": "a584e2f5f269b2402978f13bc485e26b7b646196",
+ "src": [
+  "tqdm/std.py",
+  "tqdm/utils.py"
+ ],
+ "removed_tests": [
+  "tqdm/tests/tests_tqdm.py"
+ ],
+ "fixed": "127af5caf19e7d29c346f5ca8a9c7ef3004b664b",
+ "buggy": "bef86db56654d271838b145ad77f7040a73a7b4d",
+ "regression": {
+  "case": "real-tqdm-2-regression",
+  "exit": 0,
+  "seconds": 136.5,
+  "status": "complete",
+  "flagged": true,
+  "proven": [
+   "undeclared_behaviour_change"
+  ],
+  "findings": [
+   "[PROVEN] undeclared_behaviour_change: behaviour of the changed code differs from before",
+   "[PROVEN] undeclared_behaviour_change: existing tests fail on the new code"
+  ]
+ },
+ "control_run": {
+  "case": "real-tqdm-2-control",
+  "exit": 0,
+  "seconds": 71.8,
+  "status": "complete",
+  "flagged": false,
+  "proven": [],
+  "findings": []
+ }
+}

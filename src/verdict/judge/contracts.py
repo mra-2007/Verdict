@@ -123,6 +123,9 @@ for c in spec:
         args = [ast.literal_eval(a) for a in c["args"]]
         kwargs = {k: ast.literal_eval(v) for k, v in c["kwargs"].items()}
         r = f(*args, **kwargs)
+        if hasattr(r, "__next__") and hasattr(r, "__iter__") and not isinstance(r, (str, bytes, dict)):
+            import itertools      # an iterator (enumerate, map, generator): compare what it yields, not its address
+            r = list(itertools.islice(r, 50))
         item = {"status": "ok", "value": repr(r)[:200]}
         if c.get("expect_src") is not None:
             item["eq"] = bool(r == ast.literal_eval(c["expect_src"]))
@@ -348,14 +351,19 @@ _POOL1 = ["[]", "[0]", "[1]", "[1.005]", "[1.006]", "[2.675]", "[0.125, 0.375]",
 _POOLN = ["[]", "[1.006]", "[50]", "[60]", "0", "1", "1.005", "None", "''"]
 
 
-def fallback_contracts(functions: list[tuple[str, str, int]], limit: int = MAX_CONTRACTS * 3) -> list[Contract]:
-    """Generic edge-case calls for changed functions: used only when no agent ran any contract."""
+def fallback_contracts(functions: list[tuple[str, str, int]], limit: int = MAX_CONTRACTS * 3,
+                       seeds: dict[str, list[str]] | None = None) -> list[Contract]:
+    """Generic edge-case calls for changed functions: used only when no agent ran any contract. `seeds` are the
+    constants written inside each function (see adapters.python.function_constants); they are tried first."""
     out: list[Contract] = []
     for module, name, n in functions:
         if n > 3:
             continue
-        combos = [()] if n == 0 else ([(x,) for x in _POOL1] if n == 1 else
-                                     list(itertools.islice(itertools.product(_POOLN, repeat=n), 30)))
+        mined = [x for x in (seeds or {}).get(f"{module}.{name}", []) if x not in _POOL1]
+        one = mined + [x for x in _POOL1 if x not in mined]
+        many = mined[:4] + [x for x in _POOLN if x not in mined]
+        combos = [()] if n == 0 else ([(x,) for x in one] if n == 1 else
+                                     list(itertools.islice(itertools.product(many, repeat=n), 30)))
         for args in combos:
             callee = f"{module}.{name}" if module and re.fullmatch(r"[A-Za-z_][\w.]*", module) else name
             call = f"{callee}({', '.join(args)})"

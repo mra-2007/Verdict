@@ -7,6 +7,7 @@ from __future__ import annotations
 import ast
 import json
 import os
+import re
 import shutil
 import tempfile
 import time
@@ -84,7 +85,7 @@ class Judge:
 
     def _selector(self, wt: str, test: str | None) -> str | None:
         """Place a probe file in the worktree if `test` is 'probe:<id>'; return the pytest selector."""
-        if test and test.startswith("probe:"):
+        if isinstance(test, str) and test.startswith("probe:"):
             pid = test.split(":", 1)[1]
             content = self.probes.get(pid)
             if content is None:
@@ -125,6 +126,34 @@ class Judge:
             os.remove(report)
         res = self.sandbox.run(cmd, cwd=wt, env=env, network=False)
         tr = self.adapter.parse(res.exit_code, res.output, report)
+        if selector is None and tr.ran == 0 and self.adapter.name == "python" and not (res.timed_out or res.stopped) \
+                and "no tests ran" in (res.output or "")[-400:]:
+            # the project names its tests differently from pytest's default (e.g. tqdm: tests_*.py, collected by
+            # nose before): name the test files explicitly instead of reporting "the suite could not run"
+            files = sorted(_files(wt, _looks_like_test_file))[:400]
+            if files:
+                if os.path.exists(report):
+                    os.remove(report)
+                cmd = self.adapter.test_cmd(files, ".verdict-report.xml" if self.in_container else report)
+                res = self.sandbox.run(cmd, cwd=wt, env=env, network=False)
+                tr = self.adapter.parse(res.exit_code, res.output, report)
+        if selector is None and res.timed_out and not res.stopped and self.adapter.name == "python":
+            # the whole suite is too slow (e.g. youtube-dl: network tests): rather than learn nothing, run the
+            # test files that import a changed module, and say so in the result
+            near = _near_tests(wt, getattr(self, "changed_hint", []))
+            for pick in (near[:3], near[:1]):       # the closest files; still too slow: only the closest one
+                if not pick:
+                    break
+                if os.path.exists(report):
+                    os.remove(report)
+                cmd = self.adapter.test_cmd(pick, ".verdict-report.xml" if self.in_container else report)
+                res = self.sandbox.run(cmd, cwd=wt, env=env, network=False)
+                tr = self.adapter.parse(res.exit_code, res.output, report)
+                self.test_scope = pick      # later experiments skip the slow full suite too
+                self.scope_note = (f"test files that import the changed code ({len(pick)}); "
+                                   "the full suite did not finish in time")
+                if not res.timed_out or res.stopped:
+                    break
         tr.duration_s, tr.timed_out, tr.command = res.duration_s, res.timed_out, res.command
         if res.timed_out or res.stopped:
             tr.status = "error"
@@ -308,6 +337,10 @@ class Judge:
                             reason=reason if own.status == "error" else None)
 
     def run_old_tests_on_new(self, base: str, head: str) -> Evidence:
+        try:
+            self.changed_hint = list(self.changed_source_lines(base, head))
+        except Exception:
+            pass
         with ExitStack() as stack:
             wb = stack.enter_context(gitops.worktree(self.repo, base))
             wh = stack.enter_context(gitops.worktree(self.repo, head))
@@ -322,13 +355,23 @@ class Judge:
             tr = self._run(wh, None)
             failing = [k for k, v in tr.tests.items() if v in ("fail", "error")]
             before: list[str] = []
+            flaky: list[str] = []
             if failing:     # a test that already fails on the old code is not the change's doing: run base to know
                 tb = self._run(wb, None)
                 before = [k for k in failing if not _passed_on(k, tb.tests)]
                 failing = [k for k in failing if _passed_on(k, tb.tests)]
+            if failing:     # alone, on both versions again: a test hurt by another test's leftovers is not proof
+                nodes = {k: _node_id(wh, k) for k in failing}
+                sel = sorted({n for n in nodes.values() if n})
+                if sel:
+                    ah, ab = self._run(wh, sel), self._run(wb, sel)
+                    flaky = [k for k, n in nodes.items() if n and (ah.tests.get(k) == "pass" or ab.tests.get(k) != "pass")]
+                    failing = [k for k in failing if k not in flaky]
+                    before += [k for k in flaky if ab.tests.get(k) not in (None, "pass")]
         return self._record(EvidenceKind.RUN_OLD_TESTS_ON_NEW, {"base": base, "head": head},
                             {"status": tr.status, "ran": tr.ran, "failing": failing[:30],
-                             "already_failing_on_base": before[:30], "suite_scope": self.suite_label(),
+                             "already_failing_on_base": before[:30], "unstable": flaky[:30],
+                             "suite_scope": self.suite_label(),
                              "messages": {k: v for k, v in list(tr.failure_messages.items()) if k in failing[:5]}},
                             tr.output, tr.command, tr.duration_s,
                             valid=tr.ran > 0, reason=None if tr.ran > 0 else "old tests could not run")
@@ -550,20 +593,28 @@ class Judge:
             return self._record(EvidenceKind.SHADOW_REPLAY, inputs, result, tr.output[-1500:],
                                 valid=tr.ran > 0, reason=None if tr.ran > 0 else "the base test suite could not run")
         ev = self.check_contracts(base, head, [{"call": c, "expect": "same_as_base"} for _, c in calls],
-                                  source="shadow replay", limit=len(calls))
+                                  source="shadow replay", limit=len(calls), stable=True)
         rows = ev.result.get("contracts", []) if ev.valid else []
+        amp_rows: list[dict[str, Any]] = []
+        variants = SH.amplified(recorded, {c for _, c in calls})
+        if variants:        # a separate run: a variant that hangs can never cost the recorded calls their result
+            ev2 = self.check_contracts(base, head, [{"call": c, "expect": "same_as_base"} for _, c in variants],
+                                       source="shadow replay (amplified inputs)", limit=len(variants), stable=True)
+            amp_rows = ev2.result.get("contracts", []) if ev2.valid else []
+            result["amplified_evidence"] = ev2.evidence_id
         by_func: dict[str, list[dict[str, Any]]] = {}
-        for x in rows:
+        for x in rows:                                   # rules come from the real inputs only
             by_func.setdefault(f"{x.get('module')}.{x.get('func')}", []).append(x)
         rules = {t: SH.learn_rules(by_func.get(t, [])) for t in targets}
         broken = []
-        for t, xs in by_func.items():
-            for x in xs:
-                if x.get("changed"):
-                    hit = [r for r in rules.get(t, []) if SH.broken_rule(r, str(x.get("head", "")))]
-                    broken.append({"call": x["call"], "base": x.get("base"), "head": x.get("head"), "rules_broken": hit})
-        result.update({"replayed": len(rows), "changed": len(broken), "rules": rules, "differences": broken[:10],
-                       "contracts_evidence": ev.evidence_id})
+        for x in rows + amp_rows:
+            if x.get("changed"):
+                t = f"{x.get('module')}.{x.get('func')}"
+                hit = [r for r in rules.get(t, []) if SH.broken_rule(r, str(x.get("head", "")))]
+                broken.append({"call": x["call"], "base": x.get("base"), "head": x.get("head"), "rules_broken": hit,
+                               **({"amplified": True} if x in amp_rows else {})})
+        result.update({"replayed": len(rows), "amplified": len(amp_rows), "changed": len(broken), "rules": rules,
+                       "differences": broken[:10], "contracts_evidence": ev.evidence_id})
         return self._record(EvidenceKind.SHADOW_REPLAY, inputs, result, tr.output[-1500:])
 
     def _simplest_difference(self, base: str, head: str, call: str) -> str | None:
@@ -693,7 +744,7 @@ class Judge:
                 for k in sorted(set(fb) & set(fh)) if fb[k][0] != fh[k][0]]
 
     def check_contracts(self, base: str, head: str, raw: list[Any], source: str = "agent",
-                        limit: int = 12, meta: dict[str, Any] | None = None) -> Evidence:
+                        limit: int = 12, meta: dict[str, Any] | None = None, stable: bool = False) -> Evidence:
         """Run AI-written one-line contracts (or fallback calls) on base and head; code decides if they hold."""
         from . import contracts as K
         from . import fuzz as F
@@ -803,6 +854,16 @@ class Judge:
                                     reason="contracts did not finish (crash, timeout or stop)")
             b_all, h_all = first
             rows = K.rows_for(plain, b_all[:len(plain)], h_all[:len(plain)])
+            # a call whose result moves between two runs of the SAME code (time, random, ids) proves nothing:
+            # code-chosen inputs (stable=True) are all re-run; for any other source, every row that shows a
+            # change is re-run once before it may count as proof
+            recheck = [i for i, row in enumerate(rows[:len(plain)]) if stable or row.get("changed")]
+            if recheck:
+                again = run_batch([plain[i] for i in recheck])
+                for j, i in enumerate(recheck):
+                    if again is None or not K.same(b_all[i], again[0][j]) or not K.same(h_all[i], again[1][j]):
+                        rows[i]["ran"], rows[i]["nondeterministic"] = False, True
+                        rows[i].pop("changed", None)
             for i, c in enumerate(fuzzed):
                 idx = [n for n, e in enumerate(expanded) if e[0] == i]
                 bad = [n for n in idx if K.fails(c, b_all[len(plain) + n], h_all[len(plain) + n])]
@@ -958,6 +1019,62 @@ class Judge:
                   "truncated": bool(old.get("truncated") or new.get("truncated"))}
         result["where"] = D.where(result)
         return self._record(EvidenceKind.DIVERGENCE, inputs, result)
+
+def _looks_like_test_file(rel: str) -> bool:
+    """A Python test module by name (test_x.py, tests_x.py, x_test.py) outside the Verdict and vendored folders."""
+    base = rel.rsplit("/", 1)[-1]
+    return rel.endswith(".py") and not rel.startswith((".verdict", "build/", "dist/", "venv/", ".venv/")) and \
+        (base.startswith(("test_", "tests_")) or base.endswith("_test.py"))
+
+
+def _node_id(wt: str, test_id: str) -> str | None:
+    """'pkg.tests.test_x::TestC::test_y' (junit classname::name) -> 'pkg/tests/test_x.py::TestC::test_y'."""
+    cls, _, name = test_id.partition("::")
+    if not cls or not name:
+        return None
+    parts = cls.split(".")
+    for i in range(len(parts), 0, -1):
+        rel = "/".join(parts[:i]) + ".py"
+        if os.path.isfile(os.path.join(wt, rel)):
+            return "::".join([rel, *parts[i:], name])
+    return None
+
+
+def _near_tests(wt: str, changed: list[str], limit: int = 12) -> list[str]:
+    """Test files that import one of the changed Python modules (or are named after one), nearest first."""
+    mods = []
+    for f in changed:
+        if not f.endswith(".py") or _looks_like_test_file(f):
+            continue
+        dotted = f[:-3].replace("/", ".")
+        if dotted.endswith(".__init__"):
+            dotted = dotted[:-9]
+        stem = dotted.rsplit(".", 1)[-1]
+        mods.append((dotted, stem))
+    if not mods:
+        return []
+    scored = []
+    for rel in _files(wt, _looks_like_test_file):
+        try:
+            with open(os.path.join(wt, rel), encoding="utf-8", errors="replace") as fh:
+                text = fh.read(200_000)
+        except OSError:
+            continue
+        name = rel.rsplit("/", 1)[-1][:-3]
+        score = 0
+        for dotted, stem in mods:
+            hit = re.search(rf"\b(from|import)\s+{re.escape(dotted)}\b", text) is not None
+            if not hit and "." in dotted:
+                pkg = re.escape(dotted.rsplit(".", 1)[0])
+                hit = re.search(rf"\bfrom\s+{pkg}\s+import\s+[^\n]*\b{re.escape(stem)}\b", text) is not None
+            if hit:
+                score += 2
+            if name in (f"test_{stem}", f"tests_{stem}", f"{stem}_test"):
+                score += 3
+        if score:
+            scored.append((-score, rel))
+    return [rel for _, rel in sorted(scored)[:limit]]
+
 
 def _files(root: str, pred) -> list[str]:
     out = []

@@ -160,6 +160,11 @@ class CaseRunner:
         j = self.judge
         if j is None or getattr(j.adapter, "name", "") != "python":
             return
+        try:        # if the full suite turns out too slow, the judge falls back to tests importing these files
+            if self.case.base_ref:
+                j.changed_hint = list(j.changed_source_lines(self.case.base_ref, self.case.head_ref or "HEAD"))
+        except Exception:
+            pass
         try:
             imp = self.toolbox.impact_report()
             g = self.toolbox.graph("head")
@@ -341,7 +346,23 @@ class CaseRunner:
         cited = {str(e) for r in self.raw_findings if r.get("category") == "undeclared_behaviour_change"
                  for e in r.get("evidence_ids") or []}
         raws = self._salvage_experiments()
+        from .facts import _claims_no_change
+        no_change = self.case.type == CaseType.PR and _claims_no_change(self.case)
         for ev in self.toolbox.all_evidence():
+            if no_change and ev.kind == EvidenceKind.CHECK_CONTRACTS and ev.valid and ev.result.get("changed") \
+                    and ev.evidence_id not in cited \
+                    and ev.inputs.get("source") in ("shadow replay", "shadow replay (amplified inputs)"):
+                amplified = "amplified" in str(ev.inputs.get("source"))
+                raws.append({"category": "undeclared_behaviour_change", "evidence_ids": [ev.evidence_id],
+                             "title": ("behaviour change on inputs derived from the project's own tests" if amplified
+                                       else "behaviour change on real inputs from the project's own tests"),
+                             "assessment": ("Code recorded the calls the existing tests make into the changed "
+                                            "functions" + (", varied one argument at a time," if amplified else "")
+                                            + " and ran them on the old and the new code (no AI). Check whether "
+                                            "the PR description declares this change."),
+                             "confidence": 0.75, "source_agent": "shadow replay"})
+                cited.add(ev.evidence_id)
+                continue
             if ev.kind != EvidenceKind.CHECK_CONTRACTS or not ev.valid or \
                     ev.inputs.get("source") not in ("agent", "attack council"):
                 continue
@@ -456,6 +477,24 @@ class CaseRunner:
                                    "with the failing test and checked whether reverting that commit fixes it."}]
         return []
 
+    def _function_constants(self, base: str, head: str, fns) -> dict[str, list[str]]:
+        """Constants inside each changed function, old and new code (Python only; used as fallback inputs)."""
+        if getattr(self.judge.adapter, "name", "") != "python":
+            return {}
+        from ..judge.adapters.python import function_constants
+        out: dict[str, list[str]] = {}
+        try:
+            for ref in (base, head):
+                with gitops_worktree(self.judge.repo, ref) as wt:
+                    for m, n, _ in fns:
+                        for x in function_constants(wt, m, n):
+                            out.setdefault(f"{m}.{n}", [])
+                            if x not in out[f"{m}.{n}"]:
+                                out[f"{m}.{n}"].append(x)
+        except Exception:
+            return out
+        return out
+
     def _contract_fallback(self) -> list[dict[str, Any]]:
         """Runs ONLY when no agent ran the corresponding contracts (e.g. the model failed): generic edge-case
         calls written by code, clearly labelled. When the AI does its job, this adds nothing."""
@@ -479,7 +518,9 @@ class CaseRunner:
                 fns = self.judge.changed_functions(base, head)
                 if fns:
                     self._fallback_note("behaviour", [f"{m}.{n}" for m, n, _ in fns])
-                    ev = self.judge.check_contracts(base, head, K.fallback_contracts(fns), source=label, limit=36)
+                    seeds = self._function_constants(base, head, fns)
+                    ev = self.judge.check_contracts(base, head, K.fallback_contracts(fns, seeds=seeds),
+                                                    source=label, limit=36, stable=True)
                     if ev.valid and ev.result.get("changed"):
                         raws.append({"category": "undeclared_behaviour_change",
                                      "title": "behaviour of the changed code differs from before",
