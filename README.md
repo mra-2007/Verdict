@@ -2,7 +2,7 @@
 
 [![demo video](https://img.shields.io/badge/demo%20video-2%3A55-c4302b?logo=youtube&logoColor=white)](https://youtu.be/H53unclq_Jc)
 [![tests](https://github.com/mra-2007/Verdict/actions/workflows/ci.yml/badge.svg)](https://github.com/mra-2007/Verdict/actions/workflows/ci.yml)
-![378 tests](https://img.shields.io/badge/tests-378-c9a24a)
+![379 tests](https://img.shields.io/badge/tests-379-c9a24a)
 ![Trap Pack 3/3](https://img.shields.io/badge/Trap%20Pack-3%2F3%2C%200%20leaks-6fae7f)
 ![licence MIT](https://img.shields.io/badge/licence-MIT-8f877a)
 
@@ -198,7 +198,15 @@ your own machine (the committed traces were made on another machine, so commit i
 2. **Start it** from that folder, with the environment active: `verdict view` (or `python -m verdict.cli view`). It
    prints `Live monitor: http://127.0.0.1:8765/` and opens your browser (the next free port if 8765 is taken). It
    runs on your computer only, and only while that terminal stays open: "127.0.0.1 refused to connect" means
-   `verdict view` is not running.
+   `verdict view` is not running. Each part has its own address:
+
+   | Address | Opens |
+   |---|---|
+   | `http://127.0.0.1:8765/` | the first screen (click the **Verdict** logo to come back to it) |
+   | `http://127.0.0.1:8765/monitor` | the live monitor (add `?case=<case id>` for one review) |
+   | `http://127.0.0.1:8765/review` | the **Point Verdict at your code** form |
+
+   The address follows what is on screen, so a refresh or the browser's Back button keeps your place.
 3. **The first screen** has two buttons: **Enter the monitor →** (watch the latest run, for example a demo) and
    **+ Review a repo**.
 4. **+ Review a repo** opens the form above, *Point Verdict at your code*:
@@ -331,7 +339,7 @@ Run the Trap Pack yourself (needs a model key): `python -m trap_harness --run 5`
 | `verdict arena` | a plain AI reviewer vs Verdict on the same benchmark PRs, every comment checked by running code |
 | `verdict run --case case.json --repo PATH [--view]` | investigate one case from a JSON file |
 | `verdict event --live` | handle a GitHub event (used by the Action) |
-| `verdict view [case]` | the web app: live monitor with STOP button, and **+ Review a repo** for any repository on your computer |
+| `verdict view [case]` | the web app (`/`, `/monitor`, `/review`): live monitor with STOP button, and **+ Review a repo** for any repository on your computer |
 | `verdict replay <case>` | re-run every experiment without AI |
 | `verdict stop` / `verdict resume` | kill switch on / off |
 | `verdict doctor [--ping]` | check the setup (`--ping` calls every configured model once) |

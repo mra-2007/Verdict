@@ -21,6 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 STOP_FILE = os.path.join(".verdict", "STOP")
+PAGES = {"/": "intro", "/monitor": "monitor", "/review": "review"}     # address -> what the page opens on
 TRACES = "traces"
 
 
@@ -98,9 +99,9 @@ def _handler(token: str, default_case: str | None, traces_dir: str):
         def do_GET(self):
             u = urlparse(self.path)
             q = parse_qs(u.query)
-            if u.path == "/":
+            if u.path in PAGES:          # one app, three addresses: the first screen, the monitor, the review form
                 html = PAGE.replace("__TOKEN__", token).replace("__CASE__", json.dumps(default_case or "")) \
-                    .replace("__HAS_AI__", "true" if has_ai_key() else "false")
+                    .replace("__HAS_AI__", "true" if has_ai_key() else "false").replace("__VIEW__", PAGES[u.path])
                 return self._send(200, html.encode(), "text/html; charset=utf-8")
             if u.path == "/favicon.ico":
                 return self._send(204, b"", "image/x-icon")
@@ -207,7 +208,7 @@ def serve(case_id: str | None = None, port: int = 8765, open_browser: bool = Tru
     if server is None:
         raise OSError("no free port for the live monitor")
     url = f"http://127.0.0.1:{server.server_address[1]}/"
-    print(f"Live monitor: {url}  (STOP button = kill switch)")
+    print(f"Live monitor: {url}  (STOP button = kill switch) · monitor: {url}monitor · review a repo: {url}review")
     if open_browser:
         try:
             webbrowser.open(url)
@@ -235,6 +236,7 @@ body{margin:0;background:var(--bg);color:var(--text);font:13.5px/1.5 "Inter","Se
 header{display:flex;gap:18px;align-items:center;padding:14px 22px;border-bottom:1px solid var(--line);
   position:sticky;top:0;background:rgba(12,11,9,.94);backdrop-filter:blur(6px);z-index:2}
 h1{margin:0;font:600 19px/1 Georgia,"Times New Roman",serif;letter-spacing:.02em;display:flex;align-items:baseline;gap:10px}
+h1#home{cursor:pointer}
 h1::before{content:"";width:9px;height:9px;background:var(--gold);transform:rotate(45deg);display:inline-block;align-self:center}
 h1 b{font:500 10.5px/1 ui-monospace,Consolas,monospace;letter-spacing:.18em;text-transform:uppercase;color:var(--gold);
   border:1px solid rgba(201,162,74,.45);padding:3px 6px;border-radius:3px}
@@ -547,7 +549,7 @@ section h2 em{font-style:normal;color:#5f594f;letter-spacing:.08em;text-transfor
 </div>
 <div id="banner">KILL SWITCH ON: running experiments are being stopped; no new step will start.</div>
 <header>
-  <h1>Verdict <b>live</b></h1>
+  <h1 id="home" title="First screen">Verdict <b>live</b></h1>
   <select id="case"></select>
   <span id="status" class="pill running">waiting</span>
   <div class="stats"><span>AI calls<b id="calls">0</b></span><span>tokens<b id="tokens">0</b></span>
@@ -613,7 +615,12 @@ section h2 em{font-style:normal;color:#5f594f;letter-spacing:.08em;text-transfor
   </div>
 </main>
 <script>
-const TOKEN="__TOKEN__"; const HAS_AI=__HAS_AI__; let CASE=__CASE__; let after=0, calls=0, tokens=0, evs=0, blocked=0, FAILED=false;
+const VIEW="__VIEW__"; let FORCE_INTRO=false;
+try{const q=new URLSearchParams(location.search); FORCE_INTRO=q.has("intro");}catch(e){}
+function go(path, replace){try{if(location.pathname===path) return; const q=new URLSearchParams(location.search); q.delete("intro");
+  const u=path+(String(q)?"?"+q:""); if(replace) history.replaceState({},"",u); else history.pushState({},"",u);}catch(e){}}
+const TOKEN="__TOKEN__"; const HAS_AI=__HAS_AI__; let CASE=__CASE__; try{const c=new URLSearchParams(location.search).get("case"); if(c) CASE=c;}catch(e){}
+let after=0, calls=0, tokens=0, evs=0, blocked=0, FAILED=false;
 const $=id=>document.getElementById(id);
 function el(tag, cls, text){const e=document.createElement(tag); if(cls) e.className=cls; if(text!==undefined) e.textContent=text; return e;}
 function short(s,n){s=String(s??""); return s.length>n? s.slice(0,n)+"…" : s;}
@@ -712,8 +719,10 @@ async function poll(){try{const r=await fetch(`/events?case=${encodeURIComponent
   setTimeout(poll,1000);}
 (function intro(){const box=$("intro"); let seen=false;
   try{seen=sessionStorage.getItem("verdict-intro")==="1";}catch(e){}
-  if(seen){box.classList.add("gone"); return;}
+  if(VIEW!=="intro"||(seen&&!FORCE_INTRO)){box.classList.add("gone"); if(VIEW==="review") setTimeout(()=>openReview(false),80); return;}
+  if(FORCE_INTRO){try{history.replaceState({},"","/");}catch(e){}}
   const close=(review)=>{box.classList.add("gone"); try{sessionStorage.setItem("verdict-intro","1");}catch(e){}
+    if(!review) go("/monitor");
     document.removeEventListener("keydown",key); if(review) openReview();};
   const key=()=>close(false);
   $("enter").onclick=()=>close(false); $("intro-review").onclick=()=>close(true);
@@ -731,13 +740,16 @@ async function poll(){try{const r=await fetch(`/events?case=${encodeURIComponent
       if(Math.abs(x)<.9&&Math.abs(y)<.9) card.style.transform=`rotateY(${x*7}deg) rotateX(${-y*7}deg)`; else card.style.transform="";}});
   [2900,3400,3900].forEach((ms,i)=>setTimeout(()=>{const c=$("count"); if(c) c.textContent=(i+1)+" / 3";},ms));}catch(e){}})();
 const RV=$("reviewbox");
-function openReview(){RV.classList.add("open");
+function openReview(push){RV.classList.add("open"); if(push!==false) go("/review");
   setTimeout(()=>{try{const g=$("rv-seg"); const b=g.querySelector("button.on")||g.querySelector("button"); if(b) b.click();}catch(e){}},40);
   try{const r=JSON.parse(localStorage.getItem("verdict-recent")||"[]");
     const box=$("rv-recent"); box.textContent=""; for(const p of r.slice(0,4)){const b=el("button","",p.split(/[\\/]/).pop()||p);
       b.title=p; b.onclick=(ev)=>{ev.preventDefault(); $("rv-path").value=p;}; box.append(b);}}catch(e){}
   setTimeout(()=>$("rv-path").focus(),60);}
-function closeReview(){RV.classList.remove("open");}
+function closeReview(push){const was=RV.classList.contains&&RV.classList.contains("open"); RV.classList.remove("open");
+  if(push!==false&&was) go("/monitor", true);}
+try{window.addEventListener("popstate",()=>{if(location.pathname==="/review") openReview(false); else closeReview(false);});}catch(e){}
+try{$("home").onclick=()=>{location.href="/?intro";};}catch(e){}
 $("addrepo").onclick=openReview; $("rv-close").onclick=closeReview;
 RV.onclick=(e)=>{if(e.target===RV) closeReview();};
 document.addEventListener("keydown",e=>{if(e.key==="Escape") closeReview();});

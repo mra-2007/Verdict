@@ -192,3 +192,12 @@ def test_review_a_repo_explains_every_problem_and_never_waits_forever(tmp_path, 
         assert ev["failed"] == "GitError: git diff failed: fatal: bad object"  # shown in the page, not a forever wait
     finally:
         srv.shutdown()
+
+
+def test_each_part_of_the_web_app_has_its_own_address(server):
+    base, _ = server
+    for path, view_name in (("/", "intro"), ("/monitor", "monitor"), ("/review", "review")):
+        page = _get(base + path)
+        assert f'const VIEW="{view_name}"' in page and "__VIEW__" not in page and "Point Verdict at your code" in page
+    with pytest.raises(urllib.error.HTTPError):
+        _get(base + "/nope")
