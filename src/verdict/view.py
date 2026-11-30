@@ -275,7 +275,8 @@ section h2{font:600 10.5px/1 ui-monospace,Consolas,monospace;letter-spacing:.16e
 .f .fact{color:var(--dim);font-size:12.5px;margin-top:2px}
 .h{display:flex;gap:10px;padding:4px 0}.h span:first-child{min-width:38px;color:var(--gold);font:12px ui-monospace,Consolas,monospace}
 .legend{color:var(--dim);font-size:11.5px;margin-top:10px}.legend b.ai{color:var(--gold)}.legend b.code{color:var(--ok)}
-#addrepo{background:var(--gold);color:#14110a;border:1px solid var(--gold)}#addrepo:hover{background:var(--gold2)}
+#gohome{background:transparent;color:var(--text);border:1px solid var(--line)}#gohome:hover{border-color:var(--gold);color:var(--gold)}
+#addrepo{margin-left:0;background:var(--gold);color:#14110a;border:1px solid var(--gold)}#addrepo:hover{background:var(--gold2)}
 /* ---------- intro (shown once per tab) ---------- */
 #intro{position:fixed;inset:0;z-index:50;background:radial-gradient(1200px 600px at 70% 40%,#16130d 0%,#0c0b09 60%);
   display:grid;grid-template-columns:1fr 1.05fr;align-items:center;gap:56px;padding:0 7vw;transition:opacity .7s,visibility .7s}
@@ -520,7 +521,7 @@ section h2 em{font-style:normal;color:#5f594f;letter-spacing:.08em;text-transfor
 @media (max-width:1100px){#hero{grid-template-columns:1fr}}
 @media (max-width:900px){header{gap:10px;padding:12px 14px}header button{padding:6px 10px}}
 @media (max-width:1180px){header{flex-wrap:wrap;row-gap:10px}.stats{order:5;width:100%;margin-left:0;justify-content:flex-start}
-  .stats span{align-items:flex-start}.stats span:first-child{border-left:0;padding-left:0}#addrepo{margin-left:auto}}
+  .stats span{align-items:flex-start}.stats span:first-child{border-left:0;padding-left:0}#gohome{margin-left:auto}}
 @media (max-width:900px){#intro{grid-template-columns:1fr;padding-top:90px;overflow:auto}}
 @media (prefers-reduced-motion:reduce){#intro *{animation-duration:.01s!important;animation-delay:0s!important}}
 #banner{display:none;background:var(--bad);color:#120d0b;padding:8px 22px;font:700 12px ui-monospace,Consolas,monospace;
@@ -554,6 +555,7 @@ section h2 em{font-style:normal;color:#5f594f;letter-spacing:.08em;text-transfor
   <span id="status" class="pill running">waiting</span>
   <div class="stats"><span>AI calls<b id="calls">0</b></span><span>tokens<b id="tokens">0</b></span>
     <span>evidence<b id="evs">0</b></span><span>proven<b id="proven">0</b></span><span>blocked<b id="blocked">0</b></span></div>
+  <button id="gohome" title="Back to the first screen">&#8962; Home</button>
   <button id="addrepo" title="Review a change in your own repository">+ Review a repo</button>
   <button id="stop" title="Kill switch: stops running tests within ~0.1 s">STOP</button>
   <button id="resume">resume</button>
@@ -748,8 +750,11 @@ function openReview(push){RV.classList.add("open"); if(push!==false) go("/review
   setTimeout(()=>$("rv-path").focus(),60);}
 function closeReview(push){const was=RV.classList.contains&&RV.classList.contains("open"); RV.classList.remove("open");
   if(push!==false&&was) go("/monitor", true);}
-try{window.addEventListener("popstate",()=>{if(location.pathname==="/review") openReview(false); else closeReview(false);});}catch(e){}
-try{$("home").onclick=()=>{location.href="/?intro";};}catch(e){}
+function goHome(){try{location.href="/?intro";}catch(e){}}
+try{window.addEventListener("popstate",()=>{const p=location.pathname;
+  if(p==="/"){goHome(); return;}               // Back to the first screen
+  $("intro").classList.add("gone"); if(p==="/review") openReview(false); else closeReview(false);});}catch(e){}
+try{$("home").onclick=goHome; $("gohome").onclick=goHome;}catch(e){}
 $("addrepo").onclick=openReview; $("rv-close").onclick=closeReview;
 RV.onclick=(e)=>{if(e.target===RV) closeReview();};
 document.addEventListener("keydown",e=>{if(e.key==="Escape") closeReview();});

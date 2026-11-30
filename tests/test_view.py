@@ -199,5 +199,6 @@ def test_each_part_of_the_web_app_has_its_own_address(server):
     for path, view_name in (("/", "intro"), ("/monitor", "monitor"), ("/review", "review")):
         page = _get(base + path)
         assert f'const VIEW="{view_name}"' in page and "__VIEW__" not in page and "Point Verdict at your code" in page
+        assert 'id="gohome"' in page and "goHome" in page          # a visible way back to the first screen
     with pytest.raises(urllib.error.HTTPError):
         _get(base + "/nope")

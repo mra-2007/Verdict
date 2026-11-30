@@ -202,7 +202,7 @@ your own machine (the committed traces were made on another machine, so commit i
 
    | Address | Opens |
    |---|---|
-   | `http://127.0.0.1:8765/` | the first screen (click the **Verdict** logo to come back to it) |
+   | `http://127.0.0.1:8765/` | the first screen (the **⌂ Home** button or the **Verdict** logo brings you back) |
    | `http://127.0.0.1:8765/monitor` | the live monitor (add `?case=<case id>` for one review) |
    | `http://127.0.0.1:8765/review` | the **Point Verdict at your code** form |
 
