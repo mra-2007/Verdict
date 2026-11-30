@@ -1,0 +1,37 @@
+{
+ "bug": "2",
+ "base": "47b617f038dc33f3d3262fb6d7397757864fbe9f",
+ "head": "f538987b0fdbd3a07cbe9aebb65b4f65a6c87515",
+ "control": "951bb79e857d06a7fd1892aef126033e01fac239",
+ "src": [
+  "cookiecutter/hooks.py"
+ ],
+ "removed_tests": [
+  "tests/test_hooks.py"
+ ],
+ "fixed": "90434ff4ea4477941444f1e83313beb414838535",
+ "buggy": "d7e7b28811e474e14d1bed747115e47dcdd15ba3",
+ "ai": true,
+ "regression": {
+  "case": "real-cookiecutter-2-regression-ai",
+  "exit": 0,
+  "seconds": 629.1,
+  "status": "inconclusive",
+  "flagged": false,
+  "proven": [],
+  "findings": [
+   "[INCONCLUSIVE] claim_false: PR claim 'No behaviour change' is false - hook execution behavior changed"
+  ]
+ },
+ "control_run": {
+  "case": "real-cookiecutter-2-control-ai",
+  "exit": 0,
+  "seconds": 153.1,
+  "status": "complete",
+  "flagged": false,
+  "proven": [],
+  "findings": [
+   "[PROVEN] claim_verified: Small cleanup. No behaviour change."
+  ]
+ }
+}

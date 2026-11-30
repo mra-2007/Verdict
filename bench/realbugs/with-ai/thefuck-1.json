@@ -1,0 +1,41 @@
+{
+ "bug": "1",
+ "base": "4f8b9ce5871499a64f4b7f1d4ff799ff484448f7",
+ "head": "bf3f9468e3037e920bb73128f2d3b3c4eec99c19",
+ "control": "04de72becdd09a625d5af0aedf404c6e2650d893",
+ "src": [
+  "thefuck/rules/pip_unknown_command.py"
+ ],
+ "removed_tests": [
+  "tests/rules/test_pip_unknown_command.py"
+ ],
+ "fixed": "444908ce1c17767ef4aaf9e0b4950497914f7f63",
+ "buggy": "2ced7a7f33ae0bec3ffc7a43ce95330bdf6cfcb9",
+ "ai": true,
+ "regression": {
+  "case": "real-thefuck-1-regression-ai",
+  "exit": 0,
+  "seconds": 589.2,
+  "status": "complete",
+  "flagged": true,
+  "proven": [
+   "undeclared_behaviour_change"
+  ],
+  "findings": [
+   "[INCONCLUSIVE] claim_false: PR claim 'No behaviour change' is false",
+   "[PROVEN] undeclared_behaviour_change: Regex restriction breaks non-lowercase pip commands",
+   "[PROVEN] undeclared_behaviour_change: Regex change breaks matching for valid pip command characters (uppercase, numbers, underscores, hyphens)"
+  ]
+ },
+ "control_run": {
+  "case": "real-thefuck-1-control-ai",
+  "exit": 0,
+  "seconds": 207.6,
+  "status": "complete",
+  "flagged": false,
+  "proven": [],
+  "findings": [
+   "[PROVEN] claim_verified: PR claim: 'Small cleanup. No behaviour change.'"
+  ]
+ }
+}

@@ -1,0 +1,41 @@
+{
+ "bug": "2",
+ "base": "e5e2b68f00ae9285b275e730fe9cabdc163ac753",
+ "head": "bd54f41b35ba81978305718ea152e7b3f030524c",
+ "control": "23f23e06e7794666d1be294bc6ffd37b7dc89e6c",
+ "src": [
+  "thefuck/utils.py"
+ ],
+ "removed_tests": [
+  "tests/test_utils.py"
+ ],
+ "fixed": "78ef9eec88f43d5727986be2237f6e0e250cbbbc",
+ "buggy": "40ab4eb62db57627bff10cf029d29c94704086a2",
+ "ai": true,
+ "regression": {
+  "case": "real-thefuck-2-regression-ai",
+  "exit": 0,
+  "seconds": 686.7,
+  "status": "complete",
+  "flagged": true,
+  "proven": [
+   "claim_false"
+  ],
+  "findings": [
+   "[INCONCLUSIVE] undeclared_behaviour_change: Hardcoded ':' breaks Windows PATH parsing (os.pathsep is ';' on Windows)",
+   "[PROVEN] claim_false: PR claim 'No behaviour change' is false - breaks Windows PATH parsing",
+   "[CANNOT_VERIFY] weak_tests: Tests don't catch the Windows compatibility break"
+  ]
+ },
+ "control_run": {
+  "case": "real-thefuck-2-control-ai",
+  "exit": 0,
+  "seconds": 137.4,
+  "status": "complete",
+  "flagged": false,
+  "proven": [],
+  "findings": [
+   "[PROVEN] claim_verified: PR claim 'No behaviour change' is true"
+  ]
+ }
+}

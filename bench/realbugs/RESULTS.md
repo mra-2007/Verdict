@@ -49,10 +49,30 @@ Raw results: [`code-only/run1`](code-only/run1), [`run2`](code-only/run2), [`run
 - **Why it was worth it:** the toy benchmarks never showed these two false-alarm bugs. Real projects did, and
   both are now fixed with regression tests.
 
-## With AI
+## With AI (free models, GitHub Actions, same 16 PRs, same scoring)
 
-Not run yet. The same 16 PRs with AI run on GitHub Actions (`.github/workflows/realbugs-ai.yml`) once a model key
-is added; the results will be added here unchanged, whatever they are.
+**7 / 8 regressions caught, 0 / 8 false alarms.** Verdict code of commit `28a4cc0`, free models (Nemotron, MiniMax, gpt-oss), about 10–12
+minutes per regression PR. Raw results: [`with-ai`](with-ai).
+
+| Bug | Regression PR | How it was proven (by code) | Honest control |
+|---|---|---|---|
+| thefuck 1 | caught | a test written by an agent (an uppercase pip command) passes on base, fails on the PR, 3 runs of 3 | clean ("no behaviour change" verified) |
+| thefuck 2 | caught, **weakly** | only a code-pattern check (`PATH.split(':')`): the bug is Windows-only, and on Linux both versions behave the same | clean |
+| PySnooper 2 | caught | public API: `Tracer(custom_repr=...)` removed | clean |
+| PySnooper 3 | caught | an agent's test: `NameError` on the PR when the output is a file path, passes on base, 3 of 3 | clean |
+| cookiecutter 2 | **missed** (inconclusive) | the agents suspected the hook change but no experiment showed it | clean |
+| cookiecutter 3 | caught | an agent's test: `show_choices=False` passed on base, missing on the PR, 3 of 3 | clean |
+| tqdm 1 | caught | `tenumerate([1,2,3], start=5)`: an enumerate on base, `TypeError` on the PR | clean |
+| tqdm 2 | caught | `disp_trim('\x1b[31mhello\x1b[0m', 10)`: the PR adds a second ANSI reset code | clean |
+
+Strictly counting only bugs shown by a run or an API check (not by a code pattern): **6 / 8**.
+
+**Code only vs with AI, same PRs:** 1 / 8 vs 7 / 8 caught, 0 false alarms in both. The AI finds where to look and
+writes the inputs (a `Command` object, `start=5`, an ANSI string); code runs them on both versions and decides. No
+AI statement counts as a fact on its own: every catch above is an experiment that ran.
+
+Known display issue in these raw reports: for cookiecutter 3 the fact column shows "No contract could be run"
+(the first evidence cited) although the proof is the test run listed next to it (E9, E11).
 
 ## Reproduce
 
