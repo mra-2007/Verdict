@@ -106,33 +106,38 @@ Known display issue in these raw reports: for cookiecutter 3 the fact column sho
 
 ## With AI on the held-out set (8 bugs never used while improving Verdict)
 
-Same scoring, same free models, GitHub Actions. "Before" = code of `9888466` (held-out set fixed before any change),
-"after" = `f0a12cf`. Raw results: branches
-[`bench/heldout-before-results`](https://github.com/mra-2007/Verdict/tree/bench/heldout-before-results/bench/realbugs/heldout-run)
-and [`bench/heldout-after-results`](https://github.com/mra-2007/Verdict/tree/bench/heldout-after-results/bench/realbugs/heldout-run).
+Same scoring, same free models, GitHub Actions, three runs: "before" = code of `9888466` (held-out set fixed before
+any change), "after" = `f0a12cf`, "final" = the submitted review code (`29aa0b7`, [addendum 3](PROTOCOL.md)). Raw
+results: branches
+[`bench/heldout-before-results`](https://github.com/mra-2007/Verdict/tree/bench/heldout-before-results/bench/realbugs/heldout-run),
+[`bench/heldout-after-results`](https://github.com/mra-2007/Verdict/tree/bench/heldout-after-results/bench/realbugs/heldout-run)
+and [`bench/heldout-final-results`](https://github.com/mra-2007/Verdict/tree/bench/heldout-final-results/bench/realbugs/heldout-run).
 
-| Bug | Before: regression PR | Before: control | After: regression PR | After: control |
-|---|---|---|---|---|
-| cookiecutter 4 | caught (`FailedHookException` removed from the API; hook failure returns a code) | clean | caught (same) | clean |
-| tqdm 3 | missed (inconclusive) | clean | **caught**: a test written in the review passes on the old code, fails on the PR | clean |
-| tqdm 4 | caught: `format_meter` `TypeError` with `total=None` and `unit_scale` | clean | missed | clean |
-| youtube-dl 1 | caught: `match_str` handles `False` differently | **false alarm** | caught (same) | **false alarm** |
-| youtube-dl 2 | missed | clean | missed | clean |
-| youtube-dl 3 | caught: `unescapeHTML('&&lt;')` decodes differently | **false alarm** | caught (same) | clean |
-| youtube-dl 4 | missed | clean | missed | clean |
-| youtube-dl 5 | caught: `unified_timestamp` `AttributeError` on RFC 2822 dates | clean | caught (same) | clean |
-| **Total** | **5 / 8** | **2 / 8 false alarms** | **5 / 8** | **1 / 8 false alarms** |
+| Bug | Before: PR | Before: control | After: PR | After: control | **Final: PR** | **Final: control** |
+|---|---|---|---|---|---|---|
+| cookiecutter 4 | caught (`FailedHookException` removed from the API; hook failure returns a code) | clean | caught (same) | clean | **caught**: a failing hook no longer cleans up the generated project | clean |
+| tqdm 3 | missed (inconclusive) | clean | caught: a test written in the review passes on the old code, fails on the PR | clean | **caught** (same, plus a different `TypeError` for `tqdm()` with no iterable and no total) | clean |
+| tqdm 4 | caught: `format_meter` `TypeError` with `total=None` and `unit_scale` | clean | missed | clean | missed | clean |
+| youtube-dl 1 | caught: `match_str` handles `False` differently | **false alarm** | caught (same) | **false alarm** | **caught** (same) | **clean** |
+| youtube-dl 2 | missed | clean | missed | clean | missed (inconclusive) | clean |
+| youtube-dl 3 | caught: `unescapeHTML('&&lt;')` decodes differently | **false alarm** | caught (same) | clean | missed: both free model providers were rate-limited, 1 AI call, so the review ran on code only | clean |
+| youtube-dl 4 | missed | clean | missed | clean | missed | clean |
+| youtube-dl 5 | caught: `unified_timestamp` `AttributeError` on RFC 2822 dates | clean | caught (same) | clean | **caught**: `unified_timestamp` crashes on its fallback path | clean |
+| **Total** | **5 / 8** | **2 / 8 false alarms** | **5 / 8** | **1 / 8 false alarms** | **4 / 8** | **0 / 8 false alarms** |
 
 Every catch is a run on both versions or an API check, and each one is the real bug (checked against the
 BugsInPy fix). Honest reading:
 
-- **On unseen bugs the AI mode catches 5 / 8** in each run (6 / 8 across both runs: tqdm 3 and tqdm 4 were each
-  caught once; the free models do not choose the same inputs every time).
-- **The remaining false alarm is fixed after this run.** youtube-dl 1's honest PR adds one comment to a file holding
-  `random_birthday()`, which returns random dates; an agent called it on both versions and the dates differed.
-  Now every call that shows a difference is run a second time on both versions, and a result that moves on the
-  same code is never proof (`tests/test_codeonly_upgrades.py`). Replaying that exact call on the control: no longer
-  a difference. A full re-run of the 16 AI PRs did not fit before the deadline, so the table shows the runs as they ran.
+- **False alarms on unseen bugs: 2 / 8 → 1 / 8 → 0 / 8.** The last one (youtube-dl 1's honest PR, which adds one
+  comment to a file holding `random_birthday()`, a function that returns random dates) is gone in the final run, as
+  designed: every call that shows a difference is now run a second time on both versions, and a result that moves on
+  the same code is never proof (`tests/test_codeonly_upgrades.py`).
+- **Catches on unseen bugs: 5, 5 and 4 of 8; 6 of 8 caught in at least one run.** The free models do not choose the
+  same inputs every time (tqdm 3 and tqdm 4 were each caught in some runs only). In the final run the free tiers were
+  rate-limited (NVIDIA answered 429, Groq reported its daily quota reached; rate-limit errors in 12 of the 16 reviews); youtube-dl 3, caught in both
+  earlier runs, got 1 AI call and was missed. No proof was dropped by the new re-run rule (0 rows marked
+  non-deterministic in that review).
+- **Never caught: youtube-dl 2 and 4.** Both need inputs nobody wrote in the three runs.
 
 ## Reproduce
 
