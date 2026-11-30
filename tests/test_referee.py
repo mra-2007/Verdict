@@ -356,3 +356,91 @@ def test_a_wrong_old_value_alone_is_not_reproduced_never_refuted():
     R.evaluate(head, _row("total([1.006])", "equals:1.0", "returned 1.01", "returned 1.0", holds_head=True, holds_base=False))
     R.evaluate(base, _row("total([1.006])", "equals:9.99", "returned 1.01", "returned 1.0", holds_head=False, holds_base=False))
     assert _decide(head, base)[0] == "not_reproduced"
+
+
+# ---- found live on GitHub (CodeRabbit on verdict-live-demo PR #12): claims about a function the PR adds
+CODERABBIT = """<!-- coderabbit-ai-generated:v1 -->
+
+**<picture><img src="https://example.invalid/major-16.svg" width="16" height="16" alt=""></picture> Major** · **Functional Correctness**
+
+**Distribute the remaining cents instead of repeating one rounded share.**
+
+For `split_bill([10], 3)`, this returns `[3.33, 3.33, 3.33]`, which totals 9.99.
+
+<details>
+<summary><picture><img src="https://example.invalid/bot.svg" alt=""></picture> Prompt to fix issue</summary>
+
+```
+Verify each finding against current code. Fix only still-valid issues.
+```
+
+</details>
+
+<!-- This is an auto-generated comment by CodeRabbit -->
+"""
+SPLIT = ("def split_bill(prices, people):\n    share = round(sum(prices) / people, 2)\n"
+         "    return [share] * people\n")
+
+
+def _new_function_repo(tmp_path):
+    import os
+    import subprocess
+    repo = str(tmp_path / "shop")
+    os.makedirs(repo)
+    git = lambda *a: subprocess.run(["git", "-C", repo, *a], check=True, capture_output=True, text=True).stdout.strip()
+    git("init", "-q", "-b", "main")
+    open(os.path.join(repo, "calc.py"), "w").write("def total(prices):\n    return round(sum(prices), 2)\n")
+    git("add", "-A")
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "base")
+    base = git("rev-parse", "HEAD")
+    with open(os.path.join(repo, "calc.py"), "a") as fh:
+        fh.write("\n\n" + SPLIT)
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-am", "add split_bill")
+    return repo, base, git("rev-parse", "HEAD")
+
+
+def test_claims_about_a_function_new_in_the_pr_are_checked_on_the_pr(tmp_path):
+    repo, base, head = _new_function_repo(tmp_path)
+    right = R.ReviewComment(id="i1", author="coderabbitai[bot]", body=CODERABBIT, kind="inline", author_type="Bot")
+    wrong = R.ReviewComment(id="i2", author="someone", kind="inline",
+                            body="`split_bill([10], 3)` now returns `[3.34, 3.33, 3.33]`.")
+    res = {r["id"]: r for r in R.referee([right, wrong], judge=Judge(repo), base=base, head=head)}
+    assert res["i1"]["status"] == "confirmed" and "new in this PR" in res["i1"]["reason"]
+    assert res["i2"]["status"] == "refuted"
+
+
+def test_a_new_function_never_counts_as_changed_behaviour(tmp_path):
+    repo, base, head = _new_function_repo(tmp_path)
+    ev = Judge(repo).check_contracts(base, head, [{"call": "split_bill([10], 3)", "expect": "equals:[3.33, 3.33, 3.33]"},
+                                                  {"call": "split_bill([10], 3)", "expect": "same_as_base"}])
+    rows = ev.result["contracts"]
+    assert all(not r["ran"] for r in rows)                      # base-vs-head facts ignore them
+    assert rows[0]["head_only"] and rows[0]["holds_head"]
+    assert not rows[1].get("head_only")                         # nothing to compare with: not judged
+    assert not ev.result["changed"] and not ev.result["fixed_by_pr"]
+
+
+def test_bot_markup_and_summaries_are_not_shown_or_checked():
+    text = R.excerpt(CODERABBIT)
+    assert "<" not in text and "Prompt to fix" not in text and "**" not in text
+    assert text.startswith("Major · Functional Correctness")
+    summary = {"id": "r1", "kind": "review", "author": "coderabbitai[bot]", "author_type": "Bot",
+               "body": "**Actionable comments posted: 1**\n\n- [ ] Ask CodeRabbit to fix comments on this review"}
+    human = {**summary, "id": "r2", "author": "ali", "author_type": "User"}
+    inline = {"id": "i1", "kind": "inline", "author": "coderabbitai[bot]", "author_type": "Bot", "body": CODERABBIT}
+    assert [c.id for c in R.comments_from_meta([summary, human, inline])] == ["r2", "i1"]
+
+
+def test_a_false_claim_about_a_new_function_is_proven_in_the_review(tmp_path):
+    """Verdict's own review: 'shares always add up' about a function the PR adds is disproved on the PR's code."""
+    from verdict.agents.facts import decide
+    from verdict.models import FindingCategory as C, FindingVerdict as V
+    repo, base, head = _new_function_repo(tmp_path)
+    ev = Judge(repo).check_contracts(base, head, [{"call": "split_bill([10], 3)",
+                                                  "expect": "equals:[3.34, 3.33, 3.33]"}])
+    assert ev.valid and ev.result["head_only"] == 1 and ev.result["ran"] == 0
+    case = Case(case_id="t", type=CaseType.PR, repo=repo, base_ref=base, head_ref=head, title="Add split_bill",
+                body="Shares always add up to the cart total.")
+    verdict, fact = decide(C.CLAIM_FALSE, [ev], {"title": "shares always add up"}, case)
+    assert verdict == V.PROVEN and "new in this PR" in fact and "BROKEN on head" in fact
+    assert decide(C.UNDECLARED_BEHAVIOUR_CHANGE, [ev], {"title": "x"}, case)[0] != V.PROVEN   # new is not a change

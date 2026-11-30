@@ -170,7 +170,7 @@ def render_comment(verdict: Verdict, case: Case | None = None) -> str:
             lines.append(f"- {h.status.value} ({h.confidence:.0%}) {_cell(h.text, 200)}")
         lines += ["", "</details>", ""]
     c = verdict.cost
-    lines += ["---", f"<sub>Case `{verdict.case_id}` · {c.calls} AI call{"" if c.calls == 1 else "s"} · {c.tokens_in + c.tokens_out} tokens · "
+    lines += ["---", f"<sub>Case `{verdict.case_id}` · {c.calls} AI call{'' if c.calls == 1 else 's'} · {c.tokens_in + c.tokens_out} tokens · "
                      f"~${c.est_usd:.4f} · models: {', '.join(c.models) or 'none'} · "
                      f"evidence sha256 `{(verdict.evidence_sha256 or '')[:12]}` · "
                      f"re-check every fact without AI: `verdict replay {verdict.case_id}` · "
@@ -205,7 +205,7 @@ def render_answer(verdict: Verdict, case: Case) -> str:
     if proofs:
         lines += ["**Check it yourself:**", "", "```"] + [f.reproduce for f in proofs[:4]] + ["```", ""]
     c = verdict.cost
-    lines += ["---", f"<sub>Case `{verdict.case_id}` · {c.calls} AI call{"" if c.calls == 1 else "s"} · evidence sha256 "
+    lines += ["---", f"<sub>Case `{verdict.case_id}` · {c.calls} AI call{'' if c.calls == 1 else 's'} · evidence sha256 "
                      f"`{(verdict.evidence_sha256 or '')[:12]}` · only owners, members and collaborators can ask · "
                      f"Verdict never approves, merges or deploys.</sub>"]
     return redact_secrets("\n".join(lines))
@@ -352,7 +352,7 @@ def render_collisions(verdict: Verdict, case: Case) -> str:
     lines += _collision_lines(cols, verdict.case_id, "")[1:] if cols else \
         ["No open pull request touches the code this PR changes, so nothing needed merging.", ""]
     c = verdict.cost
-    lines += ["---", f"<sub>Case `{verdict.case_id}` · {c.calls} AI call{"" if c.calls == 1 else "s"} · evidence sha256 "
+    lines += ["---", f"<sub>Case `{verdict.case_id}` · {c.calls} AI call{'' if c.calls == 1 else 's'} · evidence sha256 "
                      f"`{(verdict.evidence_sha256 or '')[:12]}` · Verdict never approves, merges or deploys.</sub>"]
     return redact_secrets("\n".join(lines))
 
@@ -388,7 +388,7 @@ def render_referee(verdict: Verdict, case: Case) -> str:
     else:
         lines += ["No review comments from other reviewers to check.", ""]
     c = verdict.cost
-    lines += ["---", f"<sub>Case `{verdict.case_id}` · {c.calls} AI call{"" if c.calls == 1 else "s"} · evidence sha256 "
+    lines += ["---", f"<sub>Case `{verdict.case_id}` · {c.calls} AI call{'' if c.calls == 1 else 's'} · evidence sha256 "
                      f"`{(verdict.evidence_sha256 or '')[:12]}` · only owners, members and collaborators can ask · "
                      f"Verdict never approves, merges or deploys.</sub>"]
     return redact_secrets("\n".join(l for l in lines if l is not None))

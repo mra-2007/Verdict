@@ -1,3 +1,4 @@
+import os
 from verdict.interfaces import ListTrace
 from verdict.judge import Judge
 from verdict.judge.anticheat import check_patch
@@ -91,3 +92,34 @@ def test_verify_patch_accepts_p0_diffs(mini_repo):
           "     return sum(xs) / len(xs)")
     ev = j.verify_patch(p0, s["c3"], "tests/test_calc.py::test_average_empty")
     assert ev.result["applied"] and ev.result["verified"]
+
+
+def test_old_tests_already_failing_on_base_are_not_blamed_on_the_change(mini_repo):
+    """Found by the real-bug benchmark: a test that already fails on the old code (broken environment, flaky,
+    or an earlier bug) was reported as 'existing tests fail on the new code'. Only base-passing tests count."""
+    repo, s = mini_repo
+    old = Judge(repo).run_old_tests_on_new(s["c3"], s["c4"])     # c3 already crashes on an empty average
+    failing, before = old.result["failing"], old.result["already_failing_on_base"]
+    assert any("test_total_coupon" in f for f in failing)        # passes on c3, fails on c4: the change did it
+    assert any("test_average_empty" in f for f in before)        # fails on c3 already: not counted
+    assert not any("test_average_empty" in f for f in failing)
+
+
+def test_a_test_module_that_no_longer_loads_still_counts(tmp_path):
+    import subprocess
+    repo = str(tmp_path / "r")
+    run = lambda *a: subprocess.run(["git", "-C", repo, *a], check=True, capture_output=True, text=True).stdout.strip()
+    os.makedirs(os.path.join(repo, "tests"))
+    run("init", "-q", "-b", "main")
+    files = {"pyproject.toml": "[tool.pytest.ini_options]\npythonpath=['.']\n",
+             "mod.py": "def double(x):\n    return 2 * x\n",
+             "tests/test_mod.py": "from mod import double\n\n\ndef test_double():\n    assert double(2) == 4\n"}
+    for rel, text in files.items():
+        open(os.path.join(repo, rel), "w").write(text)
+    run("add", "-A")
+    run("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "base")
+    base = run("rev-parse", "HEAD")
+    open(os.path.join(repo, "mod.py"), "w").write("def twice(x):\n    return 2 * x\n")   # renamed: the import breaks
+    run("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-am", "refactor")
+    ev = Judge(repo).run_old_tests_on_new(base, run("rev-parse", "HEAD"))
+    assert ev.result["failing"] and not ev.result["already_failing_on_base"]

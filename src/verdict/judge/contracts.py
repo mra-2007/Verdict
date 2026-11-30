@@ -303,6 +303,12 @@ def rows_for(contracts: list[Contract], base_res: list[dict], head_res: list[dic
             row["holds_base"] = holds(c, b, b)
             row["holds_head"] = holds(c, h, b)
             row["changed"] = not same(b, h)
+        elif b.get("status") == "import_error" and h.get("status") != "import_error" and c.expect != "same_as_base":
+            # a function new in this PR: nothing to compare with, but a stated result on the new code can be
+            # checked. "ran" stays False, so every base-vs-head fact ignores this row; only head claims use it.
+            row["head_only"] = True
+            row["holds_head"] = holds(c, h, None)
+            row["base"] = "did not exist (new in this PR)"
         rows.append(row)
     return rows
 
@@ -326,6 +332,7 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
                         and not r["holds_base"]],
         "changed": [r["call"] for r in ok if real_change(r)],
         "ran": len(ok),
+        "head_only": len([r for r in rows if r.get("head_only")]),
     }
 
 

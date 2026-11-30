@@ -53,8 +53,10 @@ def describe(ev: Evidence) -> str:
             parts.append("signature changed: " + ", ".join(f"{n} {a}->{b}" for n, (a, b) in list(r['changed'].items())[:5]))
         return "Public API " + ("; ".join(parts) if parts else "unchanged") + "."
     if k == EvidenceKind.RUN_OLD_TESTS_ON_NEW:
-        f = r.get("failing", [])
-        return f"{len(f)} existing test(s) from base fail on the new code" + (f": {', '.join(f[:4])}." if f else ".")
+        f, b = r.get("failing", []), r.get("already_failing_on_base", [])
+        return (f"{len(f)} existing test(s) from base fail on the new code" + (f": {', '.join(f[:4])}." if f else ".")
+                + (f" {len(b)} other failing test(s) also fail on the old code, so they are not counted: "
+                   f"{', '.join(b[:3])}." if b else ""))
     if k == EvidenceKind.VERIFY_PATCH:
         if r.get("anti_cheat"):
             return f"Patch rejected: {'; '.join(r['anti_cheat'][:2])}."
@@ -103,7 +105,7 @@ def describe(ev: Evidence) -> str:
                 f"{sum(1 for x in r.get('keep', []) if x.get('holds'))}/{len(r.get('keep', []))} earlier expectations "
                 f"still hold; test suite: {r.get('suite')}; verified: {r.get('verified')}.")
     if k == EvidenceKind.CHECK_CONTRACTS:
-        rows = [x for x in r.get("contracts", []) if x.get("ran")]
+        rows = [x for x in r.get("contracts", []) if x.get("ran") or x.get("head_only")]
         if not rows:
             return "No contract could be run."
         def verdict(x):
@@ -258,7 +260,8 @@ def _rows_fact(rows: list[dict]) -> str:
             return "STILL RAISES"
         return "holds" if x.get("holds_head") else "BROKEN on head"
     parts = [f"`{clean(str(x.get('call', '')), 80)}` ({want(x)}): base {clean(str(x.get('base', '')), 60)}, "
-             f"head {clean(str(x.get('head', '')), 60)} -> {verdict(x)}" for x in rows[:3] if x.get("ran")]
+             f"head {clean(str(x.get('head', '')), 60)} -> {verdict(x)}" for x in rows[:3]
+             if x.get("ran") or x.get("head_only")]
     return ("Contracts run by code on base and head: " + "; ".join(parts) + ".") if parts else ""
 
 
@@ -338,8 +341,11 @@ def decide(cat: C, evs: list[Evidence], raw: dict[str, Any], case: Case) -> tupl
         return V.CANNOT_VERIFY, facts or "No evidence of a secret was found by code."
 
     rows = [x for e in by(EvidenceKind.CHECK_CONTRACTS) for x in e.result.get("contracts", []) if x.get("ran")]
-    if rows:
-        broken = [x for x in rows if x["expect"] != "same_as_base" and not x.get("holds_head")]
+    # a function new in the PR: only a stated result on the new code can be checked (never a "change")
+    broken_new = [x for e in by(EvidenceKind.CHECK_CONTRACTS) for x in e.result.get("contracts", [])
+                  if x.get("head_only") and not x.get("holds_head")]
+    if rows or broken_new:
+        broken = [x for x in rows if x["expect"] != "same_as_base" and not x.get("holds_head")] + broken_new
         fixed = [x for x in rows if x["expect"] != "same_as_base" and x.get("holds_head") and not x.get("holds_base")]
         changed = [x for x in rows if _real_change(x)]
         if cat == C.CLAIM_FALSE and broken:

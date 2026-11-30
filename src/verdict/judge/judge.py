@@ -23,6 +23,18 @@ from .sandbox import DockerSandbox, LocalSandbox
 EXCERPT_CHARS = 1500
 
 
+
+def _passed_on(test_id: str, base_tests: dict[str, str]) -> bool:
+    """Did this test pass on the old code? A module that failed to load on the new code ("::tests.test_x")
+    counts as passing before when its tests ran and passed on the old code."""
+    if base_tests.get(test_id) == "pass":
+        return True
+    if test_id.startswith("::") and base_tests.get(test_id) is None:
+        mod = test_id[2:]
+        return any(v == "pass" and (t.startswith(mod + "::") or t.startswith(mod + "."))
+                   for t, v in base_tests.items())
+    return False
+
 class Judge:
     def __init__(self, repo_path: str, language: str | None = None, sandbox=None,
                  trace: TraceSink | None = None, case_id: str = "", timeout_s: int = 120):
@@ -308,10 +320,16 @@ class Judge:
                 os.makedirs(os.path.dirname(dest), exist_ok=True)
                 shutil.copy2(os.path.join(wb, rel), dest)
             tr = self._run(wh, None)
-        failing = [k for k, v in tr.tests.items() if v in ("fail", "error")]
+            failing = [k for k, v in tr.tests.items() if v in ("fail", "error")]
+            before: list[str] = []
+            if failing:     # a test that already fails on the old code is not the change's doing: run base to know
+                tb = self._run(wb, None)
+                before = [k for k in failing if not _passed_on(k, tb.tests)]
+                failing = [k for k in failing if _passed_on(k, tb.tests)]
         return self._record(EvidenceKind.RUN_OLD_TESTS_ON_NEW, {"base": base, "head": head},
-                            {"status": tr.status, "ran": tr.ran, "failing": failing[:30], "suite_scope": self.suite_label(),
-                             "messages": dict(list(tr.failure_messages.items())[:5])},
+                            {"status": tr.status, "ran": tr.ran, "failing": failing[:30],
+                             "already_failing_on_base": before[:30], "suite_scope": self.suite_label(),
+                             "messages": {k: v for k, v in list(tr.failure_messages.items()) if k in failing[:5]}},
                             tr.output, tr.command, tr.duration_s,
                             valid=tr.ran > 0, reason=None if tr.ran > 0 else "old tests could not run")
 
@@ -831,8 +849,9 @@ class Judge:
         result = K.summarize(rows)
         if js:
             result["language"] = "javascript"
-        return self._record(EvidenceKind.CHECK_CONTRACTS, inputs, result, valid=result["ran"] > 0,
-                            reason=None if result["ran"] else "no contract could import its function")
+        ran = result["ran"] > 0 or result.get("head_only", 0) > 0   # a function new in the PR runs on head only
+        return self._record(EvidenceKind.CHECK_CONTRACTS, inputs, result, valid=ran,
+                            reason=None if ran else "no contract could import its function")
 
     def merge_check(self, a: str, b: str, tip: str | None = None) -> Evidence:
         """Do two changes break only when merged? Tests run on A, on B and on A merged with B (a local merge

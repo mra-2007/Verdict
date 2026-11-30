@@ -80,6 +80,8 @@ class Prediction:
 # --------------------------------------------------------------------------------------------- reading comments
 _FENCE = re.compile(r"```.*?(?:```|\Z)", re.S)
 _HTML_COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.S)
+_DETAILS = re.compile(r"<details\b.*?(?:</details>|\Z)", re.S | re.I)   # collapsed fix prompts and diffs
+_TAG = re.compile(r"</?[A-Za-z][^>\n]*>")
 _QUOTED = re.compile(r"^[ \t]*>.*$", re.M)
 _CALL = re.compile(r"(?<![\w.])((?:[A-Za-z_][A-Za-z0-9_]*\.)*[A-Za-z_][A-Za-z0-9_]*)\(([^()\n]{0,160})\)")
 _NEG = re.compile(r"(?:\bno longer|\bnot|\bnever|n't|\bcannot|\bno more|\bstopped|\bstops)\W+(?:\w+\W+){0,2}$", re.I)
@@ -126,7 +128,9 @@ the and for with not are was use add new get put pop todo nit fixme note see nan
 def _strip(text: str) -> str:
     """Comment text a claim can be read from: no code blocks, no quotes of other people, no hidden HTML."""
     text = _HTML_COMMENT.sub(" ", text or "")
+    text = _DETAILS.sub(" ", text)
     text = _FENCE.sub(" ", text)
+    text = _TAG.sub(" ", text)
     return _QUOTED.sub(" ", text)
 
 
@@ -252,7 +256,8 @@ def extract(body: str) -> tuple[list[Prediction], list[str], bool]:
 
 
 def excerpt(body: str, limit: int = 140) -> str:
-    text = re.sub(r"\s+", " ", _strip(body)).strip() or re.sub(r"\s+", " ", body or "").strip()
+    text = re.sub(r"\*\*|__", "", _strip(body))
+    text = re.sub(r"\s+", " ", text).strip() or re.sub(r"\s+", " ", _TAG.sub(" ", body or "")).strip()
     text = mask_codes(clean(text, 2000))
     return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
 
@@ -286,6 +291,10 @@ def comments_from_meta(raw: list[dict[str, Any]] | None) -> list[ReviewComment]:
             continue
         if "Verdict never approves" in body or "verdict replay" in body or author == "github-actions[bot]":
             continue
+        if str(r.get("kind")) == "review" and str(r.get("author_type")) == "Bot":
+            preds, _, claims = extract(body)
+            if not preds and not claims:   # a bot's review summary ("Actionable comments posted: 1"): nothing to check
+                continue
         out.append(ReviewComment(id=str(r.get("id") or len(out) + 1), author=author, body=body,
                                  kind=str(r.get("kind") or "conversation"), path=r.get("path"),
                                  line=r.get("line"), url=r.get("url"), author_type=str(r.get("author_type") or ""),
@@ -413,6 +422,12 @@ def _norm(call: str) -> str:
 
 def evaluate(p: Prediction, row: dict[str, Any] | None, reason: str = "") -> None:
     """Compare one prediction with what the Judge observed (sets p.outcome / p.observed)."""
+    if row and not row.get("ran") and row.get("head_only") and p.side == "head" \
+            and p.expect not in ("changed", "unchanged"):     # the function is new in this PR: judge the PR alone
+        held = (row.get("head_error") is not None) if p.expect == "raises" else bool(row.get("holds_head"))
+        p.observed = f"the PR {row.get('head', '')} (the function is new in this PR)"
+        p.outcome = "held" if held != p.negate else "failed"
+        return
     if not row or not row.get("ran"):
         p.outcome, p.note = "not_run", clean(reason or (row or {}).get("head", "") or "the call could not run", 200)
         return
