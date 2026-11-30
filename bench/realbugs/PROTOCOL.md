@@ -29,3 +29,9 @@ each with a buggy commit, a fixed commit and a bug-revealing test.
   PROVEN finding of kind `undeclared_behaviour_change`, `claim_false` or `real_bug`.
   Regression PR flagged = caught; honest control flagged = false alarm.
 - Every result is published, good or bad.
+
+## Addendum, written before the AI run
+
+The same 8 bugs and 16 pull requests are also run **with AI** (Verdict's default free models for the keys present),
+on GitHub Actions (`.github/workflows/realbugs-ai.yml`), with the code of the commit that starts the run. Same
+scoring rule, same "publish every result" rule. The code-only runs above are not changed by this.
