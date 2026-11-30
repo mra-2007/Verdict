@@ -82,6 +82,7 @@ _FENCE = re.compile(r"```.*?(?:```|\Z)", re.S)
 _HTML_COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.S)
 _DETAILS = re.compile(r"<details\b.*?(?:</details>|\Z)", re.S | re.I)   # collapsed fix prompts and diffs
 _TAG = re.compile(r"</?[A-Za-z][^>\n]*>")
+_BOT_COMMAND = re.compile(r"\s*[@/][\w-]+(?:\[bot\])?(?:\s+[\w-]+){0,2}\s*$")
 _QUOTED = re.compile(r"^[ \t]*>.*$", re.M)
 _CALL = re.compile(r"(?<![\w.])((?:[A-Za-z_][A-Za-z0-9_]*\.)*[A-Za-z_][A-Za-z0-9_]*)\(([^()\n]{0,160})\)")
 _NEG = re.compile(r"(?:\bno longer|\bnot|\bnever|n't|\bcannot|\bno more|\bstopped|\bstops)\W+(?:\w+\W+){0,2}$", re.I)
@@ -291,10 +292,11 @@ def comments_from_meta(raw: list[dict[str, Any]] | None) -> list[ReviewComment]:
             continue
         if "Verdict never approves" in body or "verdict replay" in body or author == "github-actions[bot]":
             continue
-        if str(r.get("kind")) == "review" and str(r.get("author_type")) == "Bot":
-            preds, _, claims = extract(body)
-            if not preds and not claims:   # a bot's review summary ("Actionable comments posted: 1"): nothing to check
-                continue
+        if str(r.get("kind")) in ("review", "conversation") and str(r.get("author_type")) == "Bot" \
+                and not extract(body)[0]:  # a bot's summary or status ("Actionable comments posted: 1"): no call to run
+            continue
+        if _BOT_COMMAND.match(_strip(body)):   # "@coderabbitai review": a command to another bot, not a claim
+            continue
         out.append(ReviewComment(id=str(r.get("id") or len(out) + 1), author=author, body=body,
                                  kind=str(r.get("kind") or "conversation"), path=r.get("path"),
                                  line=r.get("line"), url=r.get("url"), author_type=str(r.get("author_type") or ""),

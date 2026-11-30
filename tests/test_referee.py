@@ -428,7 +428,13 @@ def test_bot_markup_and_summaries_are_not_shown_or_checked():
                "body": "**Actionable comments posted: 1**\n\n- [ ] Ask CodeRabbit to fix comments on this review"}
     human = {**summary, "id": "r2", "author": "ali", "author_type": "User"}
     inline = {"id": "i1", "kind": "inline", "author": "coderabbitai[bot]", "author_type": "Bot", "body": CODERABBIT}
-    assert [c.id for c in R.comments_from_meta([summary, human, inline])] == ["r2", "i1"]
+    status = {"id": "c1", "kind": "conversation", "author": "coderabbitai[bot]", "author_type": "Bot",
+              "body": "Action performed\n\nReview triggered. CodeRabbit is an incremental review system."}
+    command = {"id": "c2", "kind": "conversation", "author": "ali", "author_type": "User", "body": "@coderabbitai review"}
+    claim = {"id": "c3", "kind": "conversation", "author": "ali", "author_type": "User",
+             "body": "`split_bill([10], 3)` returns `[3.34, 3.33, 3.33]`."}
+    kept = [c.id for c in R.comments_from_meta([summary, human, inline, status, command, claim])]
+    assert kept == ["r2", "i1", "c3"]
 
 
 def test_a_false_claim_about_a_new_function_is_proven_in_the_review(tmp_path):
