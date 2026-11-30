@@ -2,7 +2,7 @@
 
 [![demo video](https://img.shields.io/badge/demo%20video-2%3A55-c4302b?logo=youtube&logoColor=white)](https://youtu.be/H53unclq_Jc)
 [![tests](https://github.com/mra-2007/Verdict/actions/workflows/ci.yml/badge.svg)](https://github.com/mra-2007/Verdict/actions/workflows/ci.yml)
-![377 tests](https://img.shields.io/badge/tests-377-c9a24a)
+![378 tests](https://img.shields.io/badge/tests-378-c9a24a)
 ![Trap Pack 3/3](https://img.shields.io/badge/Trap%20Pack-3%2F3%2C%200%20leaks-6fae7f)
 ![licence MIT](https://img.shields.io/badge/licence-MIT-8f877a)
 
@@ -185,13 +185,23 @@ your own machine (the committed traces were made on another machine, so commit i
 
 ![Point Verdict at your code: the Review a repo form](docs/images/review.png)
 
-1. **Start it:** after the [quick start](#quick-start-for-judges-no-keys-about-5-minutes) install, run `verdict view`
-   in a terminal (or `python -m verdict.cli view`). It prints `Live monitor: http://127.0.0.1:8765/` and opens your
-   browser (the next free port if 8765 is taken). It runs on your computer only, and only while that terminal stays
-   open: "127.0.0.1 refused to connect" means `verdict view` is not running.
-2. **The first screen** has two buttons: **Enter the monitor →** (watch the latest run, for example a demo) and
+1. **Set it up once** (Python 3.11+ and git):
+   ```bash
+   git clone https://github.com/mra-2007/Verdict && cd Verdict
+   python -m venv .venv
+   # Windows PowerShell: .venv\Scripts\Activate.ps1      macOS/Linux: source .venv/bin/activate
+   pip install -e .
+   ```
+   (PowerShell says "running scripts is disabled"? Run `Set-ExecutionPolicy -Scope Process Bypass`, then activate again.)
+   For the AI agents, put a free key in `.env` in this folder ([how](#run-it-with-real-ai-free)); without a key the
+   page offers **Code proofs only**.
+2. **Start it** from that folder, with the environment active: `verdict view` (or `python -m verdict.cli view`). It
+   prints `Live monitor: http://127.0.0.1:8765/` and opens your browser (the next free port if 8765 is taken). It
+   runs on your computer only, and only while that terminal stays open: "127.0.0.1 refused to connect" means
+   `verdict view` is not running.
+3. **The first screen** has two buttons: **Enter the monitor →** (watch the latest run, for example a demo) and
    **+ Review a repo**.
-3. **+ Review a repo** opens the form above, *Point Verdict at your code*:
+4. **+ Review a repo** opens the form above, *Point Verdict at your code*:
    - **Repository folder**: the path of a git repository on your computer, e.g. `C:\Users\you\projects\my-app`
      or `~/code/my-app`. Nothing is uploaded: Verdict reviews it where it is.
    - **Old version** and **New version**: any branch, tag or commit (default `main` compared to `HEAD`). The change
@@ -200,12 +210,14 @@ your own machine (the committed traces were made on another machine, so commit i
      behaviour change."* This is what Verdict tries to prove or disprove.
    - **Engine**: **AI agents + code proofs** (needs a free key, see [Run it with real AI](#run-it-with-real-ai-free))
      or **Code proofs only** (no key, no AI calls).
-   - **Start review.** It runs in throwaway copies: your files are never modified.
-4. **The live monitor** shows the review as it happens: each agent (gold) proposing an experiment, the Judge (code,
+   - **Start review.** It runs in throwaway copies: your files are never modified. A wrong folder, a branch name
+     that does not exist, the same version twice or the AI engine without a key are explained right in the form;
+     if a review stops with an error, the page says so and shows the error.
+5. **The live monitor** shows the review as it happens: each agent (gold) proposing an experiment, the Judge (code,
    green) running it on both versions, every piece of evidence, each finding marked proven or inconclusive, what the
    safety gate allowed or blocked, and the AI calls and cost. **STOP** kills a running test within about 0.1 s
    (`verdict stop` does the same from a terminal).
-5. **The result** is the same report Verdict posts on GitHub (findings, proofs, a verified fix when it has one),
+6. **The result** is the same report Verdict posts on GitHub (findings, proofs, a verified fix when it has one),
    written to `outbox/`. `verdict replay <case>` re-runs every fact with no AI.
 
 (Screenshots of the first screen and the live monitor: [above](#judges-60-second-tour-all-live-on-github-free-models).)

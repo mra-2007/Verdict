@@ -52,7 +52,37 @@ def read_events(case_id: str, after: int = 0, traces_dir: str = TRACES) -> tuple
     return out, reset
 
 
+def has_ai_key(env_file: str = ".env") -> bool:
+    """True when a model is configured (a free key in .env or the environment, a local model, or mock replay)."""
+    from .models_llm.client import KEY_FOR_PREFIX
+    from .models_llm.env import load_dotenv
+    try:
+        load_dotenv(env_file)
+    except Exception:
+        pass
+    names = {n for ns in KEY_FOR_PREFIX.values() for n in ns}
+    return any((os.environ.get(n) or "").strip() for n in names) or bool(
+        os.environ.get("VERDICT_MOCK_REPLAY") or (os.environ.get("VERDICT_MODEL_STRONG") or "").startswith("ollama"))
+
+
+def _failure(log_path: str, limit: int = 600) -> str:
+    """The last lines a review wrote before it stopped with an error (shown in the page instead of waiting forever)."""
+    try:
+        with open(log_path, encoding="utf-8", errors="replace") as fh:
+            lines = [ln.rstrip() for ln in fh.readlines() if ln.strip()]
+    except OSError:
+        return "the review stopped before it wrote anything"
+    import re
+    for ln in reversed(lines):                 # a Python error: show its last line, not the traceback
+        m = re.match(r"^(?:[\w.]+\.)?(\w*(?:Error|Exception|Exit))(?::\s*(.*))?$", ln)
+        if m:
+            return (f"{m.group(1)}: {m.group(2)}" if m.group(2) else m.group(1))[-limit:]
+    tail = [ln for ln in lines if not ln[:1].isspace() and not ln.lstrip().startswith("^")][-3:]
+    return ("\n".join(tail) or "the review stopped with an error")[-limit:]
+
+
 def _handler(token: str, default_case: str | None, traces_dir: str):
+    procs: dict = {}                      # case id -> (process, log path) for reviews started from the page
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):   # keep the terminal for the investigation output
             pass
@@ -69,7 +99,8 @@ def _handler(token: str, default_case: str | None, traces_dir: str):
             u = urlparse(self.path)
             q = parse_qs(u.query)
             if u.path == "/":
-                html = PAGE.replace("__TOKEN__", token).replace("__CASE__", json.dumps(default_case or ""))
+                html = PAGE.replace("__TOKEN__", token).replace("__CASE__", json.dumps(default_case or "")) \
+                    .replace("__HAS_AI__", "true" if has_ai_key() else "false")
                 return self._send(200, html.encode(), "text/html; charset=utf-8")
             if u.path == "/favicon.ico":
                 return self._send(204, b"", "image/x-icon")
@@ -77,9 +108,15 @@ def _handler(token: str, default_case: str | None, traces_dir: str):
                 return self._send(200, json.dumps({"cases": list_cases(traces_dir)[:30]}).encode())
             if u.path == "/events":
                 case = (q.get("case") or [""])[0] or (list_cases(traces_dir) or [""])[0]
-                after = int((q.get("after") or ["0"])[0] or 0)
+                try:
+                    after = max(0, int((q.get("after") or ["0"])[0] or 0))
+                except ValueError:
+                    after = 0
                 events, reset = read_events(case, after, traces_dir)
                 body = {"case": case, "events": events, "reset": reset, "kill_switch": os.path.exists(STOP_FILE)}
+                proc, log_path = procs.get(case, (None, None))
+                if proc is not None and proc.poll() not in (None, 0):
+                    body["failed"] = _failure(log_path)
                 return self._send(200, json.dumps(body, default=str).encode())
             return self._send(404, b'{"error": "not found"}')
 
@@ -115,6 +152,29 @@ def _handler(token: str, default_case: str | None, traces_dir: str):
                 return self._send(400, json.dumps({"error": f"not a git repository: {path}"}).encode())
             name = re.sub(r"[^A-Za-z0-9_.-]", "-", os.path.basename(path))[:24] or "repo"
             case_id = f"review-{name}-{time.strftime('%H%M%S')}"
+            for key in ("base", "head"):
+                val = str(req.get(key) or "").strip()
+                if val and not re.fullmatch(r"[\w./@^~-]{1,120}", val):
+                    return self._send(400, json.dumps({"error": f"bad {key}"}).encode())
+            if not req.get("no_ai") and not has_ai_key():
+                return self._send(400, json.dumps({"error": (
+                    "no AI key found (.env in " + os.getcwd() + "): choose 'Code proofs only', or add a free key "
+                    "to .env and start verdict view again")}).encode())
+            try:                                   # check the versions now, so a typo is an error here, not a silent stop
+                from .cli import review_case
+                case = review_case(path, str(req.get("base") or "").strip() or None,
+                                   str(req.get("head") or "").strip() or None, case_id=case_id)
+            except (Exception, SystemExit) as exc:
+                msg = str(exc)
+                which = "old version" if str(req.get("base") or "").strip() and str(req.get("base")).strip() in msg \
+                    else "new version" if str(req.get("head") or "").strip() and str(req.get("head")).strip() in msg else ""
+                text = (f"{which} not found in this repository: check the branch, tag or commit name" if which
+                        else "could not read the repository: " + msg[:200])
+                return self._send(400, json.dumps({"error": text}).encode())
+            if case.base_ref == case.head_ref:
+                return self._send(400, json.dumps({"error": (
+                    f"nothing to review: the old and the new version are the same commit ({case.head_ref[:7]}). "
+                    "Put the branch with your change in 'New version'")}).encode())
             cmd = [sys.executable, "-m", "verdict.cli", "review", path, "--case-id", case_id]
             for key in ("base", "head", "title"):
                 val = str(req.get(key) or "").strip()
@@ -124,8 +184,11 @@ def _handler(token: str, default_case: str | None, traces_dir: str):
                     cmd += [f"--{key}", val[:300]]
             if req.get("no_ai"):
                 cmd.append("--no-ai")
-            log = open(os.path.join(traces_dir, f"{case_id}.log"), "w", encoding="utf-8")
-            subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+            os.makedirs(traces_dir, exist_ok=True)      # first run in a new folder: there is no traces/ yet
+            log_path = os.path.join(traces_dir, f"{case_id}.log")
+            with open(log_path, "w", encoding="utf-8") as log:
+                proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+            procs[case_id] = (proc, log_path)
             return self._send(200, json.dumps({"case": case_id}).encode())
 
     return Handler
@@ -373,7 +436,7 @@ textarea:focus{border-color:var(--gold);box-shadow:0 0 0 4px rgba(201,162,74,.12
   box-shadow:0 10px 30px rgba(201,162,74,.22);position:relative;overflow:hidden}
 #rv-go em{font-style:normal;transition:transform .25s}#rv-go:hover em{transform:translateX(4px)}#rv-go:hover{background:var(--gold2)}
 #rv-go.busy{pointer-events:none;opacity:.85}#rv-go.busy em{animation:spinr 1s linear infinite}
-#rv-msg{font:12px ui-monospace,Consolas,monospace}#rv-msg.err{color:var(--bad)}#rv-msg.ok{color:var(--ok)}
+.nokey{display:block;margin:-6px 0 4px;font:11px ui-monospace,Consolas,monospace;color:var(--dim)}#rv-msg{font:12px ui-monospace,Consolas,monospace}#rv-msg.err{color:var(--bad)}#rv-msg.ok{color:var(--ok)}
 @keyframes pop{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}
 @keyframes fadein{from{opacity:0}to{opacity:1}}
 @keyframes travel{0%{left:0}50%{left:calc(100% - 7px)}100%{left:0}}
@@ -453,6 +516,9 @@ section h2 em{font-style:normal;color:#5f594f;letter-spacing:.08em;text-transfor
 .hbar{height:3px;background:#221f19;border-radius:2px;overflow:hidden}.hbar i{display:block;height:100%;background:var(--gold);transition:width .6s}
 .h.supported .hbar i{background:var(--ok)}.h.rejected .hbar i{background:var(--bad)}
 @media (max-width:1100px){#hero{grid-template-columns:1fr}}
+@media (max-width:900px){header{gap:10px;padding:12px 14px}header button{padding:6px 10px}}
+@media (max-width:1180px){header{flex-wrap:wrap;row-gap:10px}.stats{order:5;width:100%;margin-left:0;justify-content:flex-start}
+  .stats span{align-items:flex-start}.stats span:first-child{border-left:0;padding-left:0}#addrepo{margin-left:auto}}
 @media (max-width:900px){#intro{grid-template-columns:1fr;padding-top:90px;overflow:auto}}
 @media (prefers-reduced-motion:reduce){#intro *{animation-duration:.01s!important;animation-delay:0s!important}}
 #banner{display:none;background:var(--bad);color:#120d0b;padding:8px 22px;font:700 12px ui-monospace,Consolas,monospace;
@@ -547,7 +613,7 @@ section h2 em{font-style:normal;color:#5f594f;letter-spacing:.08em;text-transfor
   </div>
 </main>
 <script>
-const TOKEN="__TOKEN__"; let CASE=__CASE__; let after=0, calls=0, tokens=0, evs=0, blocked=0;
+const TOKEN="__TOKEN__"; const HAS_AI=__HAS_AI__; let CASE=__CASE__; let after=0, calls=0, tokens=0, evs=0, blocked=0, FAILED=false;
 const $=id=>document.getElementById(id);
 function el(tag, cls, text){const e=document.createElement(tag); if(cls) e.className=cls; if(text!==undefined) e.textContent=text; return e;}
 function short(s,n){s=String(s??""); return s.length>n? s.slice(0,n)+"…" : s;}
@@ -564,7 +630,8 @@ function describe(e){const d=e.data||{}, t=e.type;
   if(t==="case_end") return ["case end", `${d.status} · ${d.findings} finding(s) · labels: ${(d.labels||[]).join(", ")}`];
   if(t==="case_start") return ["case start", `${d.type} ${d.base? "base "+String(d.base).slice(0,7):""} head ${String(d.head||"").slice(0,7)}`];
   if(t==="output") return ["output", `${d.kind} allowed=${d.allowed} ${d.ref||""}`];
-  if(t==="error") return ["error", short(JSON.stringify(d),200)];
+  if(t==="error"){if(/no AI in this run/i.test(String(d.llm_error||""))) return ["skipped", "no AI in this run: code proofs only"];
+    return ["error", short(JSON.stringify(d),200)];}
   return [t, short(JSON.stringify(d),200)];}
 function add(e){const d=e.data||{};
   if(e.type==="llm_call"){calls++; tokens+=(d.tokens_in||0)+(d.tokens_out||0);}
@@ -633,11 +700,15 @@ function drawMap(){if(!MAP){$("mapbox").style.display="none"; return;} $("mapbox
     svg+=`<g><title>${esc(n)}</title><rect x="${x}" y="${y}" width="${BW}" height="${BH}" rx="5" fill="${fill}" stroke="${stroke}"/>`+
          `<text x="${x+6}" y="${y+14}" fill="#ece6da">${esc(short(shortName(n),20))}</text></g>`;}));
   $("map").innerHTML=svg+"</svg>";}
-function reset(){MAP=null; HOT=new Set(); STAGE=0; FIND=0; ENDED=false; try{stageTo(0,true); gauges(0); $("h-sub").textContent="Waiting for the first event\u2026";}catch(e){} drawMap(); after=0; calls=tokens=evs=blocked=0; $("timeline").textContent=""; $("findings").innerHTML='<span class="k">none yet</span>'; $("hyps").innerHTML='<span class="k">none yet</span>'; $("status").textContent="waiting";}
+function reset(){MAP=null; HOT=new Set(); STAGE=0; FIND=0; ENDED=false; FAILED=false; try{stageTo(0,true); gauges(0); $("h-sub").textContent="Waiting for the first event\u2026";}catch(e){} drawMap(); after=0; calls=tokens=evs=blocked=0; $("timeline").textContent=""; $("findings").innerHTML='<span class="k">none yet</span>'; $("hyps").innerHTML='<span class="k">none yet</span>'; $("status").textContent="waiting";}
 async function cases(){const r=await fetch("/cases"); const j=await r.json(); const s=$("case"); const cur=CASE||j.cases[0]||"";
   s.textContent=""; for(const c of j.cases){const o=el("option","",c); o.value=c; if(c===cur) o.selected=true; s.append(o);} if(!CASE) CASE=cur;}
 async function poll(){try{const r=await fetch(`/events?case=${encodeURIComponent(CASE)}&after=${after}`); const j=await r.json();
-  if(!CASE) CASE=j.case; if(j.reset) reset(); for(const e of j.events) add(e); after+=j.events.length; $("banner").style.display=j.kill_switch?"block":"none";}catch(err){}
+  if(!CASE) CASE=j.case; if(j.reset) reset(); for(const e of j.events) add(e); after+=j.events.length; $("banner").style.display=j.kill_switch?"block":"none";
+  if(j.failed && !FAILED){FAILED=true; $("status").className="pill stopped"; $("status").textContent="failed";
+    $("h-sub").textContent="The review stopped with an error (details in the timeline)";
+    const row=el("div","ev sys"); row.append(el("span","t",""), el("span","node")); const x=el("div","x"); const top=el("div","top");
+    top.append(el("span","chip sys","verdict"), el("b","blocked","error")); x.append(top, el("div","txt",j.failed)); row.append(x); $("timeline").append(row);}}catch(err){}
   setTimeout(poll,1000);}
 (function intro(){const box=$("intro"); let seen=false;
   try{seen=sessionStorage.getItem("verdict-intro")==="1";}catch(e){}
@@ -660,7 +731,9 @@ async function poll(){try{const r=await fetch(`/events?case=${encodeURIComponent
       if(Math.abs(x)<.9&&Math.abs(y)<.9) card.style.transform=`rotateY(${x*7}deg) rotateX(${-y*7}deg)`; else card.style.transform="";}});
   [2900,3400,3900].forEach((ms,i)=>setTimeout(()=>{const c=$("count"); if(c) c.textContent=(i+1)+" / 3";},ms));}catch(e){}})();
 const RV=$("reviewbox");
-function openReview(){RV.classList.add("open"); try{const r=JSON.parse(localStorage.getItem("verdict-recent")||"[]");
+function openReview(){RV.classList.add("open");
+  setTimeout(()=>{try{const g=$("rv-seg"); const b=g.querySelector("button.on")||g.querySelector("button"); if(b) b.click();}catch(e){}},40);
+  try{const r=JSON.parse(localStorage.getItem("verdict-recent")||"[]");
     const box=$("rv-recent"); box.textContent=""; for(const p of r.slice(0,4)){const b=el("button","",p.split(/[\\/]/).pop()||p);
       b.title=p; b.onclick=(ev)=>{ev.preventDefault(); $("rv-path").value=p;}; box.append(b);}}catch(e){}
   setTimeout(()=>$("rv-path").focus(),60);}
@@ -671,7 +744,8 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape") closeReview();});
 (function seg(){try{const g=$("rv-seg"), knob=g.querySelector("i"), bs=[...g.querySelectorAll("button")];
   const put=(b)=>{bs.forEach(x=>x.classList.toggle("on",x===b)); knob.style.left=b.offsetLeft+"px"; knob.style.width=b.offsetWidth+"px";
     $("rv-noai").checked=b.dataset.v==="code";};
-  bs.forEach(b=>b.onclick=(e)=>{e.preventDefault(); put(b);}); setTimeout(()=>put(bs[0]),50);
+  bs.forEach(b=>b.onclick=(e)=>{e.preventDefault(); put(b);}); setTimeout(()=>put(HAS_AI? bs[0] : bs[1]),50);
+  if(!HAS_AI){const h=el("div","k nokey","No AI key in .env here, so: code proofs only. Add a free key for the AI agents (README: Run it with real AI)."); g.parentElement.after(h);}
   $("addrepo").addEventListener("click",()=>setTimeout(()=>put(bs.find(b=>b.classList.contains("on"))||bs[0]),30));}catch(e){}})();
 $("rv-go").onclick=async()=>{const go=$("rv-go"), msg=$("rv-msg"); const body={path:$("rv-path").value,base:$("rv-base").value,
     head:$("rv-head").value,title:$("rv-title").value,no_ai:$("rv-noai").checked};
